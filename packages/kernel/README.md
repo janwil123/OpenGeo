@@ -1,0 +1,132 @@
+# OpenGeo — Kernel
+
+The headless mathematical engine for the project: object model, dependency
+graph (DAG), algebraic parser, and reactive updates. It has **no DOM or
+Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
+
+## Concepts
+
+- **`GeoObject`** — a node in the dependency graph: `label`, `kind`,
+  `definition`, `deps`, and its computed `value` (a plain, serializable
+  geometry object: `Point2`, `Line2`, `Segment2`, `Circle2`, a number, or a
+  `FunctionValue`).
+- **`DependencyGraph`** — cycle-free edges (`from → to` = "from depends on
+  to"). Cycles are rejected at insertion; `topologicalSort()` /
+  `downstreamOf()` give the recomputation order.
+- **Reactive updates** — `movePoint()` and `update()` recompute every
+  downstream object in topological order, so constructions stay consistent.
+- **Free vs dependent points** — only *free* points (no dependencies,
+  e.g. `A = Point(1, 2)`) can be moved with `movePoint`; dependent points
+  (e.g. `M = Midpoint(A, B)`) are fixed by their definition and throw if
+  moved (`kernel.isDependent(obj)` checks this). Redefine them with
+  `update()` to turn them into free points.
+- **Lazy functions** — `f(x) = x^2 + A.x` is stored as an expression and
+  evaluated on demand against the *current* values of its dependencies, so
+  it is always up to date without recomputation. Functions can compose
+  (`g(x) = f(x) + 1`).
+- **Numerical stability** — all internal equality checks are
+  epsilon-based (`numeric.ts`), per the architecture doc.
+
+## Input language
+
+| Form | Example | Result |
+| --- | --- | --- |
+| Assignment | `A = Point(1, 2)` | point object |
+| Tuple shorthand | `A = (1, 2)` | point object |
+| Function | `f(x) = x^2 + A.x` | function object (lazy) |
+| Bare expression | `Point(3, 4)` | object with an auto label (`A`, `B`, …) |
+| Number | `r = 2.5` | number object |
+
+**Geometry vocabulary** (on top of everything mathjs provides):
+`Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
+`Parallel`, `Perpendicular`, `Intersection`.
+
+- `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`)
+- `Circle(center, radius | pointOnCircle)`
+- `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
+- `Distance` — point↔point or point↔line (perpendicular)
+- References to other objects work anywhere, including dot access (`A.x`)
+
+### CAS commands (algebrite)
+
+Symbolic commands operating on expressions or function objects:
+
+| Input | Result |
+| --- | --- |
+| `g(x) = Derivative(f)` | f′ — re-derived when f changes |
+| `h(x) = Integral(f)` | antiderivative (no constant of integration) |
+| `s(x) = Simplify((x^2 + x)/x)` | simplified expression |
+| `e(x) = Expand((x + 1)^3)` | expanded polynomial |
+| `fa(x) = Factor(x^2 - 1)` | factored form |
+
+The argument is either a function label or a literal expression. Object
+references inside (`A.x`, number objects like `r`) are replaced with
+placeholder symbols that resolve to **current** values at evaluation time —
+so `g(x) = Derivative(A.x * x^2)` stays correct when A moves, with no
+re-derivation. CAS-of-CAS chains (`h = Derivative(g)`, `g = Derivative(f)`)
+re-derive transitively. Commands must form the whole definition
+(`g(x) = Derivative(f) + 1` is rejected) and cannot be nested.
+
+## API
+
+```ts
+import { Kernel } from 'kernel';
+
+const kernel = new Kernel();
+
+kernel.define('A = Point(0, 0)');
+kernel.define('B = Point(4, 0)');
+kernel.define('L = Line(A, B)');
+kernel.define('f(x) = x^2');
+
+kernel.movePoint('A', 1, 1);        // free points only; L (and anything else) recomputes
+kernel.isDependent(kernel.getObject('M')); // true for `M = Midpoint(A, B)`
+kernel.update('B', 'B = Point(2, 6)');
+kernel.evalFunction('f', 3);        // 9
+kernel.evaluate('Distance(A, B)');  // one-off evaluation
+
+kernel.removeObject('A');           // cascades to L and everything downstream
+kernel.subscribe(() => render());   // notified on every mutation
+```
+
+### History (undo/redo)
+
+- `kernel.undo()` / `kernel.redo()` with `canUndo()` / `canRedo()` — every
+  mutation (define, update, movePoint, removeObject, clear) is one undo
+  step; the full kernel state (objects, labels, graph edges, id counters)
+  is snapshotted, so downstream recomputations and cascade deletes roll
+  back consistently. History is capped at 100 steps.
+- `beginTransaction()` / `endTransaction()` group mutations into a single
+  undo step — the UI wraps point drags in one, so a whole drag undoes at
+  once (a drag without movement adds no step).
+- `kernel.clear()` removes everything (undoable, with a confirm in the UI).
+- UI shortcuts: **Ctrl/Cmd+Z** undo, **Ctrl/Cmd+Shift+Z** / **Ctrl+Y** redo.
+
+Errors are thrown with descriptive messages (unknown objects, invalid
+geometry arguments, dependency cycles, duplicate labels, …).
+
+## Saving and loading
+
+- `serializeConstruction(kernel)` — the native `.geo` format: one definition
+  per line (`A = Point(1, 2)`, `M = Midpoint(A, B)`, `g(x) = Derivative(f)`,
+  …) in creation order, behind a `#` comment header. Free points are written
+  from their *current* coordinates (a drag updates the value, not the stored
+  definition) with an explicit label, so auto-labeled points survive; every
+  other object keeps its definition — the file is a human-readable
+  construction script that replays exactly.
+- `loadConstruction(kernel, text)` — replaces the kernel's contents with the
+  file. The whole file is validated on a scratch kernel first (a malformed
+  line can never leave the target half-loaded), and clear + define runs as a
+  single undo step.
+- `parseConstruction(text)` — the line splitter (skips blank lines and `#`
+  comments, handles CRLF) if you only need the definitions.
+- UI: the 💾 Save / 📂 Open buttons in the header use these (downloads as
+  `construction.geo`).
+
+## Development
+
+```bash
+npm run build      # compile to dist/
+npm test           # vitest unit tests (144: math accuracy, DAG, reactivity, CAS, history, save/load)
+npm run typecheck  # strict type-check, including tests
+```

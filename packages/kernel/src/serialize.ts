@@ -1,0 +1,115 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * Saving and loading constructions in the project's native file format.
+ *
+ * The format is deliberately simple and human-readable: every non-comment
+ * line is a kernel definition command (`A = Point(1, 2)`,
+ * `M = Midpoint(A, B)`, `f(x) = x^2`, `g(x) = Derivative(f)`, ...), in
+ * creation order. A file is therefore a construction script that can be
+ * read, edited and replayed with {@link loadConstruction} — or by hand
+ * through the input bar.
+ *
+ * Two details make the round trip faithful:
+ * - Free points are serialized from their *current* coordinates (dragging
+ *   updates the value but not the stored definition), with an explicit
+ *   `Label = Point(x, y)` so auto-labels survive.
+ * - Everything else (dependent points, lines, circles, functions, CAS
+ *   objects, numbers) is written as its stored definition; replaying in
+ *   creation order re-derives the same auto-labels and recomputes the same
+ *   values.
+ */
+
+import { formatNumber } from './format.js';
+import { Kernel } from './kernel.js';
+import type { GeoObject, Point2 } from './types.js';
+
+/** Header written at the top of every saved file. */
+const FILE_HEADER = [
+  '# OpenGeo — construction file',
+  '# One definition per line; lines starting with # are comments.',
+  '# Reload with loadConstruction(kernel, text) or the Open button.',
+].join('\n');
+
+/**
+ * Serialize the kernel's objects into the native construction format.
+ * The result can be stored in a `.geo` file and reloaded losslessly.
+ */
+export function serializeConstruction(kernel: Kernel): string {
+  const lines = kernel.listObjects().map(definitionFor);
+  return [FILE_HEADER, ...lines, ''].join('\n');
+}
+
+/**
+ * The definition line for one object. Free points use their current
+ * coordinates (an explicit assignment, so the label is preserved even for
+ * auto-labeled bare expressions); everything else keeps its stored
+ * definition, which replay re-executes against the already-recreated
+ * dependencies.
+ */
+function definitionFor(object: GeoObject): string {
+  if (object.kind === 'point' && object.deps.length === 0) {
+    const p = object.value as Point2;
+    return `${object.label} = Point(${formatNumber(p.x)}, ${formatNumber(p.y)})`;
+  }
+  // Definitions never contain newlines in practice; collapse whitespace
+  // defensively so one object always occupies exactly one line.
+  return object.definition.replace(/\s*\n\s*/g, ' ');
+}
+
+/**
+ * Split a construction file into definition lines: blank lines and `#`
+ * comments are skipped, `\r\n` line endings are handled.
+ */
+export function parseConstruction(text: string): string[] {
+  const definitions: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.length === 0 || line.startsWith('#')) continue;
+    definitions.push(line);
+  }
+  return definitions;
+}
+
+/**
+ * Load a construction file into `kernel`, replacing its contents.
+ *
+ * The whole file is first validated on a scratch kernel, so a malformed
+ * definition can never leave the target half-loaded. The replacement itself
+ * runs inside a transaction: clear + all definitions form a single undo
+ * step. Returns the number of definitions loaded.
+ */
+export function loadConstruction(kernel: Kernel, text: string): number {
+  const definitions = parseConstruction(text);
+
+  // Validate first (syntax, labels, geometry, dependency order) without
+  // touching the target kernel.
+  const scratch = new Kernel();
+  for (const definition of definitions) {
+    scratch.define(definition);
+  }
+
+  kernel.beginTransaction();
+  kernel.clear();
+  for (const definition of definitions) {
+    kernel.define(definition);
+  }
+  kernel.endTransaction();
+  return definitions.length;
+}

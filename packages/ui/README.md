@@ -1,0 +1,93 @@
+# OpenGeo — UI
+
+The web interface (React + Vite): an interactive 2D canvas plus an algebra
+sidebar, both driven by the headless [kernel](../kernel) and
+[renderer](../renderer) packages.
+
+## Features
+
+### Canvas
+- **Construction tools** (left toolbar): point, line, segment, circle,
+  intersection, midpoint, parallel, perpendicular — clicks on the canvas are
+  translated into kernel constructions, with point snapping (including
+  intersection results), rubber-band previews, and an instruction/hint bar.
+  `Esc` cancels and returns to the select tool.
+- **Grid snap mode** (▦ toggle, bottom of the tool toolbar): when on, new
+  mouse-created points snap to the drawn grid lines while the grid
+  is finer than a unit, and to integer coordinates otherwise (a ghost ring
+  previews the landing spot, and rubber-band previews end there). Typed
+  coordinates are never snapped — they are deliberate.
+- **Coordinate system** — adaptive two-level grid (~40px between major lines,
+  each major division split into 5 lighter minor lines, GeoGebra-style) with
+  axis labels on the major lines, uniform scale (circles stay
+  round), fit-to-objects on load and via the ⤢ button
+- **Zoom** — mouse wheel zooms around the cursor (+/− toolbar buttons)
+- **Undo/Redo/Clear** — toolbar buttons (↶ ↷ 🗑) and keyboard shortcuts
+  (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y). Every change is one undo step;
+  a point drag undoes as a whole. Clear asks for confirmation and is
+  undoable.
+- **Pan** — drag empty space with the **select tool** to pan. Construction
+  tools never pan: dragging with one simply cancels the click, so the view
+  can't shift under a jittery click. (`Esc` returns to the select tool.)
+- **Drag points** — grab a point and move it; the kernel recomputes every
+  dependent object in topological order, live. Only **free points** can be
+  dragged (the grab magnet ignores dependent points); dependent points show
+  a `dependent` badge in the sidebar and are fixed by their definition —
+  edit their definition (✎) to change them.
+- **Click to select** — objects highlight on the canvas and in the sidebar;
+  fat invisible hit areas make thin strokes easy to grab
+- **Cursor readout** — world coordinates under the pointer
+
+### Algebra sidebar
+- **Define objects**: `A = Point(1, 2)`, `f(x) = x^2`, `L = Line(A, B)`,
+  `M = Midpoint(A, B)`, `c = Circle(A, 5)`, bare expressions (auto-labeled),
+  numbers — plus the full geometry vocabulary
+- **CAS commands**: `g(x) = Derivative(f)`, `Integral`, `Simplify`,
+  `Expand`, `Factor` — derivatives/integrals plot automatically and stay
+  reactive when the underlying objects move
+- **Inline editing** — the ✎ button edits any object's definition
+  (Enter saves via `kernel.update`, Esc cancels); downstream objects and CAS
+  dependents recompute/re-derive automatically
+- Live formatted values (points, lines, circles, functions, numbers) and
+  each object's original definition
+- Editable point coordinates (alternative to dragging); dependent points
+  show a `dependent` badge instead — they are fixed by their definition
+- **Cascade delete** — removing an object removes its dependents too
+- Inline errors for invalid definitions (unknown symbols, cycles, …)
+
+### File operations (header)
+- **Save** (💾) — downloads the construction in the native `.geo` format: one
+  definition per line (`A = Point(1, 2)`, `M = Midpoint(A, B)`, …),
+  human-readable and re-openable; moved free points are written with their
+  current coordinates.
+- **Open** (📂) — loads a `.geo` file and replaces the current construction.
+  The file is validated up front, so a malformed line can never leave a
+  half-loaded state; the load is a single undo step.
+- **tkz-euclide** (📐) — exports the construction as LaTeX for the
+  tkz-euclide package: native construction commands (midpoints, intersections,
+  parallels, …) where the definition maps cleanly, computed helper points
+  otherwise. Compile the downloaded `.tex` with pdflatex.
+
+## Tech notes
+
+- **Layout**: full-bleed canvas (definite `100dvh` app height) beside a
+  scrollable algebra pane — the canvas never stretches with sidebar content.
+
+- **Layers** (docs/architecture.md): the kernel is pure logic, the renderer
+  is pure presentation math, and this package owns the DOM + interaction.
+  The UI translates pointer/wheel events into kernel commands
+  (`movePoint`, `define`, …) and renderer output into SVG.
+- Kernel and renderer are aliased to their TypeScript **sources** in
+  `vite.config.ts` → changes hot-reload in dev.
+- React state is driven by `useSyncExternalStore` over the kernel's version
+  counter — the kernel remains the single source of truth. Rendering is
+  event-driven (kernel notify → re-render); no animation loop needed for SVG.
+- Function sampling stays fast because the kernel compiles expressions once
+  (~30× faster than re-parsing per call).
+
+## Development
+
+```bash
+npm run dev    # vite dev server (binds all interfaces)
+npm run build  # type-check + production build
+```

@@ -1,0 +1,123 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * The kernel object model.
+ *
+ * Every mathematical object managed by the {@link Kernel} is a node in the
+ * dependency graph. Geometric values (points, lines, ...) are plain,
+ * serializable data structures so that the presentation layer can render
+ * them without importing any kernel logic.
+ */
+
+import type { CasCommand, CasPlaceholder } from './cas.js';
+
+/** A point in the 2D plane. */
+export interface Point2 {
+  kind: 'point';
+  x: number;
+  y: number;
+}
+
+/** A line in standard form: `a·x + b·y = c`. */
+export interface Line2 {
+  kind: 'line';
+  a: number;
+  b: number;
+  c: number;
+}
+
+/** A line segment between two endpoints. */
+export interface Segment2 {
+  kind: 'segment';
+  p1: Point2;
+  p2: Point2;
+}
+
+/** A circle defined by its center and radius. */
+export interface Circle2 {
+  kind: 'circle';
+  center: Point2;
+  radius: number;
+}
+
+/** Any geometric value produced by the kernel. */
+export type Geometry = Point2 | Line2 | Segment2 | Circle2;
+
+/**
+ * A function object. The expression is stored as a string and evaluated
+ * lazily (on demand, or by the renderer when sampling), so changes to
+ * referenced objects are picked up automatically.
+ */
+export interface FunctionValue {
+  kind: 'function';
+  /** The variable bound at evaluation time, e.g. "x" in `f(x) = x^2`. */
+  variable: string;
+  /** The expression body, e.g. "x^2 + A.x". */
+  expression: string;
+}
+
+/** The computed value of a kernel object. */
+export type ObjectValue = Geometry | FunctionValue | number | Point2[];
+
+export type ObjectKind =
+  | 'point'
+  | 'line'
+  | 'segment'
+  | 'circle'
+  | 'points'
+  | 'function'
+  | 'number';
+
+/**
+ * CAS command metadata, present when an object was created by a CAS command
+ * (e.g. `g(x) = Derivative(f)`). Drives reactive re-derivation and the
+ * placeholder → value resolution at evaluation time.
+ */
+export interface CasMetadata {
+  command: CasCommand;
+  /** Label of the target function object, when the command operates on one. */
+  targetLabel?: string;
+  /** Placeholder symbol → original reference (e.g. `A.x`). */
+  placeholders: CasPlaceholder[];
+}
+
+/**
+ * A single node in the kernel's dependency graph.
+ *
+ * `deps` lists the labels of objects referenced by `rhs`; the kernel keeps
+ * the {@link DependencyGraph} in sync with these edges so that moving or
+ * updating one object recomputes everything that depends on it.
+ */
+export interface GeoObject {
+  /** Unique internal id (stable for the lifetime of the object). */
+  id: string;
+  /** User-facing name, e.g. "A" or "f". Unique within the kernel. */
+  label: string;
+  kind: ObjectKind;
+  /** The original input that created this object, e.g. `A = Point(1, 2)`. */
+  definition: string;
+  /** The expression actually evaluated (the right-hand side of the input). */
+  rhs: string;
+  /** Labels of objects referenced by `rhs` (dependency edges). */
+  deps: string[];
+  /** The computed value. */
+  value: ObjectValue;
+  /** CAS metadata (only for objects created by CAS commands). */
+  cas?: CasMetadata;
+}

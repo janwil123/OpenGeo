@@ -1,0 +1,206 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Kernel } from './kernel.js';
+import { loadConstruction, parseConstruction, serializeConstruction } from './serialize.js';
+import type { Circle2, Line2, Point2 } from './types.js';
+
+function asPoint(value: unknown): Point2 {
+  const p = value as Point2;
+  expect(p.kind).toBe('point');
+  return p;
+}
+
+/** Compare two kernels' objects by label/kind/definition/value.
+ * Free points are compared by value only: the serializer writes their
+ * current coordinates, so the reloaded definition may differ from the
+ * (stale) definition string of a moved point. */
+function expectSameConstruction(a: Kernel, b: Kernel): void {
+  const listA = a.listObjects();
+  const listB = b.listObjects();
+  expect(listB.map((o) => o.label)).toEqual(listA.map((o) => o.label));
+  for (const [i, object] of listA.entries()) {
+    const other = listB[i];
+    expect(other.kind).toBe(object.kind);
+    expect(other.value).toEqual(object.value);
+    const isFreePoint = object.kind === 'point' && object.deps.length === 0;
+    if (!isFreePoint) {
+      expect(other.definition).toBe(object.definition);
+    }
+  }
+}
+
+describe('serialize / load', () => {
+  let kernel: Kernel;
+
+  beforeEach(() => {
+    kernel = new Kernel();
+  });
+
+  describe('serializeConstruction', () => {
+    it('writes one definition per line behind a comment header', () => {
+      kernel.define('A = Point(1, 2)');
+      kernel.define('B = Point(4, 6)');
+      kernel.define('L = Line(A, B)');
+      kernel.define('M = Midpoint(A, B)');
+
+      const text = serializeConstruction(kernel);
+      const lines = text.split('\n');
+      expect(lines[0]).toBe('# OpenGeo — construction file');
+      expect(lines).toContain('A = Point(1, 2)');
+      expect(lines).toContain('L = Line(A, B)');
+      expect(lines).toContain('M = Midpoint(A, B)');
+      // The file round-trips through the parser.
+      expect(parseConstruction(text)).toEqual([
+        'A = Point(1, 2)',
+        'B = Point(4, 6)',
+        'L = Line(A, B)',
+        'M = Midpoint(A, B)',
+      ]);
+    });
+
+    it('serializes free points from their current coordinates (after moving)', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.movePoint('A', 5.25, -3);
+      const text = serializeConstruction(kernel);
+      expect(parseConstruction(text)).toContain('A = Point(5.25, -3)');
+    });
+
+    it('keeps dependent points as their construction commands', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.movePoint('A', 2, 6); // M recomputes, but stays a midpoint
+      const text = serializeConstruction(kernel);
+      expect(parseConstruction(text)).toContain('M = Midpoint(A, B)');
+      // The free point uses the moved coordinates, not the stale definition.
+      expect(parseConstruction(text)).toContain('A = Point(2, 6)');
+    });
+
+    it('preserves auto-labeled bare expressions', () => {
+      kernel.define('A = Point(0, 0)');
+      const bare = kernel.define('Point(3, 4)'); // auto label B
+      expect(bare.label).toBe('B');
+      const text = serializeConstruction(kernel);
+      expect(parseConstruction(text)).toContain('B = Point(3, 4)');
+    });
+  });
+
+  describe('parseConstruction', () => {
+    it('skips blank lines and # comments, handles CRLF', () => {
+      const text = [
+        '# a comment',
+        '',
+        'A = Point(1, 2)',
+        '   ',
+        '#another',
+        'B = Point(3, 4)',
+        '',
+      ].join('\r\n');
+      expect(parseConstruction(text)).toEqual(['A = Point(1, 2)', 'B = Point(3, 4)']);
+    });
+  });
+
+  describe('loadConstruction', () => {
+    it('round-trips a mixed construction into a fresh kernel', () => {
+      kernel.define('A = Point(-3, 2)');
+      kernel.define('B = Point(3, 4)');
+      kernel.define('L = Line(A, B)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.define('c = Circle(A, 5)');
+      kernel.define('s = Segment(A, B)');
+      kernel.define('r = 2.5');
+      kernel.define('f(x) = x^2 + A.x');
+      kernel.define('g(x) = Derivative(f)');
+      kernel.define('D = Distance(A, B)');
+      kernel.movePoint('A', 1, 1);
+
+      const text = serializeConstruction(kernel);
+      const loaded = new Kernel();
+      const count = loadConstruction(loaded, text);
+      expect(count).toBe(10);
+      expectSameConstruction(kernel, loaded);
+
+      // The loaded construction is fully reactive.
+      loaded.movePoint('B', 0, 0);
+      expect(asPoint(loaded.getObject('M').value)).toEqual({ kind: 'point', x: 0.5, y: 0.5 });
+    });
+
+    it('replaces the existing contents', () => {
+      kernel.define('old = Point(9, 9)');
+      loadConstruction(kernel, 'A = Point(1, 2)\nB = Point(3, 4)');
+      expect(kernel.hasObject('old')).toBe(false);
+      expect(kernel.listObjects().map((o) => o.label)).toEqual(['A', 'B']);
+    });
+
+    it('is atomic: an invalid line leaves the target untouched', () => {
+      kernel.define('A = Point(1, 2)');
+      const before = serializeConstruction(kernel);
+      expect(() =>
+        loadConstruction(kernel, 'B = Point(0, 0)\nnot valid math !!\nL = Line(A, B)'),
+      ).toThrow();
+      expect(serializeConstruction(kernel)).toBe(before);
+      expect(kernel.hasObject('B')).toBe(false);
+    });
+
+    it('is a single undo step', () => {
+      kernel.define('A = Point(1, 2)');
+      loadConstruction(kernel, 'A = Point(1, 2)\nB = Point(0, 0)\nC = Midpoint(A, B)');
+      expect(kernel.listObjects().map((o) => o.label)).toEqual(['A', 'B', 'C']);
+      kernel.undo();
+      expect(kernel.listObjects().map((o) => o.label)).toEqual(['A']);
+      kernel.redo();
+      expect(kernel.listObjects().map((o) => o.label)).toEqual(['A', 'B', 'C']);
+    });
+
+    it('rejects files with invalid definitions', () => {
+      expect(() => loadConstruction(kernel, 'A = Point(1, 2)\nB = Point(A, A)')).toThrow();
+      expect(() => loadConstruction(kernel, 'L = Line(A, B)\nA = Point(1, 2)\nB = Point(3, 4)')).toThrow(
+        /undefined symbol/i,
+      );
+      expect(kernel.listObjects()).toHaveLength(0);
+    });
+
+    it('loads an empty file as an empty construction', () => {
+      kernel.define('A = Point(1, 2)');
+      expect(loadConstruction(kernel, '# nothing here\n\n')).toBe(0);
+      expect(kernel.listObjects()).toHaveLength(0);
+    });
+  });
+
+  describe('geometry survives the round trip', () => {
+    it('recomputes identical values (line, circle, intersection)', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(6, 0)');
+      kernel.define('L1 = Line(A, B)');
+      kernel.define('L2 = Perpendicular(L1, A)'); // vertical line through A
+      kernel.define('c = Circle(B, 3)');
+      kernel.define('I = Intersection(L1, L2)');
+
+      const loaded = new Kernel();
+      loadConstruction(loaded, serializeConstruction(kernel));
+
+      const line = loaded.getObject('L1').value as Line2;
+      expect(line.a * 0 + line.b * 0).toBeCloseTo(line.c); // passes through origin
+      const circle = loaded.getObject('c').value as Circle2;
+      expect(circle.radius).toBe(3);
+      expect(asPoint(loaded.getObject('I').value)).toEqual({ kind: 'point', x: 0, y: 0 });
+    });
+  });
+});

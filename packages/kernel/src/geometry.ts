@@ -1,0 +1,336 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * Pure 2D geometry: constructors, measurements, transformations and
+ * intersections. No DOM, no state — every function here is deterministic
+ * and side-effect free, which keeps the kernel headless and testable.
+ *
+ * All comparisons use epsilon-based equality (see numeric.ts).
+ */
+
+import { EPSILON, almostZero } from './numeric.js';
+import type { Circle2, Line2, Point2, Segment2 } from './types.js';
+
+// ---------------------------------------------------------------------------
+// Type guards and validation
+// ---------------------------------------------------------------------------
+
+export function isPoint(value: unknown): value is Point2 {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as Point2).kind === 'point' &&
+    Number.isFinite((value as Point2).x) &&
+    Number.isFinite((value as Point2).y)
+  );
+}
+
+export function isLine(value: unknown): value is Line2 {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as Line2).kind === 'line' &&
+    Number.isFinite((value as Line2).a) &&
+    Number.isFinite((value as Line2).b) &&
+    Number.isFinite((value as Line2).c)
+  );
+}
+
+export function isSegment(value: unknown): value is Segment2 {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as Segment2).kind === 'segment' &&
+    isPoint((value as Segment2).p1) &&
+    isPoint((value as Segment2).p2)
+  );
+}
+
+export function isCircle(value: unknown): value is Circle2 {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as Circle2).kind === 'circle' &&
+    isPoint((value as Circle2).center) &&
+    Number.isFinite((value as Circle2).radius)
+  );
+}
+
+function expectPoint(value: unknown, context: string): Point2 {
+  if (!isPoint(value)) {
+    throw new Error(`${context}: expected a point`);
+  }
+  return value;
+}
+
+function expectLine(value: unknown, context: string): Line2 {
+  if (!isLine(value)) {
+    throw new Error(`${context}: expected a line`);
+  }
+  return value;
+}
+
+function expectCircle(value: unknown, context: string): Circle2 {
+  if (!isCircle(value)) {
+    throw new Error(`${context}: expected a circle`);
+  }
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// Constructors
+// ---------------------------------------------------------------------------
+
+/** Create a point from numeric coordinates. */
+export function point(x: number, y: number): Point2 {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new Error('Point: coordinates must be finite numbers');
+  }
+  return { kind: 'point', x, y };
+}
+
+/** Create a segment between two points. */
+export function segment(p1: unknown, p2: unknown): Segment2 {
+  return {
+    kind: 'segment',
+    p1: expectPoint(p1, 'Segment'),
+    p2: expectPoint(p2, 'Segment'),
+  };
+}
+
+/**
+ * Create a circle. The second argument is either a positive radius or a
+ * point lying on the circle.
+ */
+export function circle(center: unknown, radiusOrPoint: unknown): Circle2 {
+  const c = expectPoint(center, 'Circle');
+  if (typeof radiusOrPoint === 'number') {
+    if (!Number.isFinite(radiusOrPoint) || radiusOrPoint <= 0) {
+      throw new Error('Circle: radius must be a positive number');
+    }
+    return { kind: 'circle', center: c, radius: radiusOrPoint };
+  }
+  const onCircle = expectPoint(radiusOrPoint, 'Circle');
+  const radius = distance(c, onCircle);
+  if (radius <= EPSILON) {
+    throw new Error('Circle: the center and the point on the circle must differ');
+  }
+  return { kind: 'circle', center: c, radius };
+}
+
+// ---------------------------------------------------------------------------
+// Derived geometry
+// ---------------------------------------------------------------------------
+
+/**
+ * The line through two distinct points, in standard form
+ * `a·x + b·y = c` where (a, b) is a normal vector of the line.
+ */
+export function lineThrough(p1: unknown, p2: unknown): Line2 {
+  const a = expectPoint(p1, 'Line');
+  const b = expectPoint(p2, 'Line');
+  if (a.x === b.x && a.y === b.y) {
+    throw new Error('Line: the two points must be distinct');
+  }
+  const na = a.y - b.y;
+  const nb = b.x - a.x;
+  return { kind: 'line', a: na, b: nb, c: na * a.x + nb * a.y };
+}
+
+/** The midpoint of two points. */
+export function midpoint(p1: unknown, p2: unknown): Point2 {
+  const a = expectPoint(p1, 'Midpoint');
+  const b = expectPoint(p2, 'Midpoint');
+  return { kind: 'point', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+// ---------------------------------------------------------------------------
+// Measurements
+// ---------------------------------------------------------------------------
+
+/**
+ * Distance between two points, or the perpendicular distance between a
+ * point and a line (argument order does not matter).
+ */
+export function distance(a: unknown, b: unknown): number {
+  if (isPoint(a) && isPoint(b)) {
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  if (isPoint(a) && isLine(b)) return distancePointLine(a, b);
+  if (isLine(a) && isPoint(b)) return distancePointLine(b, a);
+  throw new Error('Distance: expected two points, or a point and a line');
+}
+
+/** Perpendicular distance from a point to a line `a·x + b·y = c`. */
+export function distancePointLine(p: Point2, l: Line2): number {
+  const n = Math.hypot(l.a, l.b);
+  if (n === 0) {
+    throw new Error('Distance: degenerate line');
+  }
+  return Math.abs(l.a * p.x + l.b * p.y - l.c) / n;
+}
+
+/** Slope of the line through two points; `Infinity` for vertical lines. */
+export function slope(p1: unknown, p2: unknown): number {
+  const a = expectPoint(p1, 'Slope');
+  const b = expectPoint(p2, 'Slope');
+  const dx = b.x - a.x;
+  if (almostZero(dx)) return Infinity;
+  return (b.y - a.y) / dx;
+}
+
+// ---------------------------------------------------------------------------
+// Transformations
+// ---------------------------------------------------------------------------
+
+/**
+ * The line through `p` parallel to `l`. Accepts (line, point) or
+ * (point, line) argument order.
+ */
+export function parallel(lineOrPoint: unknown, pointOrLine: unknown): Line2 {
+  if (isLine(lineOrPoint) && isPoint(pointOrLine)) {
+    return parallelThrough(lineOrPoint, pointOrLine);
+  }
+  if (isPoint(lineOrPoint) && isLine(pointOrLine)) {
+    return parallelThrough(pointOrLine, lineOrPoint);
+  }
+  throw new Error('Parallel: expected a line and a point');
+}
+
+function parallelThrough(l: Line2, p: Point2): Line2 {
+  return { kind: 'line', a: l.a, b: l.b, c: l.a * p.x + l.b * p.y };
+}
+
+/**
+ * The line through `p` perpendicular to `l`. Accepts (line, point) or
+ * (point, line) argument order.
+ */
+export function perpendicular(lineOrPoint: unknown, pointOrLine: unknown): Line2 {
+  if (isLine(lineOrPoint) && isPoint(pointOrLine)) {
+    return perpendicularThrough(lineOrPoint, pointOrLine);
+  }
+  if (isPoint(lineOrPoint) && isLine(pointOrLine)) {
+    return perpendicularThrough(pointOrLine, lineOrPoint);
+  }
+  throw new Error('Perpendicular: expected a line and a point');
+}
+
+function perpendicularThrough(l: Line2, p: Point2): Line2 {
+  // Rotate the normal (a, b) by 90°: (-b, a) is normal to the perpendicular.
+  const a = -l.b;
+  const b = l.a;
+  return { kind: 'line', a, b, c: a * p.x + b * p.y };
+}
+
+// ---------------------------------------------------------------------------
+// Intersections
+// ---------------------------------------------------------------------------
+
+/**
+ * Intersection of two lines via Cramer's rule. Returns `null` if the lines
+ * are parallel (no unique intersection).
+ */
+export function intersectLines(l1: Line2, l2: Line2): Point2 | null {
+  const det = l1.a * l2.b - l2.a * l1.b;
+  if (almostZero(det)) return null;
+  return {
+    kind: 'point',
+    x: (l1.c * l2.b - l2.c * l1.b) / det,
+    y: (l1.a * l2.c - l2.a * l1.c) / det,
+  };
+}
+
+/** Intersection of a line and a circle: 0, 1 (tangent) or 2 points. */
+export function intersectLineCircle(l: Line2, c: Circle2): Point2[] {
+  const n = Math.hypot(l.a, l.b);
+  if (n === 0) {
+    throw new Error('Intersection: degenerate line');
+  }
+  // Foot of the perpendicular from the center onto the line.
+  const s = (l.a * c.center.x + l.b * c.center.y - l.c) / (n * n);
+  const foot: Point2 = {
+    kind: 'point',
+    x: c.center.x - l.a * s,
+    y: c.center.y - l.b * s,
+  };
+  const distSq = ((l.a * c.center.x + l.b * c.center.y - l.c) ** 2) / (n * n);
+  const hSq = c.radius * c.radius - distSq;
+  if (hSq < -EPSILON) return [];
+  const h = Math.sqrt(Math.max(hSq, 0));
+  if (h <= EPSILON) return [foot]; // tangent
+  // Unit direction vector along the line.
+  const ux = -l.b / n;
+  const uy = l.a / n;
+  return [
+    { kind: 'point', x: foot.x + ux * h, y: foot.y + uy * h },
+    { kind: 'point', x: foot.x - ux * h, y: foot.y - uy * h },
+  ];
+}
+
+/** Intersection of two circles: 0, 1 (tangent) or 2 points. */
+export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
+  const d = distance(c1.center, c2.center);
+  const r1 = c1.radius;
+  const r2 = c2.radius;
+  if (d > r1 + r2 + EPSILON) return []; // too far apart
+  if (d < Math.abs(r1 - r2) - EPSILON) return []; // one contains the other
+  if (almostZero(d)) return []; // concentric circles
+  const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+  const hSq = r1 * r1 - a * a;
+  const h = Math.sqrt(Math.max(hSq, 0));
+  const ux = (c2.center.x - c1.center.x) / d;
+  const uy = (c2.center.y - c1.center.y) / d;
+  const base: Point2 = {
+    kind: 'point',
+    x: c1.center.x + ux * a,
+    y: c1.center.y + uy * a,
+  };
+  if (h <= EPSILON) return [base]; // tangent
+  return [
+    { kind: 'point', x: base.x - uy * h, y: base.y + ux * h },
+    { kind: 'point', x: base.x + uy * h, y: base.y - ux * h },
+  ];
+}
+
+/**
+ * Intersection of two geometric objects.
+ *
+ * - line ∩ line   → a single {@link Point2} (throws if parallel)
+ * - line ∩ circle → {@link Point2}[] (0, 1 or 2 points)
+ * - circle ∩ circle → {@link Point2}[] (0, 1 or 2 points)
+ */
+export function intersect(a: unknown, b: unknown): Point2 | Point2[] {
+  if (isLine(a) && isLine(b)) {
+    const p = intersectLines(a, b);
+    if (!p) {
+      throw new Error('Intersection: the lines are parallel');
+    }
+    return p;
+  }
+  if (isLine(a) && isCircle(b)) {
+    return intersectLineCircle(a, b);
+  }
+  if (isCircle(a) && isLine(b)) {
+    return intersectLineCircle(b, a);
+  }
+  if (isCircle(a) && isCircle(b)) {
+    return intersectCircles(a, b);
+  }
+  throw new Error('Intersection: supported for lines and circles only');
+}

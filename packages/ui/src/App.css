@@ -1,0 +1,627 @@
+:root {
+  color-scheme: light;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --border: #e2e5ea;
+  --text: #1c2128;
+  --muted: #6b7280;
+  --accent: #2563eb;
+  --accent-soft: #eff4ff;
+  --select: #f97316;
+  --danger: #dc2626;
+  --grid-line: #e8ebf0;
+  --axis: #9aa3b2;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+.app {
+  width: 100%;
+  /* Definite height: the workspace (and thus the canvas) must not be
+     stretched by sidebar content — the object list scrolls instead. */
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.header {
+  padding: 1.25rem 1.25rem 0;
+}
+
+.header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding-top: 0.15rem;
+}
+
+.file-actions button {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.file-actions button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.file-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.file-actions button:disabled:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+/* The definition bar sits at the bottom of the page, like a command line:
+   the canvas and sidebar take the space above it. */
+.input-bar {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  margin: 1rem 1.25rem 1.25rem;
+}
+
+.input-bar input {
+  flex: 1;
+  padding: 0.6rem 0.8rem;
+  font-size: 1rem;
+  font-family: var(--mono);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  outline: none;
+}
+
+.input-bar input::placeholder {
+  color: #9ca3af;
+}
+
+.input-bar input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.input-bar button {
+  padding: 0.6rem 1.2rem;
+  font-size: 1rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.input-bar button:hover {
+  filter: brightness(1.1);
+}
+
+.error {
+  flex-shrink: 0;
+  margin: 0 1.25rem 0.75rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+/* --- workspace: canvas + algebra sidebar ---------------------------------- */
+
+.workspace {
+  display: flex;
+  flex: 1;
+  /* min-height: 0 lets the workspace shrink instead of stretching the
+     page when the sidebar content overflows (sidebar scrolls itself). */
+  min-height: 0;
+}
+
+.canvas-panel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.canvas-svg {
+  display: block;
+  touch-action: none;
+  user-select: none;
+}
+
+.canvas-svg.panning {
+  cursor: grabbing;
+}
+
+/* Grid & axes */
+
+.grid-line {
+  stroke: var(--grid-line);
+  stroke-width: 1;
+}
+
+/* Grid line weights: minor (subdivision) lines light, major division lines
+   thicker — GeoGebra-style, a thick division split into five light ones. */
+.grid-line.minor {
+  stroke-width: 0.5;
+}
+
+.grid-line.major {
+  stroke-width: 1.5;
+}
+
+.axis {
+  stroke: var(--axis);
+  stroke-width: 1.5;
+}
+
+.axis-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* Objects */
+
+/* Only free points can be grabbed; dependent points are fixed by definition. */
+.object.free-point {
+  cursor: grab;
+}
+
+.dependent-badge {
+  font-size: 0.68rem;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  white-space: nowrap;
+}
+
+/* Magnet feedback: the point a press would grab enlarges slightly. */
+.object.snap-target {
+  cursor: grab;
+}
+
+.object.snap-target .shape.dot {
+  r: 6px; /* SVG geometry property; degrades gracefully if unsupported */
+}
+
+/* While dragging a point: grabbing cursor everywhere in the canvas. */
+.canvas-svg.point-dragging,
+.canvas-svg.point-dragging * {
+  cursor: grabbing;
+}
+
+.object .shape {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.object .shape.dot {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.object.hovered .shape {
+  stroke: #60a5fa;
+}
+
+.object.hovered .shape.dot {
+  fill: #60a5fa;
+}
+
+.object.selected .shape {
+  stroke: var(--select);
+  stroke-width: 3;
+}
+
+.object.selected .shape.dot {
+  fill: var(--select);
+}
+
+.object-label {
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  fill: #0f172a;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* Invisible hit areas (fat strokes for thin geometry) */
+
+.hit {
+  stroke: transparent;
+  fill: none;
+  pointer-events: stroke;
+}
+
+.hit-dot {
+  fill: transparent;
+  stroke: none;
+}
+
+/* Toolbar & readout overlays */
+
+.canvas-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-toolbar button,
+.canvas-toolbar button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.tool-toolbar button:hover,
+.canvas-toolbar button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.toolbar-separator {
+  width: 100%;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.canvas-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.canvas-toolbar button:disabled:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.tool-toolbar button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.tool-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.tool-hint.error {
+  color: var(--danger);
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.tool-preview {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+
+/* Ghost marker: where a new point would land with grid snap on. */
+.snap-preview {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
+.object.picked .shape {
+  stroke: #16a34a;
+  stroke-width: 3;
+}
+
+.object.picked .shape.dot {
+  fill: #16a34a;
+}
+
+.canvas-svg.building {
+  cursor: crosshair;
+}
+
+.cursor-readout {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  pointer-events: none;
+  white-space: pre;
+}
+
+.cursor-readout:empty {
+  display: none;
+}
+
+/* --- algebra sidebar ------------------------------------------------------- */
+
+.sidebar {
+  width: 330px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.sidebar.collapsed {
+  width: auto;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem 0.3rem;
+}
+
+.sidebar.collapsed .sidebar-header {
+  padding: 0.35rem;
+}
+
+.sidebar-toggle {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+}
+
+.sidebar-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sidebar .object-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.sidebar-title {
+  margin: 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.object-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 1.5rem 0;
+}
+
+.object-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.object-row:hover {
+  border-color: #c9d4e8;
+}
+
+.object-row.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.object-row .label {
+  font-weight: 700;
+  font-family: var(--mono);
+  min-width: 1.5rem;
+  text-align: center;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.object-row.selected .label {
+  background: var(--accent);
+  color: #fff;
+}
+
+.object-row .kind {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+}
+
+.object-row .value {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+}
+
+.object-row .definition {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.object-row .definition code {
+  font-family: var(--mono);
+}
+
+.edit-input {
+  flex: 1;
+  min-width: 8rem;
+  padding: 0.25rem 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  outline: none;
+}
+
+.object-row .edit {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 6px;
+}
+
+.object-row .edit:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.point-controls {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.coord {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.coord input {
+  width: 4.5rem;
+  padding: 0.2rem 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+}
+
+.coord input:focus {
+  border-color: var(--accent);
+}
+
+.remove {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 6px;
+}
+
+.remove:hover {
+  background: #fef2f2;
+  color: var(--danger);
+}
+
+.row-error {
+  width: 100%;
+  color: var(--danger);
+  font-size: 0.75rem;
+}

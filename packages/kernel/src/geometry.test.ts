@@ -1,0 +1,275 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  circle,
+  distance,
+  distancePointLine,
+  intersect,
+  intersectCircles,
+  intersectLineCircle,
+  intersectLines,
+  isCircle,
+  isLine,
+  isPoint,
+  isSegment,
+  lineThrough,
+  midpoint,
+  parallel,
+  perpendicular,
+  point,
+  segment,
+  slope,
+} from './geometry.js';
+import type { Circle2, Line2, Point2 } from './types.js';
+
+const A: Point2 = { kind: 'point', x: 0, y: 0 };
+const B: Point2 = { kind: 'point', x: 2, y: 2 };
+
+describe('geometry constructors', () => {
+  it('creates points and validates coordinates', () => {
+    expect(point(1, 2)).toEqual({ kind: 'point', x: 1, y: 2 });
+    expect(() => point(NaN, 0)).toThrow(/finite/i);
+    expect(() => point(0, Infinity)).toThrow(/finite/i);
+  });
+
+  it('creates segments and validates endpoints', () => {
+    const s = segment(A, B);
+    expect(s.kind).toBe('segment');
+    expect(() => segment(A, 42)).toThrow(/point/i);
+  });
+
+  it('creates circles from a center and radius', () => {
+    const c = circle(A, 3);
+    expect(c).toEqual({ kind: 'circle', center: A, radius: 3 });
+    expect(() => circle(A, 0)).toThrow(/positive/i);
+    expect(() => circle(A, -1)).toThrow(/positive/i);
+  });
+
+  it('creates circles from a center and a point on the circle', () => {
+    const c = circle(A, { kind: 'point', x: 3, y: 4 });
+    expect(c.radius).toBe(5);
+    expect(() => circle(A, A)).toThrow(/must differ/i);
+  });
+
+  it('validates circle arguments', () => {
+    expect(() => circle('nope' as never, 3)).toThrow(/point/i);
+    expect(() => circle(A, 'nope' as never)).toThrow(/point/i);
+  });
+});
+
+describe('type guards', () => {
+  it('recognizes each geometry kind', () => {
+    expect(isPoint(A)).toBe(true);
+    expect(isLine({ kind: 'line', a: 1, b: 0, c: 0 })).toBe(true);
+    expect(isSegment(segment(A, B))).toBe(true);
+    expect(isCircle(circle(A, 1))).toBe(true);
+    expect(isPoint({ kind: 'line', a: 1, b: 0, c: 0 })).toBe(false);
+    expect(isPoint(null)).toBe(false);
+    expect(isPoint({ kind: 'point', x: NaN, y: 0 })).toBe(false);
+  });
+});
+
+describe('lineThrough', () => {
+  it('produces a line whose standard form passes through both points', () => {
+    const l = lineThrough(A, B); // y = x  →  1·x - 1·y = 0
+    expect(l.a * A.x + l.b * A.y).toBeCloseTo(l.c);
+    expect(l.a * B.x + l.b * B.y).toBeCloseTo(l.c);
+  });
+
+  it('handles vertical and horizontal lines', () => {
+    const vertical = lineThrough({ kind: 'point', x: 1, y: 0 }, { kind: 'point', x: 1, y: 5 });
+    expect(vertical.b).toBe(0); // x = 1
+    const horizontal = lineThrough({ kind: 'point', x: 0, y: 2 }, { kind: 'point', x: 7, y: 2 });
+    expect(horizontal.a).toBe(0); // y = 2
+  });
+
+  it('rejects identical points and non-points', () => {
+    expect(() => lineThrough(A, A)).toThrow(/distinct/i);
+    expect(() => lineThrough(A, 5 as never)).toThrow(/point/i);
+  });
+});
+
+describe('midpoint', () => {
+  it('averages the coordinates', () => {
+    expect(midpoint(A, B)).toEqual({ kind: 'point', x: 1, y: 1 });
+    expect(midpoint({ kind: 'point', x: -1, y: 3 }, { kind: 'point', x: 1, y: 3 })).toEqual({
+      kind: 'point',
+      x: 0,
+      y: 3,
+    });
+  });
+});
+
+describe('distance', () => {
+  it('computes point-point distance', () => {
+    expect(distance(A, { kind: 'point', x: 3, y: 4 })).toBe(5);
+    expect(distance(A, A)).toBe(0);
+  });
+
+  it('computes perpendicular point-line distance (both argument orders)', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 2 }; // y = 2
+    const p: Point2 = { kind: 'point', x: 5, y: 5 };
+    expect(distancePointLine(p, l)).toBe(3);
+    expect(distance(p, l)).toBe(3);
+    expect(distance(l, p)).toBe(3);
+  });
+
+  it('rejects unsupported combinations', () => {
+    expect(() => distance(circle(A, 1), circle(A, 2))).toThrow(/point|line/i);
+  });
+});
+
+describe('slope', () => {
+  it('computes the slope', () => {
+    expect(slope(A, { kind: 'point', x: 2, y: 6 })).toBe(3);
+  });
+
+  it('returns Infinity for vertical lines', () => {
+    expect(slope({ kind: 'point', x: 1, y: 0 }, { kind: 'point', x: 1, y: 9 })).toBe(Infinity);
+  });
+});
+
+describe('parallel / perpendicular', () => {
+  it('creates a parallel line through a point', () => {
+    const l = lineThrough(A, B); // y = x
+    const p = parallel(l, { kind: 'point', x: 0, y: 5 });
+    // Parallel to y = x through (0, 5): y = x + 5  →  x - y = -5
+    expect(p.a).toBe(l.a);
+    expect(p.b).toBe(l.b);
+    expect(p.a * 0 + p.b * 5).toBeCloseTo(p.c);
+    // Argument order does not matter.
+    expect(parallel({ kind: 'point', x: 0, y: 5 }, l)).toEqual(p);
+  });
+
+  it('creates a perpendicular line through a point', () => {
+    const l = lineThrough(A, B); // y = x, slope 1
+    const p = perpendicular(l, { kind: 'point', x: 2, y: 0 });
+    // Perpendicular to y = x through (2, 0): y = -x + 2  →  x + y = 2
+    // Two lines are perpendicular iff their normals are perpendicular.
+    expect(l.a * p.a + l.b * p.b).toBeCloseTo(0);
+    expect(p.a * 2 + p.b * 0).toBeCloseTo(p.c);
+    expect(perpendicular({ kind: 'point', x: 2, y: 0 }, l)).toEqual(p);
+  });
+
+  it('rejects unsupported combinations', () => {
+    expect(() => parallel(A, B)).toThrow(/line and a point/i);
+  });
+});
+
+describe('intersectLines', () => {
+  it('finds the intersection of two lines', () => {
+    const l1 = lineThrough({ kind: 'point', x: 0, y: 0 }, { kind: 'point', x: 2, y: 2 }); // y = x
+    const l2 = lineThrough({ kind: 'point', x: 0, y: 2 }, { kind: 'point', x: 2, y: 0 }); // y = -x + 2
+    const p = intersectLines(l1, l2);
+    expect(p).not.toBeNull();
+    expect(p!.x).toBeCloseTo(1);
+    expect(p!.y).toBeCloseTo(1);
+  });
+
+  it('returns null for parallel lines', () => {
+    const l1: Line2 = { kind: 'line', a: 1, b: -1, c: 0 };
+    const l2: Line2 = { kind: 'line', a: 2, b: -2, c: 5 };
+    expect(intersectLines(l1, l2)).toBeNull();
+  });
+});
+
+describe('intersectLineCircle', () => {
+  const c: Circle2 = { kind: 'circle', center: { kind: 'point', x: 0, y: 0 }, radius: 1 };
+
+  it('finds two intersection points for a secant', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 0 }; // y = 0 through the center
+    const pts = intersectLineCircle(l, c);
+    expect(pts).toHaveLength(2);
+    expect(pts.map((p) => p.x).sort((a, b) => a - b)).toEqual([-1, 1]);
+  });
+
+  it('finds one tangent point', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 1 }; // y = 1, tangent at (0, 1)
+    const pts = intersectLineCircle(l, c);
+    expect(pts).toHaveLength(1);
+    expect(pts[0].x).toBeCloseTo(0);
+    expect(pts[0].y).toBeCloseTo(1);
+  });
+
+  it('finds nothing for a missing line', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 5 }; // y = 5
+    expect(intersectLineCircle(l, c)).toHaveLength(0);
+  });
+});
+
+describe('intersectCircles', () => {
+  const c1: Circle2 = { kind: 'circle', center: { kind: 'point', x: 0, y: 0 }, radius: 5 };
+  const c2: Circle2 = { kind: 'circle', center: { kind: 'point', x: 8, y: 0 }, radius: 5 };
+
+  it('finds two intersection points', () => {
+    const pts = intersectCircles(c1, c2);
+    expect(pts).toHaveLength(2);
+    // Radical line at x = 4, y = ±3
+    expect(pts.every((p) => Math.abs(p.x - 4) < 1e-9)).toBe(true);
+    expect(pts.map((p) => p.y).sort((a, b) => a - b)).toEqual([-3, 3]);
+  });
+
+  it('finds the tangent point for externally tangent circles', () => {
+    const tangent: Circle2 = { kind: 'circle', center: { kind: 'point', x: 10, y: 0 }, radius: 5 };
+    const pts = intersectCircles(c1, tangent);
+    expect(pts).toHaveLength(1);
+    expect(pts[0].x).toBeCloseTo(5);
+    expect(pts[0].y).toBeCloseTo(0);
+  });
+
+  it('returns nothing for separated or contained circles', () => {
+    const far: Circle2 = { kind: 'circle', center: { kind: 'point', x: 20, y: 0 }, radius: 1 };
+    expect(intersectCircles(c1, far)).toHaveLength(0);
+    const inside: Circle2 = { kind: 'circle', center: { kind: 'point', x: 1, y: 0 }, radius: 1 };
+    expect(intersectCircles(c1, inside)).toHaveLength(0);
+  });
+});
+
+describe('intersect (dispatch)', () => {
+  it('returns a single point for line-line', () => {
+    const l1 = lineThrough(A, B);
+    const l2 = lineThrough({ kind: 'point', x: 0, y: 2 }, { kind: 'point', x: 2, y: 2 });
+    const result = intersect(l1, l2);
+    expect(isPoint(result)).toBe(true);
+  });
+
+  it('throws for parallel lines', () => {
+    const l1: Line2 = { kind: 'line', a: 1, b: 0, c: 0 };
+    const l2: Line2 = { kind: 'line', a: 1, b: 0, c: 3 };
+    expect(() => intersect(l1, l2)).toThrow(/parallel/i);
+  });
+
+  it('returns arrays for line-circle in either order', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 0 };
+    const c: Circle2 = { kind: 'circle', center: A, radius: 1 };
+    expect(intersect(l, c)).toHaveLength(2);
+    expect(intersect(c, l)).toHaveLength(2);
+  });
+
+  it('handles circle-circle', () => {
+    const c1: Circle2 = { kind: 'circle', center: A, radius: 5 };
+    const c2: Circle2 = { kind: 'circle', center: { kind: 'point', x: 8, y: 0 }, radius: 5 };
+    expect(intersect(c1, c2)).toHaveLength(2);
+  });
+
+  it('rejects unsupported kinds', () => {
+    expect(() => intersect(segment(A, B), segment(A, B))).toThrow(/lines and circles/i);
+  });
+});

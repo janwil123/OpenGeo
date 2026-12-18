@@ -1,0 +1,58 @@
+# Project Roadmap
+
+## Phase 1: The Mathematical Kernel (The "Brain") — ✅ DONE
+- [x] Define Object Model (Point, Line, Circle, Function, etc.)
+- [x] Implement Dependency Graph (DAG)
+- [x] Implement Algebraic Parser
+- [x] Unit testing for mathematical accuracy
+
+> Implementation: `packages/kernel` — see its README for the object model, input
+> language (`A = Point(1, 2)`, `f(x) = x^2`, geometry vocabulary) and reactive API.
+
+## Phase 2: The 2D Visualizer (The "Canvas") — ✅ DONE
+- [x] Implement Coordinate System (Zoom/Pan/Grid)
+- [x] Build Geometric Interaction Layer (Drag/Click)
+- [x] Real-time Rendering Loop
+
+> Implementation: `packages/renderer` (headless viewport math + scene
+> translation, 41 unit tests) and `packages/ui/src/components/Canvas.tsx`
+> (SVG rendering, wheel-zoom, drag-pan, point dragging, click-select).
+
+## Phase 3: Algebra & Graphing (The "Integration") — ✅ DONE
+- [x] Algebra Sidebar (object list & equations)
+- [x] Function Plotting Engine
+- [x] CAS Integration (Symbolic Math)
+
+> Implementation: inline definition editing in the sidebar (`kernel.update`),
+> function plotting via the renderer's sampling (asymptote-aware), and CAS
+> through algebrite: `Derivative`, `Integral`, `Simplify`, `Expand`,
+> `Factor` — reactive via placeholder substitution (see the kernel README).
+> *Future:* Solve/Roots (algebrite's output needs more normalization),
+> sliders, LaTeX rendering (KaTeX).
+
+## Additional Features (beyond the original roadmap)
+- [x] Construction tools on the canvas: point, line, segment, circle,
+      intersection, midpoint, parallel, perpendicular — with point snapping,
+      rubber-band previews and a hint bar
+- [x] Grid-snap mode (▦): points snap to the drawn grid lines when
+      the grid is finer than a unit, and to integer coordinates otherwise;
+      adaptive two-level grid (~40px between major lines, each major division
+      split into 5 lighter minor lines)
+- [x] Undo/redo/clear: kernel snapshot history; point drags are transactional
+      (one undo step); Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
+- [x] Free vs dependent points: dependent points are fixed by their
+      definition (badged in the sidebar); `kernel.isDependent`
+- [x] Save/load in a native line-based format (`A = Point(1, 2)`,
+      `M = Midpoint(A, B)`, …) plus tkz-euclide (LaTeX) export — see the
+      kernel and renderer READMEs
+- [x] Full-bleed canvas layout with a scrollable algebra pane
+
+## Phase 4: 3D & Advanced Features (The "Power")
+- [ ] WebGL/Three.js Integration
+- [ ] Calculus Visualization (Derivatives, Integrals)
+- [ ] Scripting API (JavaScript)
+
+## Phase 5: Ecosystem & Cloud (The "Product")
+- [ ] Export/Import (.ggb, LaTeX)
+- [ ] Real-time Collaboration (WebSockets)
+- [ ] Plugin System

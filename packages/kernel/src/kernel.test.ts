@@ -1,0 +1,445 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Kernel } from './kernel.js';
+import type { Circle2, Line2, Point2 } from './types.js';
+import { isPoint } from './geometry.js';
+
+function asPoint(value: unknown): Point2 {
+  if (!isPoint(value)) throw new Error('expected a point');
+  return value;
+}
+
+describe('Kernel', () => {
+  let kernel: Kernel;
+
+  beforeEach(() => {
+    kernel = new Kernel();
+  });
+
+  describe('define', () => {
+    it('creates points, lines, circles and numbers', () => {
+      const a = kernel.define('A = Point(1, 2)');
+      expect(a.kind).toBe('point');
+      expect(a.value).toEqual({ kind: 'point', x: 1, y: 2 });
+
+      const b = kernel.define('B = (4, 6)'); // tuple shorthand
+      expect(asPoint(b.value)).toEqual({ kind: 'point', x: 4, y: 6 });
+
+      const l = kernel.define('L = Line(A, B)');
+      expect(l.kind).toBe('line');
+      // Line through (1,2) and (4,6): slope 4/3 → 4x - 3y = -2
+      const line = l.value as Line2;
+      expect(line.a * 1 + line.b * 2).toBeCloseTo(line.c);
+      expect(line.a * 4 + line.b * 6).toBeCloseTo(line.c);
+
+      const c = kernel.define('c = Circle(A, 5)');
+      expect(c.kind).toBe('circle');
+      expect((c.value as Circle2).radius).toBe(5);
+
+      const r = kernel.define('r = 2.5');
+      expect(r.kind).toBe('number');
+      expect(r.value).toBe(2.5);
+    });
+
+    it('auto-labels bare expressions with unused letters', () => {
+      kernel.define('A = Point(0, 0)');
+      const p = kernel.define('Point(3, 4)');
+      expect(p.label).toBe('B'); // A is taken
+      expect(p.kind).toBe('point');
+    });
+
+    it('creates functions without evaluating them', () => {
+      const f = kernel.define('f(x) = x^2');
+      expect(f.kind).toBe('function');
+      expect(f.value).toEqual({ kind: 'function', variable: 'x', expression: 'x^2' });
+      expect(kernel.evalFunction('f', 3)).toBe(9);
+      expect(kernel.evalFunction('f', -2)).toBe(4);
+    });
+
+    it('rejects duplicate labels', () => {
+      kernel.define('A = Point(0, 0)');
+      expect(() => kernel.define('A = Point(1, 1)')).toThrow(/already exists/i);
+    });
+
+    it('rejects references to unknown objects', () => {
+      expect(() => kernel.define('L = Line(A, B)')).toThrow(/Undefined symbol/i);
+    });
+
+    it('rejects invalid geometry arguments', () => {
+      kernel.define('A = Point(0, 0)');
+      expect(() => kernel.define('L = Line(A, 5)')).toThrow(/point/i);
+    });
+  });
+
+  describe('reactive updates', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('L = Line(A, B)'); // y = 0
+      kernel.define('M = Midpoint(A, B)');
+    });
+
+    it('recomputes direct dependents when a point moves', () => {
+      kernel.movePoint('A', 1, 1);
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 2.5, y: 0.5 });
+      const l = kernel.getObject('L').value as Line2;
+      // Line through (1,1) and (4,0)
+      expect(l.a * 1 + l.b * 1).toBeCloseTo(l.c);
+      expect(l.a * 4 + l.b * 0).toBeCloseTo(l.c);
+    });
+
+    it('recomputes transitive dependents in topological order', () => {
+      kernel.define('N = Midpoint(M, B)');
+      kernel.movePoint('A', 2, 0);
+      // M = midpoint((2,0), (4,0)) = (3, 0); N = midpoint((3,0), (4,0)) = (3.5, 0)
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(asPoint(kernel.getObject('N').value)).toEqual({ kind: 'point', x: 3.5, y: 0 });
+    });
+
+    it('rejects moving non-points', () => {
+      expect(() => kernel.movePoint('L', 1, 2)).toThrow(/not a point/i);
+      expect(() => kernel.movePoint('A', NaN, 0)).toThrow(/finite/i);
+    });
+
+    it('rejects moving dependent points (they are fixed by their definition)', () => {
+      // Fixture: A = (0,0), B = (4,0), L = Line(A,B), M = Midpoint(A,B) = (2,0).
+      expect(() => kernel.movePoint('M', 1, 1)).toThrow(/dependent/i);
+      // M stays put...
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      // ...while the free point still moves (and M follows).
+      kernel.movePoint('A', 1, 1);
+      expect(asPoint(kernel.getObject('A').value)).toEqual({ kind: 'point', x: 1, y: 1 });
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 2.5, y: 0.5 });
+    });
+
+    it('can redefine a dependent point into a free point via update', () => {
+      kernel.update('M', 'M = Point(9, 9)');
+      expect(kernel.getObject('M').deps).toEqual([]);
+      kernel.movePoint('M', 1, 2); // now free
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 1, y: 2 });
+    });
+
+    it('notifies subscribers on mutation', () => {
+      let calls = 0;
+      const unsubscribe = kernel.subscribe(() => calls++);
+      kernel.movePoint('A', 1, 1);
+      expect(calls).toBe(1);
+      expect(kernel.getVersion()).toBeGreaterThan(0);
+      unsubscribe();
+      kernel.movePoint('A', 2, 2);
+      expect(calls).toBe(1);
+    });
+  });
+
+  describe('functions and lazy evaluation', () => {
+    it('evaluates functions against current dependency values', () => {
+      kernel.define('A = Point(2, 0)');
+      kernel.define('f(x) = x^2 + A.x');
+      expect(kernel.evalFunction('f', 3)).toBe(11); // 9 + 2
+      kernel.movePoint('A', 5, 0);
+      expect(kernel.evalFunction('f', 3)).toBe(14); // 9 + 5 (lazy pick-up)
+    });
+
+    it('composes functions', () => {
+      kernel.define('f(x) = x^2');
+      kernel.define('g(x) = f(x) + 1');
+      expect(kernel.evalFunction('g', 3)).toBe(10);
+    });
+
+    it('rejects evalFunction on non-functions', () => {
+      kernel.define('A = Point(0, 0)');
+      expect(() => kernel.evalFunction('A', 1)).toThrow(/not a function/i);
+    });
+  });
+
+  describe('update', () => {
+    it('redefines a point by label and recomputes downstream', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.update('A', 'A = Point(2, 0)');
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(kernel.getObject('A').definition).toBe('A = Point(2, 0)');
+    });
+
+    it('redefines a function expression', () => {
+      kernel.define('f(x) = x^2');
+      kernel.update('f', 'f(x) = 2 * x');
+      expect(kernel.evalFunction('f', 5)).toBe(10);
+    });
+
+    it('rejects renaming through update', () => {
+      kernel.define('A = Point(0, 0)');
+      expect(() => kernel.update('A', 'B = Point(1, 1)')).toThrow(/rename/i);
+    });
+
+    it('rejects updates that would create a dependency cycle', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('C = Point(2, 0)');
+      kernel.define('B = Midpoint(A, C)'); // B depends on A
+      // Updating A to depend on B would close the cycle A → B → A.
+      expect(() => kernel.update('A', 'A = Midpoint(B, C)')).toThrow(/cycle/i);
+      // The kernel is unchanged after the rejected update.
+      expect(asPoint(kernel.getObject('A').value)).toEqual({ kind: 'point', x: 0, y: 0 });
+      expect(kernel.getObject('B').deps).toEqual(['A', 'C']);
+    });
+  });
+
+  describe('removeObject (cascade)', () => {
+    it('deletes the object and everything that depends on it', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('L = Line(A, B)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.define('N = Midpoint(M, B)'); // depends on M → transitively on A
+
+      kernel.removeObject('A');
+      expect(kernel.hasObject('A')).toBe(false);
+      expect(kernel.hasObject('L')).toBe(false);
+      expect(kernel.hasObject('M')).toBe(false);
+      expect(kernel.hasObject('N')).toBe(false);
+      // B is a free point: it does not depend on A, so it survives.
+      expect(kernel.hasObject('B')).toBe(true);
+      expect(kernel.listObjects()).toHaveLength(1);
+    });
+
+    it('keeps independent objects', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('Z = Point(9, 9)');
+      kernel.removeObject('A');
+      expect(kernel.hasObject('Z')).toBe(true);
+      expect(kernel.hasObject('A')).toBe(false);
+    });
+  });
+
+  describe('queries and one-off evaluation', () => {
+    it('looks objects up by label and id', () => {
+      const a = kernel.define('A = Point(1, 2)');
+      expect(kernel.getObject('A')).toBe(a);
+      expect(kernel.getObject(a.id)).toBe(a);
+      expect(() => kernel.getObject('nope')).toThrow(/unknown object/i);
+    });
+
+    it('evaluates one-off expressions against all objects', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(3, 4)');
+      expect(kernel.evaluate('Distance(A, B)')).toBe(5);
+      expect(kernel.evaluate('2 + 2')).toBe(4);
+    });
+  });
+
+  describe('undo/redo/clear', () => {
+    it('undoes and redoes define', () => {
+      kernel.define('A = Point(1, 2)');
+      expect(kernel.canUndo()).toBe(true);
+      kernel.undo();
+      expect(kernel.listObjects()).toHaveLength(0);
+      expect(kernel.hasObject('A')).toBe(false);
+      expect(kernel.canRedo()).toBe(true);
+      kernel.redo();
+      expect(kernel.hasObject('A')).toBe(true);
+      expect(asPoint(kernel.getObject('A').value)).toEqual({ kind: 'point', x: 1, y: 2 });
+    });
+
+    it('undoes movePoint together with downstream recomputations', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.movePoint('A', 2, 0);
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      kernel.undo();
+      expect(asPoint(kernel.getObject('A').value)).toEqual({ kind: 'point', x: 0, y: 0 });
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      kernel.redo();
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+    });
+
+    it('undoes update', () => {
+      kernel.define('f(x) = x^2');
+      kernel.update('f', 'f(x) = x^3');
+      expect(kernel.evalFunction('f', 2)).toBe(8);
+      kernel.undo();
+      expect(kernel.evalFunction('f', 2)).toBe(4);
+    });
+
+    it('undoes removeObject, restoring cascade-deleted dependents', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.removeObject('A');
+      expect(kernel.listObjects()).toHaveLength(1); // only B survives
+      kernel.undo();
+      expect(kernel.listObjects()).toHaveLength(3);
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+    });
+
+    it('restores graph edges intact (dependents still recompute)', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('L = Line(A, B)');
+      const lId = kernel.getObject('L').id;
+      kernel.removeObject('L');
+      kernel.undo();
+      expect(kernel.getObject('L').id).toBe(lId);
+      kernel.movePoint('A', 1, 1);
+      const l = kernel.getObject('L').value as Line2;
+      expect(l.a * 1 + l.b * 1).toBeCloseTo(l.c); // L passes through the moved A
+    });
+
+    it('groups a transaction into a single undo step', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.beginTransaction();
+      kernel.movePoint('A', 1, 0);
+      kernel.movePoint('A', 2, 0);
+      kernel.movePoint('A', 3, 0);
+      kernel.endTransaction();
+      kernel.undo();
+      expect(asPoint(kernel.getObject('A').value)).toEqual({ kind: 'point', x: 0, y: 0 });
+    });
+
+    it('transactions without changes add no undo step', () => {
+      kernel.beginTransaction();
+      kernel.endTransaction();
+      expect(kernel.canUndo()).toBe(false);
+    });
+
+    it('clear removes everything and is undoable', () => {
+      kernel.define('A = Point(1, 2)');
+      kernel.define('B = Point(3, 4)');
+      kernel.clear();
+      expect(kernel.listObjects()).toHaveLength(0);
+      expect(kernel.canUndo()).toBe(true);
+      kernel.undo();
+      expect(kernel.listObjects()).toHaveLength(2);
+      kernel.redo();
+      expect(kernel.listObjects()).toHaveLength(0);
+    });
+
+    it('clear on an empty kernel is a no-op', () => {
+      kernel.clear();
+      expect(kernel.canUndo()).toBe(false);
+    });
+
+    it('a new mutation invalidates the redo stack', () => {
+      kernel.define('A = Point(1, 2)');
+      kernel.undo();
+      expect(kernel.canRedo()).toBe(true);
+      kernel.define('B = Point(0, 0)');
+      expect(kernel.canRedo()).toBe(false);
+    });
+  });
+
+  describe('CAS commands', () => {
+    beforeEach(() => {
+      kernel.define('f(x) = x^3 - 2*x');
+    });
+
+    it('differentiates a function', () => {
+      kernel.define('g(x) = Derivative(f)');
+      expect(kernel.getObject('g').kind).toBe('function');
+      // f'(x) = 3x² - 2 → f'(2) = 10
+      expect(kernel.evalFunction('g', 2)).toBe(10);
+    });
+
+    it('integrates a function (no constant of integration)', () => {
+      kernel.define('h(x) = Integral(f)');
+      // F(x) = x⁴/4 - x² → F(2) = 4 - 4 = 0
+      expect(kernel.evalFunction('h', 2)).toBe(0);
+    });
+
+    it('simplifies, expands and factors literal expressions', () => {
+      kernel.define('s(x) = Simplify((x^2 + x)/x)');
+      expect(kernel.evalFunction('s', 3)).toBe(4);
+      kernel.define('e(x) = Expand((x + 1) * (x + 1))');
+      expect(kernel.evalFunction('e', 2)).toBe(9);
+      kernel.define('fa(x) = Factor(x^2 - 1)');
+      expect(kernel.evalFunction('fa', 3)).toBe(8);
+    });
+
+    it('differentiates literal expressions; constant object terms drop out', () => {
+      kernel.define('A = Point(2, 0)');
+      kernel.define('g(x) = Derivative(x^2 + A.x)');
+      // d/dx (x² + 2) = 2x → 6 at x = 3
+      expect(kernel.evalFunction('g', 3)).toBe(6);
+    });
+
+    it('keeps CAS results reactive to moved points (placeholders)', () => {
+      kernel.define('A = Point(2, 0)');
+      kernel.define('g(x) = Derivative(A.x * x^2)');
+      // g(x) = 2·A.x·x → at x = 3, A.x = 2 → 12
+      expect(kernel.evalFunction('g', 3)).toBe(12);
+      kernel.movePoint('A', 5, 0);
+      // 2·5·3 = 30 — no re-derivation needed, placeholders resolve lazily
+      expect(kernel.evalFunction('g', 3)).toBe(30);
+    });
+
+    it('re-derives when the target function is updated', () => {
+      kernel.define('g(x) = Derivative(f)');
+      expect(kernel.evalFunction('g', 2)).toBe(10);
+      kernel.update('f', 'f(x) = x^2');
+      // g'(x) = 2x → 4
+      expect(kernel.evalFunction('g', 2)).toBe(4);
+    });
+
+    it('re-derives chains (CAS of CAS)', () => {
+      kernel.define('g(x) = Derivative(f)');
+      kernel.define('h(x) = Derivative(g)');
+      // f''(x) = 6x → 12 at x = 2
+      expect(kernel.evalFunction('h', 2)).toBe(12);
+      kernel.update('f', 'f(x) = x^4');
+      // f''(x) = 12x² → 48 at x = 2
+      expect(kernel.evalFunction('h', 2)).toBe(48);
+    });
+
+    it('cascade-deletes CAS dependents', () => {
+      kernel.define('g(x) = Derivative(f)');
+      kernel.removeObject('f');
+      expect(kernel.hasObject('g')).toBe(false);
+    });
+
+    it('supports bare assignments (variable inherited from the target)', () => {
+      kernel.define('d = Derivative(f)');
+      expect(kernel.getObject('d').kind).toBe('function');
+      expect(kernel.evalFunction('d', 2)).toBe(10);
+    });
+
+    it('rejects misplaced CAS commands', () => {
+      expect(() => kernel.define('g(x) = Derivative(f) + 1')).toThrow(/whole definition/i);
+    });
+
+    it('rejects nested CAS commands', () => {
+      expect(() => kernel.define('g(x) = Derivative(Integral(f))')).toThrow(/nested/i);
+    });
+
+    it('rejects function references inside CAS expressions', () => {
+      expect(() => kernel.define('g(x) = Derivative(f + x)')).toThrow(/function/i);
+    });
+
+    it('rejects bare point references in CAS expressions', () => {
+      kernel.define('A = Point(1, 2)');
+      expect(() => kernel.define('g(x) = Derivative(A + x)')).toThrow(/coordinate/i);
+    });
+
+    it('rejects invalid point coordinates in CAS expressions', () => {
+      kernel.define('A = Point(1, 2)');
+      expect(() => kernel.define('g(x) = Derivative(A.z + x)')).toThrow(/coordinate/i);
+    });
+  });
+});

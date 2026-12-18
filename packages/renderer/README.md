@@ -1,0 +1,67 @@
+# OpenGeo — Renderer
+
+The **presentation layer** (see [docs/architecture.md](../../docs/architecture.md)):
+headless translation of kernel objects into visual primitives. No DOM, no
+SVG, no React — the UI layer draws whatever this package computes, which
+keeps all the interesting math unit-testable.
+
+## Modules
+
+### `viewport.ts` — the camera
+- `Viewport` = center + uniform **scale** (pixels per world unit). One scale
+  for both axes keeps circles round at any canvas aspect ratio.
+- `worldToScreen` / `screenToWorld` (with the y-axis flip), `worldBounds`
+- `zoomAt(vp, factor, screenPoint)` — zooms keeping the world point under
+  the cursor fixed; scale clamped to `[MIN_SCALE, MAX_SCALE]`
+- `panBy(vp, dragDelta)`
+- `gridStep(vp, size)` / `snapToStep(value, step)` — adaptive major grid step
+  and snap rounding. The UI's ▦ grid-snap mode uses `gridSnapStep`: the major
+  grid step while it is finer than a unit (points snap to the visible grid
+  lines), and 1 otherwise — integer coordinates remain the snap target
+  whenever the major grid step is 1 or larger.
+- `buildGrid` — adaptive two-level grid (nearest nice 1/2/5×10ⁿ major step
+  targeting ~40px, so the spacing stays dense at every zoom level) + axis
+  positions, bounded line counts at any zoom level. Every major division is
+  split into `MINOR_DIVISIONS` (5) lighter minor lines, GeoGebra-style. Each
+  line carries a `tier` (`major` / `minor`), which the UI renders at two
+  stroke widths: major lines thicker, minor lines lighter.
+- `fitToObjects` — frames all bounded geometry (points, segments, circles,
+  point lists) with a margin; lines/functions are unbounded and ignored
+
+### `scene.ts` — object → primitives
+- `renderObjects(objects, viewport, size, options)` → one `RenderedObject`
+  per kernel object, with `Primitive`s in screen coordinates:
+  `segment`, `polyline`, `circle`, `dot`, `label`
+- Infinite lines are clipped to the visible rectangle (parametric
+  Liang–Barsky style interval intersection, canonical endpoint order)
+- Functions are sampled through an injected `evalFunction` callback
+  (~1 sample / 2px): non-finite values and asymptote-sized jumps split the
+  curve into separate branches (so `1/x` renders as two branches), and
+  extreme values are clamped so screen coordinates stay sane
+
+### `tkz.ts` — tkz-euclide (LaTeX) export
+- `toTkzEuclid(objects, options?)` — translates kernel objects into
+  tkz-euclide code. Where the definition maps cleanly, the *construction*
+  is reproduced with native tkz commands (`\tkzDefMidPoint`, `\tkzInterLL`,
+  `\tkzInterLC`, `\tkzInterCC`, `\tkzDefLine[parallel=through …]`,
+  `\tkzDrawCircle`, `\tkzDefCircle[R]`, …); anything else (bare expressions,
+  indexed references like `I[1]`, unresolvable chains) falls back to helper
+  points computed from the object's current value, so the picture is always
+  geometrically correct. Functions and numbers cannot be represented in
+  tkz-euclide and are skipped with a comment.
+- Options: `{ document: true }` (default) wraps the picture in a standalone
+  LaTeX document; `{ comments: true }` (default) emits `%` annotations.
+- UI: the 📐 tkz-euclide button in the header downloads `construction.tex`.
+- Syntax verified against the tkz-euclide v4/v5 manual and source; generated
+  documents compile with pdflatex and render the intended figures.
+
+## Development
+
+```bash
+npm run build      # compile to dist/
+npm test           # vitest unit tests (70: viewport, scene, tkz export)
+npm run typecheck  # strict type-check, including tests
+```
+
+Tests run against the kernel **source** (aliased in `vitest.config.ts`),
+so no kernel rebuild is needed between kernel and renderer test runs.
