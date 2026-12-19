@@ -19,6 +19,9 @@ pnpm-debug.log*
 .env.*
 *.local
 
+# Deployment (local scripts/config, not part of the repo)
+deploy/
+
 # Editor and OS files
 .vscode/*
 !.vscode/extensions.json
