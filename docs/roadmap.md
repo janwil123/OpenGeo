@@ -55,13 +55,3 @@
       production Vite build — AppImage + .deb for Linux, NSIS installer +
       portable exe for Windows (via the `Desktop builds` CI workflow); see
       [build/README.md](../build/README.md)
-
-## Phase 4: 3D & Advanced Features (The "Power")
-- [ ] WebGL/Three.js Integration
-- [ ] Calculus Visualization (Derivatives, Integrals)
-- [ ] Scripting API (JavaScript)
-
-## Phase 5: Ecosystem & Cloud (The "Product")
-- [ ] Export/Import (.ggb, LaTeX)
-- [ ] Real-time Collaboration (WebSockets)
-- [ ] Plugin System

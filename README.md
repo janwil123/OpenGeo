@@ -1,0 +1,64 @@
+# OpenGeo
+
+A modern, web-native dynamic geometry tool — in the spirit of GeoGebra — that
+bridges geometry, algebra, and calculus through a unified, dependency-driven
+engine. Define points, lines, circles, and functions in an algebraic input
+language; drag them around and watch every dependent construction follow.
+
+## Features
+
+- **Unified dependency graph (DAG)** — every object is a node; moving a point
+  recomputes everything downstream, in topological order.
+- **Algebraic input language** — `A = Point(1, 2)`, `f(x) = x^2 + A.x`,
+  `M = Midpoint(A, B)`, plus a geometry vocabulary (`Line`, `Segment`,
+  `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Distance`, …).
+- **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
+  `Expand`, `Factor`, kept reactive through placeholder substitution.
+- **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
+  construction tools with snapping and rubber-band previews, undo/redo.
+- **Naming & renaming** — auto-labels use capitals for points and lowercase
+  for curves; right-click any object for a context menu (Rename today).
+- **Save/load & export** — native line-based `.geo` format plus tkz-euclide
+  (LaTeX) export.
+- **Desktop apps** — Electron shell: AppImage/.deb (Linux), NSIS + portable
+  exe (Windows), built in CI.
+
+## Quick start
+
+Requires Node.js ≥ 20 (npm workspaces).
+
+```bash
+npm install
+npm run dev          # Vite dev server → http://localhost:5173
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Web app with hot reload |
+| `npm test` | Unit tests (kernel + renderer, 225 tests) |
+| `npm run typecheck` | Strict type-check across all packages |
+| `npm run build` | Production build of all packages |
+| `npm run desktop` | Electron dev mode (hot-reloading) |
+| `npm run dist:linux` / `dist:win` | Desktop installers (native CI builds) |
+
+## Project layout
+
+```
+packages/
+  kernel/     headless math engine: object model, DAG, parser, CAS,
+              serialization, undo/redo        → packages/kernel/README.md
+  renderer/   headless viewport math + object→SVG translation,
+              tkz-euclide export              → packages/renderer/README.md
+  ui/         React + Vite app: canvas, tools, algebra sidebar
+build/        Electron shell + electron-builder config
+docs/         architecture, roadmap, tech stack
+```
+
+The architecture is strictly layered: the **kernel** holds all state and
+logic (no DOM), the **renderer** translates kernel objects into visual
+primitives, and the **UI** maps user events onto kernel commands. See
+[docs/architecture.md](./docs/architecture.md).
+
+## License
+
+GPL-3.0-or-later — see [LICENSE](./LICENSE).

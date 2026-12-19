@@ -26,7 +26,6 @@ To create a modern, web-native, and highly extensible mathematical exploration t
       Linux, NSIS installer + portable exe for Windows (built natively in CI);
       `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /
       `npm run dist:win` for artifacts (see [build/README.md](./build/README.md))
-- [ ] Phase 4: 3D & Advanced Features (Next)
 
 The UI provides a full-bleed interactive canvas with construction tools plus a
 scrollable algebra sidebar with inline editing. See
