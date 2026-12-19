@@ -1,0 +1,29 @@
+{
+  "name": "desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron shell that packages the OpenGeo web app as a standalone desktop application",
+  "homepage": "https://github.com/janwil123/OpenGeo",
+  "desktopName": "OpenGeo",
+  "author": "Jan Willemson",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "node scripts/dev.mjs",
+    "icons": "node scripts/icons.mjs",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.6",
+    "typescript": "~7.0.2"
+  }
+}

@@ -1,0 +1,52 @@
+# OpenGeo — Electron packaging configuration
+# Copyright (C) 2026 Jan Willemson
+# SPDX-License-Identifier: GPL-3.0-or-later (see ../../LICENSE)
+
+appId: io.github.janwil123.opengeo
+productName: OpenGeo
+copyright: Copyright © 2026 Jan Willemson
+
+directories:
+  buildResources: resources
+  output: release
+
+# Only the compiled main process and icons go into the app archive.
+files:
+  - dist/**
+  - resources/**
+
+# The production Vite build of the UI ships alongside the archive and is
+# loaded from process.resourcesPath (see src/main.ts).
+extraResources:
+  - from: ../packages/ui/dist
+    to: app
+
+linux:
+  target:
+    - AppImage
+    - deb
+  syncDesktopName: true
+  executableName: opengeo
+  category: Education
+
+deb:
+  packageName: opengeo
+  artifactName: opengeo_${version}_${arch}.${ext}
+  maintainer: Jan Willemson <3227834+janwil123@users.noreply.github.com>
+  synopsis: Open dynamic geometry application
+  description: >-
+    OpenGeo is an open, web-native dynamic geometry application that bridges
+    geometry, algebra, and calculus through a unified dependency-driven engine.
+
+win:
+  target:
+    - nsis
+    - portable
+
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}

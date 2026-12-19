@@ -25,14 +25,6 @@ import { Kernel } from 'kernel';
  */
 export const kernel = new Kernel();
 
-// Seed a small demo construction so the app isn't empty on first load.
-if (kernel.listObjects().length === 0) {
-  kernel.define('A = Point(-3, 2)');
-  kernel.define('B = Point(3, 4)');
-  kernel.define('L = Line(A, B)');
-  kernel.define('M = Midpoint(A, B)');
-}
-
 /** Stable references for useSyncExternalStore. */
 export const subscribeKernel = (listener: () => void) => kernel.subscribe(listener);
 export const getKernelVersion = () => kernel.getVersion();

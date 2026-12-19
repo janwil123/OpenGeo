@@ -20,6 +20,10 @@ To create a modern, web-native, and highly extensible mathematical exploration t
       grid, undo/redo/clear history, free-vs-dependent point semantics,
       save/load in a native line-based format + tkz-euclide (LaTeX) export
       (214 tests total: kernel + renderer)
+- [x] Desktop packaging: Electron shell in `build/` — AppImage + .deb for
+      Linux, NSIS installer + portable exe for Windows (built natively in CI);
+      `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /
+      `npm run dist:win` for artifacts (see [build/README.md](./build/README.md))
 - [ ] Phase 4: 3D & Advanced Features (Next)
 
 The UI provides a full-bleed interactive canvas with construction tools plus a

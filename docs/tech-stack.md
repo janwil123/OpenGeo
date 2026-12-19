@@ -27,3 +27,14 @@
 ## State & UI
 - **UI Framework:** React or Vue.js
 - **Communication:** Socket.io (for real-time collaboration)
+
+## Desktop Packaging
+- **Shell:** Electron — hosts the production Vite build; no native code of its own
+- **Packaging:** electron-builder — AppImage + .deb (Linux), NSIS installer +
+  portable exe (Windows)
+- **CI:** GitHub Actions (`Desktop builds`) builds Windows natively on
+  `windows-latest`; cross-building Windows from Linux would need Wine
+- *Decision note:* Tauri was considered and rejected: it requires a Rust
+  toolchain and cannot cross-compile Windows from Linux, while Electron
+  matches the existing TypeScript/Vite toolchain. See
+  [build/README.md](../build/README.md).

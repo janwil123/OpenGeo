@@ -24,8 +24,13 @@ pnpm-debug.log*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
+desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# Desktop packaging output
+build/release

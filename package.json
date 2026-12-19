@@ -2,12 +2,21 @@
   "name": "opengeo",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "build"
   ],
   "scripts": {
     "dev": "npm run dev --workspace=ui",
+    "desktop": "npm run dev --workspace=desktop",
     "build": "npm run build --workspaces",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dist": "npm run build && npm run dist --workspace=desktop",
+    "dist:linux": "npm run build && npm run dist:linux --workspace=desktop",
+    "dist:win": "npm run build && npm run dist:win --workspace=desktop"
+  },
+  "allowScripts": {
+    "electron@45.8.2": true,
+    "electron-winstaller@5.4.0": true
   }
 }

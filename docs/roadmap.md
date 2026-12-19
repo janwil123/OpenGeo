@@ -46,6 +46,10 @@
       `M = Midpoint(A, B)`, …) plus tkz-euclide (LaTeX) export — see the
       kernel and renderer READMEs
 - [x] Full-bleed canvas layout with a scrollable algebra pane
+- [x] Standalone desktop applications: Electron shell (`build/`) wrapping the
+      production Vite build — AppImage + .deb for Linux, NSIS installer +
+      portable exe for Windows (via the `Desktop builds` CI workflow); see
+      [build/README.md](../build/README.md)
 
 ## Phase 4: 3D & Advanced Features (The "Power")
 - [ ] WebGL/Three.js Integration
