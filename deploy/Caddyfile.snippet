@@ -1,0 +1,25 @@
+# OpenGeo — Caddy site config
+#
+# Add this block to your Caddyfile (e.g. /etc/caddy/Caddyfile), then
+# `sudo systemctl reload caddy`. Caddy obtains the TLS certificate
+# automatically (Let's Encrypt) as soon as the subdomain's DNS points at
+# the VPS.
+#
+# Adjust the hostname and the root to match DEPLOY_HOST/DEPLOY_DIR in
+# deploy/config.sh.
+
+opengeo.varamu.eu {
+    root * /srv/opengeo
+    encode gzip zstd
+
+    # Vite emits hashed filenames under /assets/ — cache them forever.
+    @assets path /assets/*
+    header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+    # index.html references the hashed bundles: always revalidate it.
+    header /index.html Cache-Control "no-cache"
+
+    file_server
+    # Single-page app: unknown paths fall back to index.html.
+    try_files {path} /index.html
+}

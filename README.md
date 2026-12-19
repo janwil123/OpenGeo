@@ -40,6 +40,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | `npm run build` | Production build of all packages |
 | `npm run desktop` | Electron dev mode (hot-reloading) |
 | `npm run dist:linux` / `dist:win` | Desktop installers (native CI builds) |
+| `./deploy/deploy.sh` | Build + deploy the web app to a VPS (Caddy) — see [deploy/](./deploy/) |
 
 ## Project layout
 
@@ -51,6 +52,7 @@ packages/
               tkz-euclide export              → packages/renderer/README.md
   ui/         React + Vite app: canvas, tools, algebra sidebar
 build/        Electron shell + electron-builder config
+deploy/       VPS deployment (build + rsync script, Caddy site config)
 docs/         architecture, roadmap, tech stack
 ```
 

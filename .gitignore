@@ -19,8 +19,8 @@ pnpm-debug.log*
 .env.*
 *.local
 
-# Deployment (local scripts/config, not part of the repo)
-deploy/
+# Deployment (local VPS settings: username, SSH port, directories)
+deploy/config.sh
 
 # Editor and OS files
 .vscode/*
