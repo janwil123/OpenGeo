@@ -26,7 +26,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import { formatNumber, type GeoObject, type ObjectKind, type Point2 } from 'kernel';
+import { circumcircle, formatNumber, type GeoObject, type ObjectKind, type Point2 } from 'kernel';
 import {
   buildGrid,
   fitToObjects,
@@ -47,6 +47,13 @@ import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
 const DEFAULT_VIEWPORT: Viewport = { centerX: 0, centerY: 1, scale: 50 };
 /** Movement (px) below which a press counts as a click, not a drag. */
 const CLICK_THRESHOLD_PX = 3;
+/**
+ * Same, but for construction tools: more forgiving, because normal hand
+ * jitter must not silently swallow clicks — and tools never pan, so a drag
+ * can only ever cancel its own click (dropping a point at the release spot
+ * is the only accident to prevent).
+ */
+const TOOL_CLICK_THRESHOLD_PX = 6;
 /** Screen distance (px) within which a click snaps to an existing point. */
 const SNAP_RADIUS_PX = 14;
 /** Screen distance (px) within which a press grabs a point (the drag magnet). */
@@ -62,6 +69,7 @@ type ToolId =
   | 'line'
   | 'segment'
   | 'circle'
+  | 'circle3'
   | 'intersection'
   | 'midpoint'
   | 'parallel'
@@ -69,7 +77,7 @@ type ToolId =
 
 /** State of a partially completed construction. */
 type Pending =
-  | { kind: 'point'; ref: string }
+  | { kind: 'points'; refs: string[] }
   | { kind: 'object'; id: string };
 
 interface ToolDef {
@@ -101,6 +109,12 @@ const TOOLS: ToolDef[] = [
     hint: 'Circle: click center, then a point on the circle',
   },
   {
+    id: 'circle3',
+    glyph: '◉',
+    title: 'Circle through three points — click three points',
+    hint: 'Circle through three points: click three points',
+  },
+  {
     id: 'intersection',
     glyph: '∩',
     title: 'Intersection — click two lines or circles',
@@ -109,8 +123,8 @@ const TOOLS: ToolDef[] = [
   {
     id: 'midpoint',
     glyph: '⊙',
-    title: 'Midpoint — click two points',
-    hint: 'Midpoint: click two points',
+    title: 'Midpoint — click two points, or click a segment',
+    hint: 'Midpoint: click two points, or click a segment',
   },
   {
     id: 'parallel',
@@ -128,6 +142,29 @@ const TOOLS: ToolDef[] = [
 
 function hintFor(tool: ToolId): string {
   return TOOLS.find((t) => t.id === tool)?.hint ?? '';
+}
+
+function defFor(id: ToolId): ToolDef {
+  const def = TOOLS.find((t) => t.id === id);
+  if (!def) throw new Error(`Unknown tool: ${id}`);
+  return def;
+}
+
+/**
+ * Tools that share one toolbar button: the main button shows the selected
+ * tool, and hovering (or focusing) the group reveals the others in a
+ * flyout extending to the right.
+ */
+const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
+  { id: 'lines', tools: ['line', 'segment'] },
+  { id: 'circles', tools: ['circle', 'circle3'] },
+];
+
+const GROUP_OF_TOOL = new Map<ToolId, { id: string; tools: ToolId[] }>();
+for (const group of TOOL_GROUPS) {
+  for (const toolId of group.tools) {
+    GROUP_OF_TOOL.set(toolId, group);
+  }
 }
 
 type DragState = {
@@ -163,6 +200,26 @@ function safeGetObject(idOrLabel: string): GeoObject | null {
 
 function isLineOrCircle(kind: ObjectKind): boolean {
   return kind === 'line' || kind === 'circle';
+}
+
+/**
+ * The circle through three points for the three-point-circle tool preview:
+ * null when the points are collinear (or the circle would be absurdly large
+ * near-collinear), so the dashed preview simply disappears there — the same
+ * positions the kernel would reject on the third click.
+ */
+function circumcirclePreview(
+  p1: Point2,
+  p2: Point2,
+  p3: Point2,
+): { center: Point2; radius: number } | null {
+  try {
+    const circle = circumcircle(p1, p2, p3);
+    if (!Number.isFinite(circle.radius) || circle.radius > 1e6) return null;
+    return { center: circle.center, radius: circle.radius };
+  } catch {
+    return null; // collinear or degenerate
+  }
 }
 
 export function Canvas({
@@ -386,6 +443,12 @@ export function Canvas({
     }
   };
 
+  /** World position of a point reference (for previews); null if unresolvable. */
+  const refWorld = (ref: string): Point2 | null => {
+    const screen = refScreen(ref);
+    return screen ? screenToWorld(screen, viewport, size) : null;
+  };
+
   const switchTool = (next: ToolId) => {
     setTool(next);
     setPending(null);
@@ -406,37 +469,78 @@ export function Canvas({
           return;
         }
         case 'line':
-        case 'segment':
-        case 'midpoint': {
-          const command =
-            tool === 'line' ? 'Line' : tool === 'segment' ? 'Segment' : 'Midpoint';
-          if (!pending || pending.kind !== 'point') {
-            setPending({ kind: 'point', ref: ensurePoint(screen) });
+        case 'segment': {
+          const command = tool === 'line' ? 'Line' : 'Segment';
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
           } else {
             const ref = ensurePoint(screen);
-            if (ref === pending.ref) {
+            if (ref === pending.refs[0]) {
               setHintError('Pick two different points');
               return;
             }
-            kernel.define(`${command}(${pending.ref}, ${ref})`);
+            kernel.define(`${command}(${pending.refs[0]}, ${ref})`);
+            setPending(null);
+            setCursorScreen(null);
+          }
+          return;
+        }
+        case 'midpoint': {
+          // A single click on a segment marks that segment's midpoint.
+          const object = objectId ? safeGetObject(objectId) : null;
+          if (object?.kind === 'segment') {
+            kernel.define(`Midpoint(${object.label})`);
+            setPending(null);
+            setCursorScreen(null);
+            return;
+          }
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
+          } else {
+            const ref = ensurePoint(screen);
+            if (ref === pending.refs[0]) {
+              setHintError('Pick two different points');
+              return;
+            }
+            kernel.define(`Midpoint(${pending.refs[0]}, ${ref})`);
             setPending(null);
             setCursorScreen(null);
           }
           return;
         }
         case 'circle': {
-          if (!pending || pending.kind !== 'point') {
-            setPending({ kind: 'point', ref: ensurePoint(screen) });
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
           } else {
             const ref = ensurePoint(screen);
-            if (ref === pending.ref) {
+            if (ref === pending.refs[0]) {
               setHintError('Pick a different point for the radius');
               return;
             }
-            kernel.define(`Circle(${pending.ref}, ${ref})`);
+            kernel.define(`Circle(${pending.refs[0]}, ${ref})`);
             setPending(null);
             setCursorScreen(null);
           }
+          return;
+        }
+        case 'circle3': {
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
+            return;
+          }
+          const ref = ensurePoint(screen);
+          if (pending.refs.includes(ref)) {
+            setHintError('Pick three different points');
+            return;
+          }
+          const refs = [...pending.refs, ref];
+          if (refs.length < 3) {
+            setPending({ kind: 'points', refs });
+            return;
+          }
+          kernel.define(`Circle(${refs[0]}, ${refs[1]}, ${refs[2]})`);
+          setPending(null);
+          setCursorScreen(null);
           return;
         }
         case 'intersection':
@@ -615,11 +719,19 @@ export function Canvas({
           size,
         );
         setSnapPreviewScreen(pending ? null : landing);
+        // A click near an existing point reuses it instead of creating a
+        // new one — highlight that point so the snap is visible.
+        const near = nearestPointWithin(point, SNAP_RADIUS_PX, false);
+        setSnapTargetId(near ? near.id : null);
         if (
           pending &&
-          (tool === 'line' || tool === 'segment' || tool === 'midpoint' || tool === 'circle')
+          (tool === 'line' ||
+            tool === 'segment' ||
+            tool === 'midpoint' ||
+            tool === 'circle' ||
+            tool === 'circle3')
         ) {
-          setCursorScreen(landing); // rubber-band preview ends at the landing spot
+          setCursorScreen(landing); // rubber-band / circle preview follows the cursor
         }
       }
       return;
@@ -636,7 +748,8 @@ export function Canvas({
 
     const dx = point.x - drag.startScreen.x;
     const dy = point.y - drag.startScreen.y;
-    if (Math.abs(dx) + Math.abs(dy) > CLICK_THRESHOLD_PX) {
+    const threshold = drag.mode === 'tool' ? TOOL_CLICK_THRESHOLD_PX : CLICK_THRESHOLD_PX;
+    if (Math.abs(dx) + Math.abs(dy) > threshold) {
       drag.moved = true;
     }
     if (drag.mode === 'tool') {
@@ -725,8 +838,36 @@ export function Canvas({
     }
   };
 
-  const pendingPointScreen = pending?.kind === 'point' ? refScreen(pending.ref) : null;
+  const pendingPointScreen =
+    pending?.kind === 'points' ? refScreen(pending.refs[pending.refs.length - 1]) : null;
   const pickedId = pending?.kind === 'object' ? pending.id : null;
+
+  // Dashed preview of the circle through the two picked points and the
+  // cursor (three-point circle tool, second point already placed).
+  const circle3Preview = (() => {
+    if (
+      tool !== 'circle3' ||
+      pending?.kind !== 'points' ||
+      pending.refs.length !== 2 ||
+      !cursorScreen
+    ) {
+      return null;
+    }
+    const first = refWorld(pending.refs[0]);
+    const second = refWorld(pending.refs[1]);
+    if (!first || !second) return null;
+    const preview = circumcirclePreview(
+      first,
+      second,
+      screenToWorld(cursorScreen, viewport, size),
+    );
+    if (!preview) return null;
+    return {
+      center: worldToScreen(preview.center, viewport, size),
+      radius: preview.radius * viewport.scale,
+    };
+  })();
+
   const showRubberBand =
     (tool === 'line' || tool === 'segment' || tool === 'midpoint') &&
     pendingPointScreen !== null &&
@@ -857,6 +998,15 @@ export function Canvas({
             fill="none"
           />
         )}
+        {circle3Preview && (
+          <circle
+            className="tool-preview"
+            cx={circle3Preview.center.x}
+            cy={circle3Preview.center.y}
+            r={circle3Preview.radius}
+            fill="none"
+          />
+        )}
         {snapPreviewScreen && !pending && tool !== 'select' && (
           <circle
             className="snap-preview"
@@ -869,17 +1019,28 @@ export function Canvas({
       </svg>
 
       <div className="tool-toolbar">
-        {TOOLS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={tool === t.id ? 'active' : ''}
-            title={t.title}
-            onClick={() => switchTool(t.id)}
-          >
-            {t.glyph}
-          </button>
-        ))}
+        {TOOLS.map((t) => {
+          const group = GROUP_OF_TOOL.get(t.id);
+          if (group) {
+            // Grouped tools render once, at the position of the group's
+            // first member: a main button plus a hover-revealed flyout.
+            if (group.tools[0] !== t.id) return null;
+            return (
+              <ToolGroup key={group.id} tools={group.tools} tool={tool} onSwitch={switchTool} />
+            );
+          }
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className={tool === t.id ? 'active' : ''}
+              title={t.title}
+              onClick={() => switchTool(t.id)}
+            >
+              {t.glyph}
+            </button>
+          );
+        })}
         <div className="toolbar-separator" />
         <button
           type="button"
@@ -961,6 +1122,51 @@ export function Canvas({
         onRenameCommit={commitRename}
         onClose={closeContextMenu}
       />}
+    </div>
+  );
+}
+
+/**
+ * A toolbar button grouping related tools: the main button shows the
+ * currently selected tool (glyph + active state); hovering — or keyboard
+ * focusing — the group reveals the other tools in a flyout that extends to
+ * the right. When the flyout retracts, the selection stays visible on the
+ * main button.
+ */
+function ToolGroup({
+  tools,
+  tool,
+  onSwitch,
+}: {
+  tools: ToolId[];
+  tool: ToolId;
+  onSwitch: (next: ToolId) => void;
+}) {
+  const selected = tools.includes(tool) ? tool : tools[0];
+  const others = tools.filter((t) => t !== selected);
+  return (
+    <div className="tool-group">
+      <button
+        type="button"
+        className={tool === selected ? 'active' : ''}
+        title={defFor(selected).title}
+        onClick={() => onSwitch(selected)}
+      >
+        {defFor(selected).glyph}
+      </button>
+      <div className="tool-group-sub">
+        {others.map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={tool === t ? 'active' : ''}
+            title={defFor(t).title}
+            onClick={() => onSwitch(t)}
+          >
+            {defFor(t).glyph}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

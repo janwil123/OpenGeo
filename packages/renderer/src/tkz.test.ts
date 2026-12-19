@@ -50,6 +50,16 @@ describe('toTkzEuclid', () => {
       expect(tex).toContain('\\tkzDrawPoints(A,B,M)');
     });
 
+    it('exports the midpoint of a labeled segment natively', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('s = Segment(A, B)');
+        k.define('M = Midpoint(s)');
+      });
+      expect(tex).toContain('\\tkzDefMidPoint(A,B) \\tkzGetPoint{M}');
+    });
+
     it('exports line∩line intersections natively', () => {
       const tex = exportTkz((k) => {
         k.define('A = Point(0, 0)');
@@ -213,6 +223,27 @@ describe('toTkzEuclid', () => {
       expect(tex).toContain('\\tkzDefPoint(0, 0){aux2}');
       expect(tex).toContain('\\tkzDefPoint(0, 1){aux3}');
       expect(tex).not.toMatch(/\{aux1\}/);
+    });
+
+    it('falls back to coordinates for the midpoint of an anonymous segment', () => {
+      const tex = exportTkz((k) => {
+        k.define('s = Segment(Point(0, 0), Point(4, 0))');
+        k.define('M = Midpoint(s)');
+      });
+      expect(tex).toContain('\\tkzDefPoint(2, 0){M}');
+    });
+
+    it('draws three-point circles via the computed center', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(2, 0)');
+        k.define('C = Point(0, 2)');
+        k.define('Circle(A, B, C)');
+      });
+      // No native tkz form: comment + auxiliary center, then radius circle.
+      expect(tex).toContain('% Circle(A, B, C)');
+      expect(tex).toContain('\\tkzDefCircle[R]');
+      expect(tex).toContain('\\tkzDrawCircle');
     });
   });
 

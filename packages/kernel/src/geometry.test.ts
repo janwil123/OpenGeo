@@ -72,6 +72,25 @@ describe('geometry constructors', () => {
     expect(() => circle('nope' as never, 3)).toThrow(/point/i);
     expect(() => circle(A, 'nope' as never)).toThrow(/point/i);
   });
+
+  it('creates the circumcircle of three points', () => {
+    // Right triangle (0,0), (2,0), (0,2): center (1,1), radius √2.
+    const c = circle(point(0, 0), point(2, 0), point(0, 2));
+    expect(c.kind).toBe('circle');
+    expect(c.center).toEqual({ kind: 'point', x: 1, y: 1 });
+    expect(c.radius).toBeCloseTo(Math.SQRT2);
+    // All three points lie on the circle.
+    for (const p of [point(0, 0), point(2, 0), point(0, 2)]) {
+      expect(distance(c.center, p)).toBeCloseTo(c.radius);
+    }
+  });
+
+  it('rejects collinear or coincident points and wrong arity', () => {
+    expect(() => circle(point(0, 0), point(1, 1), point(2, 2))).toThrow(/collinear/i);
+    expect(() => circle(point(0, 0), point(0, 0), point(2, 2))).toThrow(/collinear/i);
+    expect(() => circle(point(0, 0))).toThrow(/Circle/i);
+    expect(() => circle(point(0, 0), point(1, 1), point(2, 2), point(3, 3))).toThrow(/Circle/i);
+  });
 });
 
 describe('type guards', () => {
@@ -114,6 +133,16 @@ describe('midpoint', () => {
       x: 0,
       y: 3,
     });
+  });
+
+  it('takes the midpoint of a segment', () => {
+    expect(midpoint(segment(A, B))).toEqual({ kind: 'point', x: 1, y: 1 });
+  });
+
+  it('rejects anything but a segment or two points', () => {
+    expect(() => midpoint(A)).toThrow(/segment/i);
+    expect(() => midpoint()).toThrow(/segment/i);
+    expect(() => midpoint(A, 5 as never)).toThrow(/point/i);
   });
 });
 

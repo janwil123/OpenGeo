@@ -115,10 +115,19 @@ export function segment(p1: unknown, p2: unknown): Segment2 {
 }
 
 /**
- * Create a circle. The second argument is either a positive radius or a
- * point lying on the circle.
+ * Create a circle. Accepted forms:
+ * - `Circle(center, radius)` — positive numeric radius
+ * - `Circle(center, pointOnCircle)`
+ * - `Circle(p1, p2, p3)` — the circle through three points (circumcircle)
  */
-export function circle(center: unknown, radiusOrPoint: unknown): Circle2 {
+export function circle(...args: unknown[]): Circle2 {
+  if (args.length === 3) {
+    return circumcircle(args[0], args[1], args[2]);
+  }
+  if (args.length !== 2) {
+    throw new Error('Circle: expected a center with a radius or point, or three points');
+  }
+  const [center, radiusOrPoint] = args;
   const c = expectPoint(center, 'Circle');
   if (typeof radiusOrPoint === 'number') {
     if (!Number.isFinite(radiusOrPoint) || radiusOrPoint <= 0) {
@@ -132,6 +141,31 @@ export function circle(center: unknown, radiusOrPoint: unknown): Circle2 {
     throw new Error('Circle: the center and the point on the circle must differ');
   }
   return { kind: 'circle', center: c, radius };
+}
+
+/**
+ * The circle through three points (the circumcircle): its center is the
+ * intersection of the perpendicular bisectors of the sides. Rejects
+ * collinear (or coincident) points, where no unique circle exists.
+ */
+export function circumcircle(p1: unknown, p2: unknown, p3: unknown): Circle2 {
+  const a = expectPoint(p1, 'Circle');
+  const b = expectPoint(p2, 'Circle');
+  const c = expectPoint(p3, 'Circle');
+  // 2× the signed-area determinant; zero exactly for collinear points.
+  const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+  if (almostZero(d)) {
+    throw new Error('Circle: the three points are collinear (or not distinct)');
+  }
+  const a2 = a.x * a.x + a.y * a.y;
+  const b2 = b.x * b.x + b.y * b.y;
+  const c2 = c.x * c.x + c.y * c.y;
+  const center: Point2 = {
+    kind: 'point',
+    x: (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d,
+    y: (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d,
+  };
+  return { kind: 'circle', center, radius: distance(center, a) };
 }
 
 // ---------------------------------------------------------------------------
@@ -153,10 +187,20 @@ export function lineThrough(p1: unknown, p2: unknown): Line2 {
   return { kind: 'line', a: na, b: nb, c: na * a.x + nb * a.y };
 }
 
-/** The midpoint of two points. */
-export function midpoint(p1: unknown, p2: unknown): Point2 {
-  const a = expectPoint(p1, 'Midpoint');
-  const b = expectPoint(p2, 'Midpoint');
+/**
+ * The midpoint of two points — or, given a single segment, of its
+ * endpoints (`Midpoint(s)`), so a segment's midpoint follows its
+ * endpoints when they move.
+ */
+export function midpoint(...args: unknown[]): Point2 {
+  if (args.length === 1 && isSegment(args[0])) {
+    return midpoint(args[0].p1, args[0].p2);
+  }
+  if (args.length !== 2) {
+    throw new Error('Midpoint: expected a segment, or two points');
+  }
+  const a = expectPoint(args[0], 'Midpoint');
+  const b = expectPoint(args[1], 'Midpoint');
   return { kind: 'point', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 

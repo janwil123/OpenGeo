@@ -88,6 +88,41 @@ describe('Kernel', () => {
       expect(() => kernel.define('A = Point(1, 1)')).toThrow(/already exists/i);
     });
 
+    it('takes the midpoint of a segment with a single-argument Midpoint', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 2)');
+      kernel.define('s = Segment(A, B)');
+      const m = kernel.define('M = Midpoint(s)');
+      expect(m.kind).toBe('point');
+      expect(asPoint(m.value)).toEqual({ kind: 'point', x: 2, y: 1 });
+      // The segment midpoint follows its endpoints.
+      kernel.movePoint('A', 2, 0);
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3, y: 1 });
+    });
+
+    it('builds a circle through three points (and follows them)', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(2, 0)');
+      kernel.define('C = Point(0, 2)');
+      const c = kernel.define('Circle(A, B, C)');
+      expect(c.kind).toBe('circle');
+      expect(c.label).toBe('a'); // curves get lowercase auto-labels
+      const circleValue = c.value as Circle2;
+      expect(circleValue.center).toEqual({ kind: 'point', x: 1, y: 1 });
+      expect(circleValue.radius).toBeCloseTo(Math.SQRT2);
+      kernel.movePoint('B', 4, 0);
+      const moved = kernel.getObject('a').value as Circle2;
+      expect(moved.center).toEqual({ kind: 'point', x: 2, y: 1 });
+      expect(moved.radius).toBeCloseTo(Math.sqrt(5));
+    });
+
+    it('rejects a three-point Circle through collinear points', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(1, 0)');
+      kernel.define('C = Point(2, 0)');
+      expect(() => kernel.define('Circle(A, B, C)')).toThrow(/collinear/i);
+    });
+
     it('rejects references to unknown objects', () => {
       expect(() => kernel.define('L = Line(A, B)')).toThrow(/Undefined symbol/i);
     });

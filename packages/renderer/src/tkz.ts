@@ -89,6 +89,19 @@ function callArgs(rhs: string, name: string): [string, string] | null {
   return [first, second];
 }
 
+/**
+ * Match a one-argument vocabulary call whose argument is a bare label,
+ * e.g. `Midpoint(s)`. Returns the label, or null when the rhs does not
+ * match.
+ */
+function callArg(rhs: string, name: string): string | null {
+  const pattern = new RegExp(`^${name}\\s*\\(\\s*([^,()]+?)\\s*\\)$`);
+  const match = pattern.exec(rhs.trim());
+  if (!match) return null;
+  const arg = match[1].trim();
+  return LABEL_PATTERN.test(arg) ? arg : null;
+}
+
 /** Two points on the line `a·x + b·y = c` (fallback for unbound lines). */
 function pointsOnLine(line: Line2): [Point2, Point2] {
   // Parametrize by whichever coordinate the normal does not vanish on.
@@ -213,6 +226,26 @@ class TkzExporter {
           `\\tkzDefMidPoint(${midpoint[0]},${midpoint[1]}) ` +
           `\\tkzGetPoint{${object.label}}`
         );
+      }
+      return null;
+    }
+
+    // Midpoint of a segment: `Midpoint(s)` where `s = Segment(A, B)` with
+    // labeled endpoints — export as the midpoint of those endpoints.
+    const segmentArg = callArg(object.rhs, 'Midpoint');
+    if (segmentArg !== null) {
+      const segment = this.byLabel.get(segmentArg);
+      if (segment?.kind === 'segment') {
+        const endpoints = callArgs(segment.rhs, 'Segment');
+        if (endpoints) {
+          const [a, b] = endpoints.map((label) => this.byLabel.get(label));
+          if (a?.kind === 'point' && b?.kind === 'point') {
+            return (
+              `\\tkzDefMidPoint(${endpoints[0]},${endpoints[1]}) ` +
+              `\\tkzGetPoint{${object.label}}`
+            );
+          }
+        }
       }
       return null;
     }

@@ -47,6 +47,10 @@
       on the canvas for a context menu (Rename today, more actions later) —
       `kernel.rename` rewrites every reference (definitions, deps, CAS
       metadata) and is undoable
+- [x] More construction tools + grouped toolbar: the midpoint tool also
+      accepts a single segment click (`Midpoint(s)`), a circle-through-three-
+      points tool (`Circle(A, B, C)`), and related tools share one toolbar
+      button that expands on hover (line/segment, circle/circle-through-3)
 - [x] Save/load in a native line-based format (`A = Point(1, 2)`,
       `M = Midpoint(A, B)`, …) plus tkz-euclide (LaTeX) export — see the
       kernel and renderer READMEs

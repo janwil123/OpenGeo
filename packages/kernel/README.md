@@ -42,7 +42,10 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 `Parallel`, `Perpendicular`, `Intersection`.
 
 - `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`)
-- `Circle(center, radius | pointOnCircle)`
+- `Circle(center, radius | pointOnCircle)` — or `Circle(p1, p2, p3)` for the
+  circle through three points (circumcircle; collinear points are rejected)
+- `Midpoint(p1, p2)` — or `Midpoint(segment)` for a segment's midpoint, so
+  it follows the segment's endpoints
 - `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
 - `Distance` — point↔point or point↔line (perpendicular)
 - References to other objects work anywhere, including dot access (`A.x`)
