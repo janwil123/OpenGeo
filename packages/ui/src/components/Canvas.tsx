@@ -22,7 +22,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from 'react';
 import { formatNumber, type GeoObject, type ObjectKind, type Point2 } from 'kernel';
 import {
@@ -136,6 +138,13 @@ type DragState = {
   moved: boolean;
 };
 
+/** Open context menu: screen position (px, within the canvas panel) + target. */
+type ContextMenu = {
+  x: number;
+  y: number;
+  objectId: string;
+};
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -182,6 +191,11 @@ export function Canvas({
   const [showGrid, setShowGrid] = useState(true);
   const [snapPreviewScreen, setSnapPreviewScreen] = useState<ScreenPoint | null>(null);
   const [hintError, setHintError] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const version = useSyncExternalStore(subscribeKernel, getKernelVersion);
 
   // Track the container size.
@@ -220,6 +234,13 @@ export function Canvas({
     return () => svg.removeEventListener('wheel', onWheel);
   }, [size]);
 
+  /** Close the right-click menu (and any in-progress rename). */
+  const closeContextMenu = () => {
+    setContextMenu(null);
+    setRenaming(false);
+    setRenameError(null);
+  };
+
   // Escape cancels the current construction and returns to the select tool.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -228,11 +249,24 @@ export function Canvas({
         setCursorScreen(null);
         setHintError(null);
         setTool('select');
+        closeContextMenu();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // Close the context menu when clicking outside of it.
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        closeContextMenu();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [contextMenu]);
 
   // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo (not while typing).
   useEffect(() => {
@@ -484,13 +518,16 @@ export function Canvas({
     return el?.getAttribute('data-object-id') ?? null;
   };
 
-  /** Nearest *free* point within `radius` px of `screen` — the drag magnet.
-   * Dependent points are fixed by their definition and never grabbed. */
-  const nearestPointWithin = (screen: ScreenPoint, radius: number): GeoObject | null => {
+  /** Nearest point within `radius` px of `screen` — the drag magnet.
+   * By default only *free* points qualify; dependent points are fixed by
+   * their definition and never grabbed (but can still be targeted by the
+   * context menu, e.g. for renaming). */
+  const nearestPointWithin = (screen: ScreenPoint, radius: number, freeOnly = true): GeoObject | null => {
     let best: GeoObject | null = null;
     let bestDist = radius;
     for (const object of kernel.listObjects()) {
-      if (object.kind !== 'point' || object.deps.length > 0) continue;
+      if (object.kind !== 'point') continue;
+      if (freeOnly && object.deps.length > 0) continue;
       const s = worldToScreen(object.value as Point2, viewport, size);
       const d = Math.hypot(s.x - screen.x, s.y - screen.y);
       if (d <= bestDist) {
@@ -645,6 +682,49 @@ export function Canvas({
     }
   };
 
+  // --- context menu (right-click on an object) -----------------------------
+
+  const onContextMenu = (event: ReactMouseEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    const point = screenPointOf(event);
+    const objectId =
+      findObjectId(event.target) ?? nearestPointWithin(point, POINT_GRAB_RADIUS_PX, false)?.id ?? null;
+    const object = objectId ? safeGetObject(objectId) : null;
+    if (!object) {
+      closeContextMenu();
+      return;
+    }
+    const rect = containerRef.current?.getBoundingClientRect();
+    setContextMenu({
+      x: rect ? event.clientX - rect.left : point.x,
+      y: rect ? event.clientY - rect.top : point.y,
+      objectId: object.id,
+    });
+    setRenaming(false);
+    setRenameError(null);
+    onSelect(object.id);
+  };
+
+  const startRename = () => {
+    if (!contextMenu) return;
+    const object = safeGetObject(contextMenu.objectId);
+    if (!object) return;
+    setRenameDraft(object.label);
+    setRenameError(null);
+    setRenaming(true);
+  };
+
+  const commitRename = () => {
+    if (!contextMenu) return;
+    try {
+      kernel.rename(contextMenu.objectId, renameDraft.trim());
+      closeContextMenu();
+    } catch (err) {
+      // Stay open so the user can fix the name.
+      setRenameError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const pendingPointScreen = pending?.kind === 'point' ? refScreen(pending.ref) : null;
   const pickedId = pending?.kind === 'object' ? pending.id : null;
   const showRubberBand =
@@ -663,6 +743,7 @@ export function Canvas({
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, false)}
         onPointerCancel={(event) => endDrag(event, true)}
+        onContextMenu={onContextMenu}
         onPointerLeave={() => {
           setHoveredId(null);
           setSnapTargetId(null);
@@ -867,6 +948,91 @@ export function Canvas({
         <div className={`tool-hint${hintError ? ' error' : ''}`}>{hintError ?? hintFor(tool)}</div>
       )}
       <div className="cursor-readout" ref={readoutRef} />
+
+      {contextMenu && <ContextMenuHost
+        menu={contextMenu}
+        renaming={renaming}
+        renameDraft={renameDraft}
+        renameError={renameError}
+        menuRef={menuRef}
+        size={size}
+        onRename={startRename}
+        onRenameDraft={setRenameDraft}
+        onRenameCommit={commitRename}
+        onClose={closeContextMenu}
+      />}
+    </div>
+  );
+}
+
+/**
+ * The small right-click menu shown over an object. Currently a single
+ * Rename action; more entries can be added to `CONTEXT_MENU_ITEMS`-style
+ * below as the feature grows.
+ */
+function ContextMenuHost({
+  menu,
+  renaming,
+  renameDraft,
+  renameError,
+  menuRef,
+  size,
+  onRename,
+  onRenameDraft,
+  onRenameCommit,
+  onClose,
+}: {
+  menu: ContextMenu;
+  renaming: boolean;
+  renameDraft: string;
+  renameError: string | null;
+  menuRef: RefObject<HTMLDivElement | null>;
+  size: Size;
+  onRename: () => void;
+  onRenameDraft: (value: string) => void;
+  onRenameCommit: () => void;
+  onClose: () => void;
+}) {
+  const object = safeGetObject(menu.objectId);
+  if (!object) return null;
+  // Keep the menu inside the canvas panel.
+  const left = Math.max(0, Math.min(menu.x, size.width - 170));
+  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 120 : 76)));
+
+  return (
+    <div
+      className="context-menu"
+      ref={menuRef}
+      style={{ left, top }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <div className="context-menu-title" title={object.definition}>
+        {object.label} <span className="context-menu-kind">({object.kind})</span>
+      </div>
+      {renaming ? (
+        <div className="context-rename">
+          <input
+            className="context-rename-input"
+            value={renameDraft}
+            autoFocus
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => onRenameDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') onRenameCommit();
+              if (event.key === 'Escape') onClose();
+            }}
+          />
+          {renameError && <div className="context-error">{renameError}</div>}
+        </div>
+      ) : (
+        <div className="context-menu-items">
+          <button type="button" onClick={onRename} title="Rename this object">
+            Rename
+          </button>
+        </div>
+      )}
     </div>
   );
 }

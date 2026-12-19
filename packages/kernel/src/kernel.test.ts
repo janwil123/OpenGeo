@@ -65,6 +65,16 @@ describe('Kernel', () => {
       expect(p.kind).toBe('point');
     });
 
+    it('auto-labels curves with lowercase letters and points with capitals', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      expect(kernel.define('Line(A, B)').label).toBe('a');
+      expect(kernel.define('Segment(A, B)').label).toBe('b');
+      expect(kernel.define('Circle(A, B)').label).toBe('c');
+      // The case pools are independent: new points keep using capitals.
+      expect(kernel.define('Point(1, 1)').label).toBe('C');
+    });
+
     it('creates functions without evaluating them', () => {
       const f = kernel.define('f(x) = x^2');
       expect(f.kind).toBe('function');
@@ -85,6 +95,99 @@ describe('Kernel', () => {
     it('rejects invalid geometry arguments', () => {
       kernel.define('A = Point(0, 0)');
       expect(() => kernel.define('L = Line(A, 5)')).toThrow(/point/i);
+    });
+  });
+
+  describe('rename', () => {
+    it('renames an object and keeps lookups working', () => {
+      kernel.define('A = Point(1, 2)');
+      const renamed = kernel.rename('A', 'P');
+      expect(renamed.label).toBe('P');
+      expect(kernel.getObject('P').id).toBe(renamed.id);
+      expect(kernel.getObject(renamed.id).label).toBe('P');
+      expect(kernel.hasObject('A')).toBe(false);
+    });
+
+    it('rewrites dependent definitions, deps and recomputes them', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.rename('A', 'P');
+      const m = kernel.getObject('M');
+      expect(m.definition).toBe('M = Midpoint(P, B)');
+      expect(m.deps).toEqual(['P', 'B']);
+      expect(asPoint(m.value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      kernel.movePoint('P', 2, 2);
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3, y: 1 });
+    });
+
+    it('renames a function and rewrites its callers', () => {
+      kernel.define('f(x) = x^2');
+      kernel.define('A = f(3)');
+      kernel.rename('f', 'g');
+      expect(kernel.getObject('g').kind).toBe('function');
+      expect(kernel.evalFunction('g', 5)).toBe(25);
+      expect(kernel.getObject('A').definition).toBe('A = g(3)');
+      expect(kernel.getObject('A').value).toBe(9);
+    });
+
+    it('rewrites CAS targets and placeholder refs', () => {
+      kernel.define('f(x) = x^2');
+      kernel.define('g(x) = Derivative(f)');
+      kernel.rename('f', 'h');
+      expect(kernel.getObject('g').cas?.targetLabel).toBe('h');
+      expect(kernel.getObject('g').definition).toBe('g(x) = Derivative(h)');
+      expect(kernel.evalFunction('g', 3)).toBe(6);
+    });
+
+    it('rewrites CAS placeholder refs in literal-form commands', () => {
+      kernel.define('A = Point(3, 0)');
+      kernel.define('g(x) = Simplify(x + A.x)');
+      kernel.rename('A', 'P');
+      expect(kernel.getObject('g').cas?.placeholders[0].ref).toBe('P.x');
+      expect(kernel.evalFunction('g', 1)).toBe(4);
+      kernel.movePoint('P', 10, 0);
+      expect(kernel.evalFunction('g', 1)).toBe(11);
+    });
+
+    it('rejects renaming onto an existing label', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(1, 1)');
+      expect(() => kernel.rename('A', 'B')).toThrow(/already exists/i);
+      expect(kernel.getObject('A').label).toBe('A');
+    });
+
+    it('rejects invalid and reserved labels', () => {
+      kernel.define('A = Point(0, 0)');
+      expect(() => kernel.rename('A', '12')).toThrow(/Invalid label/i);
+      expect(() => kernel.rename('A', 'Point')).toThrow(/reserved/i);
+    });
+
+    it('rejects renaming onto an existing label (no self-reference can arise)', () => {
+      kernel.define('a = 2');
+      kernel.define('b = a + 1');
+      // "b" is taken, so renaming a → b is rejected before anything changes.
+      expect(() => kernel.rename('a', 'b')).toThrow(/already exists/i);
+      expect(kernel.getObject('a').label).toBe('a');
+      expect(kernel.getObject('b').value).toBe(3);
+    });
+
+    it('renaming to the same label is a no-op', () => {
+      kernel.define('A = Point(0, 0)');
+      expect(kernel.rename('A', 'A').label).toBe('A');
+    });
+
+    it('is undoable and redoable', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('M = Midpoint(A, B)');
+      kernel.rename('A', 'P');
+      kernel.undo();
+      expect(kernel.hasObject('A')).toBe(true);
+      expect(kernel.hasObject('P')).toBe(false);
+      expect(kernel.getObject('M').definition).toBe('M = Midpoint(A, B)');
+      kernel.redo();
+      expect(kernel.getObject('M').definition).toBe('M = Midpoint(P, B)');
     });
   });
 

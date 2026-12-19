@@ -131,7 +131,11 @@ function normalizeRhs(rhs: string): string {
   return trimmed;
 }
 
-function assertValidLabel(label: string): void {
+/**
+ * Validate a user-chosen label: syntax and reserved-name rules. Shared by
+ * the definition parser and the kernel's rename command.
+ */
+export function assertValidLabel(label: string): void {
   if (!LABEL_PATTERN.test(label)) {
     throw new Error(`Invalid label: "${label}"`);
   }

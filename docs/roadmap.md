@@ -42,6 +42,11 @@
       (one undo step); Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
 - [x] Free vs dependent points: dependent points are fixed by their
       definition (badged in the sidebar); `kernel.isDependent`
+- [x] Naming conventions + renaming: auto-labels use capitals for points and
+      lowercase for curves (lines, segments, circles); right-click an object
+      on the canvas for a context menu (Rename today, more actions later) —
+      `kernel.rename` rewrites every reference (definitions, deps, CAS
+      metadata) and is undoable
 - [x] Save/load in a native line-based format (`A = Point(1, 2)`,
       `M = Midpoint(A, B)`, …) plus tkz-euclide (LaTeX) export — see the
       kernel and renderer READMEs

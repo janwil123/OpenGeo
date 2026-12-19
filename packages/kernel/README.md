@@ -34,7 +34,7 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 | Assignment | `A = Point(1, 2)` | point object |
 | Tuple shorthand | `A = (1, 2)` | point object |
 | Function | `f(x) = x^2 + A.x` | function object (lazy) |
-| Bare expression | `Point(3, 4)` | object with an auto label (`A`, `B`, …) |
+| Bare expression | `Point(3, 4)` | object with an auto label — capitals for points (`A`, `B`, …), lowercase for curves (`a`, `b`, …) |
 | Number | `r = 2.5` | number object |
 
 **Geometry vocabulary** (on top of everything mathjs provides):
@@ -86,16 +86,27 @@ kernel.evalFunction('f', 3);        // 9
 kernel.evaluate('Distance(A, B)');  // one-off evaluation
 
 kernel.removeObject('A');           // cascades to L and everything downstream
+kernel.rename('A', 'P');            // rewrites every reference (definitions, deps, CAS)
 kernel.subscribe(() => render());   // notified on every mutation
 ```
+
+### Renaming
+
+`kernel.rename(idOrLabel, newLabel)` gives an object a new name and rewrites
+*every* reference to it — dependent definitions (`M = Midpoint(A, B)` →
+`M = Midpoint(P, B)`), dependency lists, function expressions and CAS
+metadata (command targets and placeholder refs) — so the construction keeps
+working under the new name, and the rename is a single undo step. Renaming
+onto an existing (or invalid/reserved) label is rejected. In the UI: right-
+click an object on the canvas → **Rename**.
 
 ### History (undo/redo)
 
 - `kernel.undo()` / `kernel.redo()` with `canUndo()` / `canRedo()` — every
-  mutation (define, update, movePoint, removeObject, clear) is one undo
-  step; the full kernel state (objects, labels, graph edges, id counters)
-  is snapshotted, so downstream recomputations and cascade deletes roll
-  back consistently. History is capped at 100 steps.
+  mutation (define, update, movePoint, rename, removeObject, clear) is one
+  undo step; the full kernel state (objects, labels, graph edges, id
+  counters) is snapshotted, so downstream recomputations, rewrites and
+  cascade deletes roll back consistently. History is capped at 100 steps.
 - `beginTransaction()` / `endTransaction()` group mutations into a single
   undo step — the UI wraps point drags in one, so a whole drag undoes at
   once (a drag without movement adds no step).
@@ -127,6 +138,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (144: math accuracy, DAG, reactivity, CAS, history, save/load)
+npm test           # vitest unit tests (155: math accuracy, DAG, reactivity, CAS, rename, history, save/load)
 npm run typecheck  # strict type-check, including tests
 ```

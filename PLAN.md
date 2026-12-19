@@ -18,8 +18,10 @@ To create a modern, web-native, and highly extensible mathematical exploration t
 - [x] Beyond the roadmap: construction tools, grid-snap mode (grid lines
       when finer than a unit, integers otherwise) with an adaptive two-level
       grid, undo/redo/clear history, free-vs-dependent point semantics,
+      capital-letter point vs lowercase-curve auto-naming, right-click
+      context menu with renaming (`kernel.rename` rewrites all references),
       save/load in a native line-based format + tkz-euclide (LaTeX) export
-      (214 tests total: kernel + renderer)
+      (225 tests total: kernel + renderer)
 - [x] Desktop packaging: Electron shell in `build/` — AppImage + .deb for
       Linux, NSIS installer + portable exe for Windows (built natively in CI);
       `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /

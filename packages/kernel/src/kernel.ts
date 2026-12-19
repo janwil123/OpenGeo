@@ -46,12 +46,30 @@ import {
   type CasPlaceholder,
 } from './cas.js';
 import { DependencyGraph, type GraphSnapshot } from './graph.js';
-import { evaluateExpression, extractDependencies, findUndefinedSymbols, parseDefinition, type ParsedDefinition } from './parser.js';
+import {
+  assertValidLabel,
+  evaluateExpression,
+  extractDependencies,
+  findUndefinedSymbols,
+  parseDefinition,
+  type ParsedDefinition,
+} from './parser.js';
 import { isCircle, isLine, isPoint, isSegment } from './geometry.js';
 import type { CasMetadata, FunctionValue, GeoObject, ObjectKind, ObjectValue } from './types.js';
 
-/** Letters used for auto-generated labels (E, I, O skipped: reserved/ambiguous). */
+/** Letters used for auto-generated point labels (E, I, O skipped: reserved/ambiguous). */
 const AUTO_LABEL_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('');
+
+/**
+ * Letters used for auto-generated curve labels (lines, segments, circles):
+ * lowercase, with the same E/I/O skips (e = Euler's number, i = imaginary
+ * unit, o = origin) plus the general convention that curves get small
+ * letters while points get capital ones.
+ */
+const AUTO_LABEL_CURVE_LETTERS = 'abcdefghjklmnpqrstuvwxyz'.split('');
+
+/** Rhs heads that produce a curve → lowercase auto label; everything else (points, numbers, ...) stays uppercase. */
+const CURVE_RHS_PATTERN = /^(Line|Segment|Circle)\s*\(/;
 
 /** Maximum number of undo steps kept. */
 const MAX_HISTORY = 100;
@@ -217,7 +235,7 @@ export class Kernel {
    */
   define(input: string): GeoObject {
     const parsed = parseDefinition(input);
-    const label = parsed.label ?? this.nextAutoLabel();
+    const label = parsed.label ?? this.nextAutoLabel(parsed.rhs);
     this.assertLabelAvailable(label);
 
     const plan = this.planObject(parsed, label);
@@ -255,7 +273,8 @@ export class Kernel {
     const label = parsed.label ?? object.label;
     if (label !== object.label) {
       throw new Error(
-        `Cannot rename "${object.label}" to "${label}": other objects may reference it`,
+        `Cannot rename "${object.label}" to "${label}" through update — ` +
+          `use the Rename command (or the right-click menu) instead`,
       );
     }
 
@@ -669,13 +688,77 @@ export class Kernel {
     return `zzq${this.nextPlaceholderId++}`;
   }
 
-  private nextAutoLabel(): string {
-    for (const letter of AUTO_LABEL_LETTERS) {
+  private nextAutoLabel(rhs: string): string {
+    // Curves (lines, segments, circles) get lowercase letters; points,
+    // numbers and functions keep the capital-letter scheme.
+    const letters = CURVE_RHS_PATTERN.test(rhs) ? AUTO_LABEL_CURVE_LETTERS : AUTO_LABEL_LETTERS;
+    for (const letter of letters) {
       if (!this.byLabel.has(letter)) return letter;
     }
     let n = 1;
     while (this.byLabel.has(`auto${n}`)) n++;
     return `auto${n}`;
+  }
+
+  /**
+   * Rename an object. Every reference to the old label — definitions,
+   * dependency lists, function expressions and CAS metadata (targets and
+   * placeholder refs) — is rewritten, so the whole construction keeps
+   * working under the new name. The rename is undoable.
+   *
+   * Throws if the new label is invalid or already taken.
+   */
+  rename(idOrLabel: string, newLabel: string): GeoObject {
+    const object = this.getObject(idOrLabel);
+    assertValidLabel(newLabel);
+    if (newLabel === object.label) return object;
+    this.assertLabelAvailable(newLabel);
+
+    const oldLabel = object.label;
+    // Labels are `[A-Za-z_][A-Za-z0-9_]*` by construction, so they are safe
+    // inside a word-boundary regex without escaping.
+    const rewrite = (text: string): string =>
+      text.replace(new RegExp(`\\b${oldLabel}\\b`, 'g'), newLabel);
+
+    // Everything that references the old label: direct dependents plus CAS
+    // objects whose target is the renamed object.
+    const referencing = [...this.objects.values()].filter(
+      (other) =>
+        other.id !== object.id &&
+        (other.deps.includes(oldLabel) || other.cas?.targetLabel === oldLabel),
+    );
+
+    this.recordMutation();
+
+    // The renamed object itself (its definition carries the old label on
+    // the left-hand side; its rhs cannot reference itself).
+    object.label = newLabel;
+    object.definition = rewrite(object.definition);
+
+    for (const other of referencing) {
+      other.definition = rewrite(other.definition);
+      other.rhs = rewrite(other.rhs);
+      if (other.kind === 'function') {
+        const definition = other.value as FunctionValue;
+        other.value = { ...definition, expression: rewrite(definition.expression) };
+      }
+      other.deps = other.deps.map((dep) => (dep === oldLabel ? newLabel : dep));
+      if (other.cas) {
+        other.cas = {
+          ...other.cas,
+          targetLabel: other.cas.targetLabel === oldLabel ? newLabel : other.cas.targetLabel,
+          placeholders: other.cas.placeholders.map(({ symbol, ref }) => ({
+            symbol,
+            ref: rewrite(ref),
+          })),
+        };
+      }
+    }
+
+    this.byLabel.delete(oldLabel);
+    this.byLabel.set(newLabel, object.id);
+    this.notify();
+    return object;
   }
 
   private assertLabelAvailable(label: string): void {
