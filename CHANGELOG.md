@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Draggable labels with the select tool: press on a label and drag to move
+  it away from overlapping objects — labels take priority over points,
+  points over panning ("if there is a label around, move the label; if
+  there is a point, move the point; otherwise move the canvas"). Point
+  name labels and measurement labels (lengths, angles) can all be moved;
+  each drag is one undo step. Offsets persist in `.geo` files as
+  `# labelOffset <label> <dx> <dy>` directive lines (other `#` lines stay
+  comments, so old and hand-written files load unchanged).
 - Measurement of lengths and angles:
   - New `Angle(p1, vertex, p2)` geometry function — the angle at `vertex`
     in degrees, [0, 180]; `Distance(segment)` measures a segment's length
@@ -21,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     are listed in the algebra panel (angles with a `°`). A bare measurement
     definition is marked on the object, so the canvas draws its mark: a
     value label at the measured segment, or an arc with the degree value at
-    the vertex.
+    the vertex. Measurement values are shown rounded to two decimals —
+    enough to read at a glance (coordinates keep six).
 
 ### Changed
 

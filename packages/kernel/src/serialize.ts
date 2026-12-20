@@ -34,6 +34,10 @@
  *   objects, numbers) is written as its stored definition; replaying in
  *   creation order re-derives the same auto-labels and recomputes the same
  *   values.
+ *
+ * Labels the user has dragged away from their default position are stored
+ * as `# labelOffset <label> <dx> <dy>` directive lines after the object's
+ * definition (screen-pixel offsets); see {@link parseLabelOffsets}.
  */
 
 import { formatNumber } from './format.js';
@@ -50,9 +54,20 @@ const FILE_HEADER = [
 /**
  * Serialize the kernel's objects into the native construction format.
  * The result can be stored in a `.geo` file and reloaded losslessly.
+ * Objects whose label the user has dragged away from its default spot get
+ * a `# labelOffset …` directive line after their definition (see
+ * {@link parseLabelOffsets}).
  */
 export function serializeConstruction(kernel: Kernel): string {
-  const lines = kernel.listObjects().map(definitionFor);
+  const lines: string[] = [];
+  for (const object of kernel.listObjects()) {
+    lines.push(definitionFor(object));
+    if (object.labelOffset) {
+      lines.push(
+        `# labelOffset ${object.label} ${formatNumber(object.labelOffset.dx)} ${formatNumber(object.labelOffset.dy)}`,
+      );
+    }
+  }
   return [FILE_HEADER, ...lines, ''].join('\n');
 }
 
@@ -75,7 +90,9 @@ function definitionFor(object: GeoObject): string {
 
 /**
  * Split a construction file into definition lines: blank lines and `#`
- * comments are skipped, `\r\n` line endings are handled.
+ * comments are skipped, `\r\n` line endings are handled. Label-offset
+ * directives are `#` lines too, so they are skipped here as well and
+ * picked up separately by {@link parseLabelOffsets}.
  */
 export function parseConstruction(text: string): string[] {
   const definitions: string[] = [];
@@ -85,6 +102,33 @@ export function parseConstruction(text: string): string[] {
     definitions.push(line);
   }
   return definitions;
+}
+
+/** Matches a label-offset directive: `# labelOffset <label> <dx> <dy>`. */
+const LABEL_OFFSET_PATTERN =
+  /^#\s*labelOffset\s+([A-Za-z_][A-Za-z0-9_]*)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*$/;
+
+/** A parsed `# labelOffset …` directive. */
+export interface LabelOffsetDirective {
+  label: string;
+  dx: number;
+  dy: number;
+}
+
+/**
+ * All label-offset directives in a construction file, in order. Directives
+ * are comment lines the loader understands; any other `#` line stays a free
+ * comment, and loaders that do not know the directive skip the line
+ * gracefully (old files load unchanged).
+ */
+export function parseLabelOffsets(text: string): LabelOffsetDirective[] {
+  const directives: LabelOffsetDirective[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const match = LABEL_OFFSET_PATTERN.exec(raw.trim());
+    if (!match) continue;
+    directives.push({ label: match[1], dx: Number(match[2]), dy: Number(match[3]) });
+  }
+  return directives;
 }
 
 /**
@@ -97,18 +141,25 @@ export function parseConstruction(text: string): string[] {
  */
 export function loadConstruction(kernel: Kernel, text: string): number {
   const definitions = parseConstruction(text);
+  const offsets = parseLabelOffsets(text);
 
-  // Validate first (syntax, labels, geometry, dependency order) without
-  // touching the target kernel.
+  // Validate first (syntax, labels, geometry, dependency order, label
+  // offsets) without touching the target kernel.
   const scratch = new Kernel();
   for (const definition of definitions) {
     scratch.define(definition);
+  }
+  for (const offset of offsets) {
+    scratch.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
   }
 
   kernel.beginTransaction();
   kernel.clear();
   for (const definition of definitions) {
     kernel.define(definition);
+  }
+  for (const offset of offsets) {
+    kernel.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
   }
   kernel.endTransaction();
   return definitions.length;

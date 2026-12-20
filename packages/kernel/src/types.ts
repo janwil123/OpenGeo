@@ -130,4 +130,11 @@ export interface GeoObject {
    * simply gets no mark.
    */
   measurement?: 'length' | 'angle';
+  /**
+   * User-adjusted label offset in screen pixels, applied on top of the
+   * label's default position — the select tool's label drag stores its
+   * result here so labels can be moved away from overlapping objects.
+   * Absent when the label sits at its default spot.
+   */
+  labelOffset?: { dx: number; dy: number };
 }

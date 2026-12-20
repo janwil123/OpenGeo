@@ -108,11 +108,23 @@ export function formatValue(value: unknown, label?: string): string {
 }
 
 /**
+ * Decimal places kept when a measurement (length/angle) is shown to the
+ * user. Lengths and angles are read at a glance, so two decimals suffice —
+ * full display precision (see `formatDisplay`) is meant for coordinates.
+ */
+const MEASUREMENT_DECIMALS = 2;
+
+/**
  * Render a measurement object's value for display: a plain number for
- * lengths, a degree-signed number for angles (`45°`).
+ * lengths, a degree-signed number for angles (`45°`), rounded to a couple
+ * of decimals — measurement values are read at a glance.
  */
 export function formatMeasurement(object: GeoObject): string {
-  const value =
-    typeof object.value === 'number' ? formatDisplay(object.value) : String(object.value);
+  let value: string;
+  if (typeof object.value !== 'number' || !Number.isFinite(object.value)) {
+    value = String(object.value);
+  } else {
+    value = String(parseFloat(object.value.toFixed(MEASUREMENT_DECIMALS)));
+  }
   return object.measurement === 'angle' ? `${value}°` : value;
 }

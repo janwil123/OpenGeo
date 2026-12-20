@@ -100,6 +100,16 @@ describe('serialize / load', () => {
       const text = serializeConstruction(kernel);
       expect(parseConstruction(text)).toContain('B = Point(3, 4)');
     });
+
+    it('writes a # labelOffset directive for dragged labels', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.setLabelOffset('A', { dx: 12, dy: -8 });
+      const text = serializeConstruction(kernel);
+      expect(text).toContain('# labelOffset A 12 -8');
+      // The directive is a comment line, not a definition.
+      expect(parseConstruction(text)).toEqual(['A = Point(0, 0)', 'B = Point(4, 0)']);
+    });
   });
 
   describe('parseConstruction', () => {
@@ -181,6 +191,31 @@ describe('serialize / load', () => {
       kernel.define('A = Point(1, 2)');
       expect(loadConstruction(kernel, '# nothing here\n\n')).toBe(0);
       expect(kernel.listObjects()).toHaveLength(0);
+    });
+
+    it('round-trips label offsets', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('s = Segment(A, B)');
+      kernel.define('len = Distance(s)');
+      kernel.setLabelOffset('A', { dx: 12.5, dy: -8 });
+      kernel.setLabelOffset('len', { dx: -20, dy: 30 });
+
+      const loaded = new Kernel();
+      loadConstruction(loaded, serializeConstruction(kernel));
+      expectSameConstruction(kernel, loaded);
+      expect(loaded.getObject('A').labelOffset).toEqual({ dx: 12.5, dy: -8 });
+      expect(loaded.getObject('len').labelOffset).toEqual({ dx: -20, dy: 30 });
+      expect(loaded.getObject('B').labelOffset).toBeUndefined();
+    });
+
+    it('rejects label offsets for unknown labels (atomically)', () => {
+      kernel.define('A = Point(1, 2)');
+      const before = serializeConstruction(kernel);
+      expect(() =>
+        loadConstruction(kernel, 'A = Point(1, 2)\n# labelOffset ghost 5 5'),
+      ).toThrow(/ghost/i);
+      expect(serializeConstruction(kernel)).toBe(before);
     });
   });
 

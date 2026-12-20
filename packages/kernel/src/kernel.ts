@@ -359,6 +359,26 @@ export class Kernel {
   }
 
   /**
+   * Set — or, with `null`, clear — the user-adjusted screen-pixel offset of
+   * an object's label(s): the select tool's label drag stores its result
+   * here so labels can be moved away from overlapping objects. Undoable
+   * like any other mutation.
+   */
+  setLabelOffset(idOrLabel: string, offset: { dx: number; dy: number } | null): void {
+    const object = this.getObject(idOrLabel);
+    if (offset !== null && (!Number.isFinite(offset.dx) || !Number.isFinite(offset.dy))) {
+      throw new Error('Label offset must be finite numbers');
+    }
+    this.recordMutation();
+    if (offset) {
+      object.labelOffset = { dx: offset.dx, dy: offset.dy };
+    } else {
+      delete object.labelOffset;
+    }
+    this.notify();
+  }
+
+  /**
    * Remove an object and cascade-delete everything that depends on it
    * (transitive dependents), matching GeoGebra's behavior.
    */

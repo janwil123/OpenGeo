@@ -340,3 +340,33 @@ describe('renderObjects — measurement marks', () => {
     expect(rendered[5].primitives).toHaveLength(0);
   });
 });
+
+describe('renderObjects — label offsets', () => {
+  it('shifts a point label by its user offset', () => {
+    const p = object('point', point(1, 2));
+    p.labelOffset = { dx: 20, dy: -10 };
+    const primitives = renderObjects([p], VP, SIZE)[0].primitives;
+    const label = primitives[1];
+    expect(label.type).toBe('label');
+    if (label.type === 'label') {
+      // Default label spot (250 + 8, 100 - 8) plus the user offset.
+      expect(label.position.x).toBeCloseTo(258 + 20);
+      expect(label.position.y).toBeCloseTo(92 - 10);
+    }
+  });
+
+  it('shifts a measurement label by its user offset', () => {
+    const s = object('segment', { kind: 'segment', p1: point(0, 0), p2: point(2, 0) });
+    const d = object('number', 2);
+    d.deps = [s.label];
+    d.measurement = 'length';
+    d.labelOffset = { dx: 0, dy: -30 };
+    const primitives = renderObjects([s, d], VP, SIZE)[1].primitives;
+    const label = primitives[0];
+    if (label.type === 'label') {
+      // Default spot (250, 188) plus the user offset.
+      expect(label.position.x).toBeCloseTo(250);
+      expect(label.position.y).toBeCloseTo(158);
+    }
+  });
+});

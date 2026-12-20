@@ -102,9 +102,17 @@ function renderObject(
 
   if (isPoint(value)) {
     const screen = worldToScreen(value, vp, size);
+    const offset = object.labelOffset;
     return [
       { type: 'dot', center: screen, radius: POINT_RADIUS },
-      { type: 'label', position: { x: screen.x + LABEL_OFFSET.x, y: screen.y + LABEL_OFFSET.y }, text: object.label },
+      {
+        type: 'label',
+        position: {
+          x: screen.x + LABEL_OFFSET.x + (offset?.dx ?? 0),
+          y: screen.y + LABEL_OFFSET.y + (offset?.dy ?? 0),
+        },
+        text: object.label,
+      },
     ];
   }
 
@@ -219,12 +227,13 @@ function lengthMark(
     nx = -nx;
     ny = -ny;
   }
+  const userOffset = object.labelOffset;
   return [
     {
       type: 'label',
       position: {
-        x: (sa.x + sb.x) / 2 + nx * LENGTH_LABEL_OFFSET_PX,
-        y: (sa.y + sb.y) / 2 + ny * LENGTH_LABEL_OFFSET_PX,
+        x: (sa.x + sb.x) / 2 + nx * LENGTH_LABEL_OFFSET_PX + (userOffset?.dx ?? 0),
+        y: (sa.y + sb.y) / 2 + ny * LENGTH_LABEL_OFFSET_PX + (userOffset?.dy ?? 0),
       },
       text: formatMeasurement(object),
     },
@@ -267,13 +276,14 @@ function angleMark(
     });
   }
   const midAngle = angleToArm1 + sweep / 2;
+  const userOffset = object.labelOffset;
   return [
     { type: 'polyline', points },
     {
       type: 'label',
       position: {
-        x: vv.x + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.cos(midAngle),
-        y: vv.y + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.sin(midAngle),
+        x: vv.x + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.cos(midAngle) + (userOffset?.dx ?? 0),
+        y: vv.y + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.sin(midAngle) + (userOffset?.dy ?? 0),
       },
       text: formatMeasurement(object),
     },

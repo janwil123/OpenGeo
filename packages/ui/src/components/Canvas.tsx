@@ -60,6 +60,18 @@ const SNAP_RADIUS_PX = 14;
 /** Screen distance (px) within which a press grabs a point (the drag magnet). */
 const POINT_GRAB_RADIUS_PX = 16;
 
+/** Label text metrics (matches .object-label: 13px system-ui, semibold). */
+const LABEL_FONT_PX = 13;
+/** Average glyph width used to estimate a label's text width. */
+const LABEL_CHAR_WIDTH_PX = 7;
+/** Descent below the text baseline. */
+const LABEL_FONT_DESCENT_PX = 3;
+/** Hit slack (px) around the label text box, so labels are easy to grab. */
+const LABEL_HIT_SLACK_LEFT = 2;
+const LABEL_HIT_SLACK_RIGHT = 6;
+const LABEL_HIT_SLACK_TOP = 4;
+const LABEL_HIT_SLACK_BOTTOM = 2;
+
 // ---------------------------------------------------------------------------
 // Tools
 // ---------------------------------------------------------------------------
@@ -302,10 +314,12 @@ for (const group of TOOL_GROUPS) {
 }
 
 type DragState = {
-  mode: 'pan' | 'point' | 'tool';
+  mode: 'pan' | 'point' | 'label' | 'tool';
   objectId: string | null;
   startScreen: ScreenPoint;
   startViewport: Viewport;
+  /** Label offset when a label drag started (mode 'label'). */
+  startOffset?: { dx: number; dy: number };
   moved: boolean;
 };
 
@@ -932,6 +946,33 @@ export function Canvas({
     el.textContent = `x: ${formatCoord(world.x)}   y: ${formatCoord(world.y)}`;
   };
 
+  /**
+   * The object whose label is under `screen`, if any. Labels have no DOM
+   * hit area (they must not block clicks on the geometry below), so the
+   * select tool hit-tests them geometrically from the rendered primitives.
+   * The SVG text anchor is the baseline start: glyphs extend right from x
+   * and mostly up from y.
+   */
+  const findLabelAt = (screen: ScreenPoint): string | null => {
+    for (const renderedObject of rendered) {
+      for (const primitive of renderedObject.primitives) {
+        if (primitive.type !== 'label') continue;
+        const width = primitive.text.length * LABEL_CHAR_WIDTH_PX;
+        const dx = screen.x - primitive.position.x;
+        const dy = screen.y - primitive.position.y;
+        if (
+          dx >= -LABEL_HIT_SLACK_LEFT &&
+          dx <= width + LABEL_HIT_SLACK_RIGHT &&
+          dy >= -(LABEL_FONT_PX + LABEL_HIT_SLACK_TOP) &&
+          dy <= LABEL_FONT_DESCENT_PX + LABEL_HIT_SLACK_BOTTOM
+        ) {
+          return renderedObject.id;
+        }
+      }
+    }
+    return null;
+  };
+
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
     setSnapPreviewScreen(null);
@@ -952,6 +993,28 @@ export function Canvas({
     }
 
     svgRef.current?.setPointerCapture(event.pointerId);
+    // Priority: a label under the cursor is dragged (repositioned), then
+    // the point magnet moves a point, otherwise the canvas pans.
+    const labelObjectId = findLabelAt(point);
+    if (labelObjectId) {
+      const labelObject = safeGetObject(labelObjectId);
+      if (labelObject) {
+        // The whole drag is one undo step (transaction), like a point drag.
+        kernel.beginTransaction();
+        dragRef.current = {
+          mode: 'label',
+          objectId: labelObject.id,
+          startScreen: point,
+          startViewport: viewport,
+          startOffset: labelObject.labelOffset
+            ? { dx: labelObject.labelOffset.dx, dy: labelObject.labelOffset.dy }
+            : { dx: 0, dy: 0 },
+          moved: false,
+        };
+        onSelect(labelObject.id);
+        return;
+      }
+    }
     const objectId = findObjectId(event.target);
     // Magnet: a point within the grab radius wins, even when another
     // object's hit area is on top (e.g. a line crossing near the point).
@@ -1022,6 +1085,16 @@ export function Canvas({
 
     updateReadout(point);
 
+    if (drag.mode === 'label' && drag.objectId && drag.startOffset) {
+      // Reposition the label: the stored offset follows the pointer.
+      kernel.setLabelOffset(drag.objectId, {
+        dx: drag.startOffset.dx + (point.x - drag.startScreen.x),
+        dy: drag.startOffset.dy + (point.y - drag.startScreen.y),
+      });
+      drag.moved = true;
+      return;
+    }
+
     if (drag.mode === 'point' && drag.objectId) {
       const world = screenToWorld(point, viewport, size);
       kernel.movePoint(drag.objectId, world.x, world.y);
@@ -1050,7 +1123,7 @@ export function Canvas({
     dragRef.current = null;
     setPanning(false);
     setDraggingPointId(null);
-    if (drag?.mode === 'point') kernel.endTransaction();
+    if (drag?.mode === 'point' || drag?.mode === 'label') kernel.endTransaction();
     if (svgRef.current?.hasPointerCapture(event.pointerId)) {
       svgRef.current.releasePointerCapture(event.pointerId);
     }

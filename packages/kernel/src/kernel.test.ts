@@ -432,6 +432,37 @@ describe('Kernel', () => {
     });
   });
 
+  describe('label offsets', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+    });
+
+    it('sets and clears a label offset', () => {
+      expect(kernel.getObject('A').labelOffset).toBeUndefined();
+      kernel.setLabelOffset('A', { dx: 12, dy: -8 });
+      expect(kernel.getObject('A').labelOffset).toEqual({ dx: 12, dy: -8 });
+      // Objects can be addressed by label or id.
+      kernel.setLabelOffset(kernel.getObject('A').id, { dx: 0, dy: 0 });
+      expect(kernel.getObject('A').labelOffset).toEqual({ dx: 0, dy: 0 });
+      kernel.setLabelOffset('A', null);
+      expect(kernel.getObject('A').labelOffset).toBeUndefined();
+    });
+
+    it('is undoable', () => {
+      kernel.setLabelOffset('B', { dx: 5, dy: 5 });
+      kernel.undo();
+      expect(kernel.getObject('B').labelOffset).toBeUndefined();
+      kernel.redo();
+      expect(kernel.getObject('B').labelOffset).toEqual({ dx: 5, dy: 5 });
+    });
+
+    it('rejects non-finite offsets', () => {
+      expect(() => kernel.setLabelOffset('A', { dx: NaN, dy: 0 })).toThrow(/finite/i);
+      expect(kernel.getObject('A').labelOffset).toBeUndefined();
+    });
+  });
+
   describe('queries and one-off evaluation', () => {
     it('looks objects up by label and id', () => {
       const a = kernel.define('A = Point(1, 2)');

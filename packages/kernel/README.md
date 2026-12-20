@@ -143,6 +143,11 @@ geometry arguments, dependency cycles, duplicate labels, …).
   single undo step.
 - `parseConstruction(text)` — the line splitter (skips blank lines and `#`
   comments, handles CRLF) if you only need the definitions.
+- Labels the user has dragged away from their default position (see the
+  select tool's label dragging) are stored as `# labelOffset <label> <dx>
+  <dy>` directive lines — screen-pixel offsets applied after the definition;
+  `parseLabelOffsets(text)` picks them up, and any other `#` line stays a
+  free comment, so hand-written and older files load unchanged.
 - UI: the 💾 Save / 📂 Open buttons in the header use these (downloads as
   `construction.geo`).
 
