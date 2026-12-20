@@ -68,3 +68,6 @@
       point on a clicked line or circle (`Foot(obj, x, y)` — the closest
       point on the object to the click) that follows the object; two
       crossing lines under the click become their intersection
+- [x] Intersection point lists are ordered by angle on the circle (so
+      `I[1]`/`I[2]` are stable); the tkz-euclide export defines both points
+      (`\tkzGetFirstPoint`/`\tkzGetSecondPoint`) and draws both

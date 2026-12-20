@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where two lines cross, the point becomes their intersection instead.
   Existing points still take priority (no duplicates), and parallel line
   pairs fall back to the foot.
+- Intersection point lists (`Intersection(line, circle)`,
+  `Intersection(circle, circle)`) are now ordered by the polar angle on the
+  circle they lie on (counterclockwise from the positive x-direction; the
+  first circle's angle for circle∩circle), so `I[1]`/`I[2]` address the two
+  points stably and meaningfully.
+- The tkz-euclide export defines **both** points of a line∩circle /
+  circle∩circle intersection (`\tkzInterLC`/`\tkzInterCC` with
+  `\tkzGetFirstPoint` and `\tkzGetSecondPoint`, the second under a derived
+  clash-free label like `I2`) and draws both; previously only the first
+  point was exported.
 - The header shows the app version (grey, smaller) after the OpenGeo title,
   taken from the desktop package version at build time.
 

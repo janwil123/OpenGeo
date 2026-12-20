@@ -63,8 +63,8 @@ export interface TkzOptions {
   document?: boolean;
   /**
    * Emit `%` comment lines: skipped objects (functions, numbers), the
-   * original definition of fallback-exported objects, and notes about
-   * intersection points that are not exported. Default: true.
+   * original definition of fallback-exported objects, and empty
+   * intersection results. Default: true.
    */
   comments?: boolean;
 }
@@ -272,36 +272,56 @@ class TkzExporter {
       this.comment(`${object.definition} — no intersection points`);
       return;
     }
-    const native = this.nativeFirstIntersection(object);
+    // Both points of a two-point intersection are exported: the first under
+    // the object's label, the second under a derived, unique label. Which
+    // point is "first" follows tkz-euclide's own convention for
+    // \tkzInterLC/\tkzInterCC (in the app the points are addressed as
+    // I[1]/I[2], ordered by angle on the circle).
+    const secondLabel = points.length > 1 ? this.uniqueLabel(object.label) : null;
+
+    const native = this.nativeIntersection(object, secondLabel);
     if (native) {
       this.push(native);
-      if (points.length > 1) {
-        this.comment(
-          'the intersection yields two points; tkz-euclide exports the first one',
-        );
-      }
     } else {
       this.comment(object.definition);
       this.push(
         `\\tkzDefPoint(${formatNumber(points[0].x)}, ${formatNumber(points[0].y)}){${object.label}}`,
       );
+      if (secondLabel) {
+        this.push(
+          `\\tkzDefPoint(${formatNumber(points[1].x)}, ${formatNumber(points[1].y)}){${secondLabel}}`,
+        );
+      }
     }
     this.pointLabels.push(object.label);
+    if (secondLabel) this.pointLabels.push(secondLabel);
+  }
+
+  /**
+   * A label for the second point of an intersection: the object's label
+   * with a numeric suffix (`I` → `I2`), unique among the kernel's labels.
+   */
+  private uniqueLabel(label: string): string {
+    const used = new Set(this.byLabel.keys());
+    let n = 2;
+    while (used.has(`${label}${n}`)) n++;
+    return `${label}${n}`;
   }
 
   /** Native tkz for line∩circle / circle∩circle (first point only). */
-  private nativeFirstIntersection(object: GeoObject): string | null {
+  private nativeIntersection(object: GeoObject, secondLabel: string | null): string | null {
     const args = callArgs(object.rhs, 'Intersection');
     if (!args) return null;
     const [first, second] = args.map((label) => this.byLabel.get(label));
     if (!first || !second) return null;
 
+    const secondCommand = secondLabel ? ` \\tkzGetSecondPoint{${secondLabel}}` : '';
     const lineCircle = this.lineCircleArgs(first, second);
     if (lineCircle) {
       return (
         `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
         `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
-        `\\tkzGetFirstPoint{${object.label}}`
+        `\\tkzGetFirstPoint{${object.label}}${secondCommand}`
       );
     }
     const circleCircle = this.circleCircleArgs(first, second);
@@ -309,7 +329,7 @@ class TkzExporter {
       return (
         `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
         `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
-        `\\tkzGetFirstPoint{${object.label}}`
+        `\\tkzGetFirstPoint{${object.label}}${secondCommand}`
       );
     }
     return null;

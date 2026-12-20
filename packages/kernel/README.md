@@ -50,7 +50,11 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
   distance; `Distance(segment)` — the segment's length
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
   degrees, in [0, 180]
-- `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
+- `Intersection` — line∩line → point; line∩circle / circle∩circle → point
+  list. Point lists are ordered by the polar angle on the circle they lie
+  on (counterclockwise from the positive x-direction; for circle∩circle the
+  first circle's angle), so `I[1]`/`I[2]` address the points stably — the
+  tkz-euclide export defines both (`\tkzGetFirstPoint`/`\tkzGetSecondPoint`)
 - `Foot(line | circle, x, y)` — the point on the object closest to `(x, y)`:
   for a line, the foot of the perpendicular (the projection); for a circle,
   the radial projection from the center. It depends on the object and the

@@ -415,10 +415,25 @@ export function intersectLineCircle(l: Line2, c: Circle2): Point2[] {
   // Unit direction vector along the line.
   const ux = -l.b / n;
   const uy = l.a / n;
-  return [
-    { kind: 'point', x: foot.x + ux * h, y: foot.y + uy * h },
-    { kind: 'point', x: foot.x - ux * h, y: foot.y - uy * h },
-  ];
+  return orderByAngleOn(
+    [
+      { kind: 'point', x: foot.x + ux * h, y: foot.y + uy * h },
+      { kind: 'point', x: foot.x - ux * h, y: foot.y - uy * h },
+    ],
+    c.center,
+  );
+}
+
+/**
+ * Order intersection points by their polar angle on `center`, measured
+ * counterclockwise from the positive x-direction (ascending, in
+ * (−180°, 180°]): the first point has the smallest angle. This gives
+ * line∩circle and circle∩circle results a stable, geometrically
+ * meaningful order — `I[1]` is the first, `I[2]` the second.
+ */
+function orderByAngleOn(points: Point2[], center: Point2): Point2[] {
+  const angle = (p: Point2) => Math.atan2(p.y - center.y, p.x - center.x);
+  return [...points].sort((a, b) => angle(a) - angle(b));
 }
 
 /** Intersection of two circles: 0, 1 (tangent) or 2 points. */
@@ -440,10 +455,13 @@ export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
     y: c1.center.y + uy * a,
   };
   if (h <= EPSILON) return [base]; // tangent
-  return [
-    { kind: 'point', x: base.x - uy * h, y: base.y + ux * h },
-    { kind: 'point', x: base.x + uy * h, y: base.y - ux * h },
-  ];
+  return orderByAngleOn(
+    [
+      { kind: 'point', x: base.x - uy * h, y: base.y + ux * h },
+      { kind: 'point', x: base.x + uy * h, y: base.y - ux * h },
+    ],
+    c1.center,
+  );
 }
 
 /**
@@ -452,6 +470,12 @@ export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
  * - line ∩ line   → a single {@link Point2} (throws if parallel)
  * - line ∩ circle → {@link Point2}[] (0, 1 or 2 points)
  * - circle ∩ circle → {@link Point2}[] (0, 1 or 2 points)
+ *
+ * Point lists are ordered by the polar angle on the circle they lie on
+ * (counterclockwise from the positive x-direction): for line∩circle the
+ * circle's angle; for circle∩circle the *first* circle's angle. So
+ * `I[1]` is the first and `I[2]` the second point — the same pair tkz-euclide
+ * exposes as \tkzGetFirstPoint/\tkzGetSecondPoint.
  */
 export function intersect(a: unknown, b: unknown): Point2 | Point2[] {
   if (isLine(a) && isLine(b)) {

@@ -349,6 +349,14 @@ describe('intersectLineCircle', () => {
     const l: Line2 = { kind: 'line', a: 0, b: 1, c: 5 }; // y = 5
     expect(intersectLineCircle(l, c)).toHaveLength(0);
   });
+
+  it('orders the points by angle on the circle (counterclockwise from east)', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 0 }; // y = 0 through the center
+    const pts = intersectLineCircle(l, c);
+    // (1, 0) has angle 0°, (−1, 0) has angle 180° → (1, 0) comes first.
+    expect(pts[0]).toEqual({ kind: 'point', x: 1, y: 0 });
+    expect(pts[1]).toEqual({ kind: 'point', x: -1, y: 0 });
+  });
 });
 
 describe('intersectCircles', () => {
@@ -361,6 +369,14 @@ describe('intersectCircles', () => {
     // Radical line at x = 4, y = ±3
     expect(pts.every((p) => Math.abs(p.x - 4) < 1e-9)).toBe(true);
     expect(pts.map((p) => p.y).sort((a, b) => a - b)).toEqual([-3, 3]);
+  });
+
+  it('orders the points by angle on the first circle', () => {
+    const pts = intersectCircles(c1, c2);
+    // On c1 (center (0,0)): (4, −3) ≈ −36.87°, (4, 3) ≈ +36.87° — the
+    // negative angle comes first.
+    expect(pts[0].y).toBeCloseTo(-3);
+    expect(pts[1].y).toBeCloseTo(3);
   });
 
   it('finds the tangent point for externally tangent circles', () => {
