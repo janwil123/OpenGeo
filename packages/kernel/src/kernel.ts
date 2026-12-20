@@ -88,6 +88,14 @@ const ANGLE_RHS_PATTERN = /^Angle\s*\(/;
  */
 const MEASUREMENT_PATTERN = /^\s*(Distance|Angle)\s*\([^()]*\)\s*$/;
 
+/**
+ * A bare `Intersection(a, b)` call — the whole definition. When the
+ * intersection yields a point *list* (line∩circle, circle∩circle), the
+ * definition creates one point object per point instead of a single list
+ * object, so the points are named and managed independently.
+ */
+const INTERSECTION_PATTERN = /^\s*Intersection\s*\([^()]*\)\s*$/;
+
 /** Maximum number of undo steps kept. */
 const MAX_HISTORY = 100;
 
@@ -250,11 +258,25 @@ export class Kernel {
    * Create an object from user input, e.g. `A = Point(1, 2)`, `f(x) = x^2`,
    * `g(x) = Derivative(f)` or a bare expression like `Point(3, 4)` (which
    * gets an auto label).
+   *
+   * A bare `Intersection(a, b)` whose result is a point list (line∩circle,
+   * circle∩circle) creates one point object per intersection point, named
+   * independently (the first takes the explicit or auto label, the rest get
+   * auto labels); the method returns the first created object. An
+   * intersection that does not exist throws.
    */
   define(input: string): GeoObject {
     const parsed = parseDefinition(input);
     const label = parsed.label ?? this.nextAutoLabel(parsed.rhs);
     this.assertLabelAvailable(label);
+
+    // A bare Intersection with a point-list result creates one point object
+    // per point (see defineIntersectionPoints). line∩line yields a single
+    // point and goes through the ordinary path below.
+    if (INTERSECTION_PATTERN.test(parsed.rhs)) {
+      const created = this.defineIntersectionPoints(parsed, label);
+      if (created) return created[0];
+    }
 
     const plan = this.planObject(parsed, label);
     const object: GeoObject = {
@@ -282,6 +304,62 @@ export class Kernel {
   }
 
   /**
+   * Define the point objects of a bare `Intersection(a, b)` definition.
+   * Returns the created objects when the intersection yields a point list
+   * (line∩circle, circle∩circle) — one object per point, each defined as
+   * `Intersection(a, b)[n]` so the stored definitions replay through the
+   * ordinary single-object path — or null when the intersection is a single
+   * point (line∩line), which the caller handles normally. Throws when the
+   * objects do not intersect: an intersection that does not exist defines
+   * nothing.
+   */
+  private defineIntersectionPoints(
+    parsed: ParsedDefinition,
+    firstLabel: string,
+  ): GeoObject[] | null {
+    const deps = this.extractDeps(parsed.rhs, firstLabel, parsed.variable);
+    this.validateSymbols(parsed.rhs, firstLabel, parsed.variable);
+    const result = this.evaluateRhs(parsed.rhs, deps);
+    if (!Array.isArray(result)) return null; // line∩line: a single point
+    if (result.length === 0) {
+      throw new Error('Intersection: the objects do not intersect');
+    }
+
+    // One mutation (one undo step) for all created points.
+    this.recordMutation();
+    const created: GeoObject[] = [];
+    let label = firstLabel;
+    for (let i = 0; i < result.length; i++) {
+      // The first point is registered before the next auto label is drawn,
+      // so the labels cannot collide.
+      if (i > 0) label = this.nextAutoLabel(`${parsed.rhs}[${i + 1}]`);
+      const rhs = `${parsed.rhs}[${i + 1}]`;
+      const plan = this.planObject(
+        { kind: 'expression', label: null, rhs, variable: null },
+        label,
+      );
+      const object: GeoObject = {
+        id: `obj_${this.nextId++}`,
+        label,
+        kind: plan.kind,
+        definition: `${label} = ${rhs}`,
+        rhs,
+        deps: plan.deps,
+        value: plan.value,
+      };
+      this.objects.set(object.id, object);
+      this.byLabel.set(label, object.id);
+      this.graph.addNode(object.id);
+      for (const dep of plan.deps) {
+        this.graph.addDependency(object.id, this.byLabel.get(dep)!);
+      }
+      created.push(object);
+    }
+    this.notify();
+    return created;
+  }
+
+  /**
    * Redefine an existing object (same label required). Downstream objects
    * are recomputed and CAS dependents re-derived afterwards. Throws before
    * mutating anything if the input is invalid or would create a cycle.
@@ -298,6 +376,15 @@ export class Kernel {
     }
 
     const plan = this.planObject(parsed, object.label);
+
+    // A bare Intersection with a point-list result creates several objects;
+    // an existing object cannot become a list of points.
+    if (plan.kind === 'points') {
+      throw new Error(
+        `Intersection of two objects creates new points — give them labels, ` +
+          `e.g. F = Intersection(a, b)[1] and G = Intersection(a, b)[2]`,
+      );
+    }
 
     // Reject cycles before touching any state: a cycle would mean the object
     // would end up depending on one of its own descendants.

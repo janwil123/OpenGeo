@@ -139,7 +139,7 @@ describe('toTkzEuclid', () => {
   });
 
   describe('intersections yielding point lists', () => {
-    it('exports line∩circle with tkzInterLC, defining both points', () => {
+    it('exports indexed line∩circle points with tkzInterLC', () => {
       const tex = exportTkz((k) => {
         k.define('O = Point(0, 0)');
         k.define('P = Point(3, 0)');
@@ -147,15 +147,29 @@ describe('toTkzEuclid', () => {
         k.define('A = Point(-5, 0)');
         k.define('B = Point(5, 0)');
         k.define('L = Line(A, B)');
-        k.define('I = Intersection(L, c)');
+        k.define('F = Intersection(L, c)[1]');
+        k.define('G = Intersection(L, c)[2]');
       });
-      expect(tex).toContain(
-        '\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{I} \\tkzGetSecondPoint{I2}',
-      );
-      expect(tex).toContain('\\tkzDrawPoints(O,P,A,B,I,I2)');
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{F}');
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetSecondPoint{G}');
+      expect(tex).toContain('\\tkzDrawPoints(O,P,A,B,F,G)');
     });
 
-    it('exports circle∩circle with tkzInterCC, defining both points', () => {
+    it('exports the points of a bare Intersection definition individually', () => {
+      const tex = exportTkz((k) => {
+        k.define('O = Point(0, 0)');
+        k.define('P = Point(3, 0)');
+        k.define('c = Circle(O, P)');
+        k.define('A = Point(-5, 0)');
+        k.define('B = Point(5, 0)');
+        k.define('L = Line(A, B)');
+        k.define('I = Intersection(L, c)'); // explodes into I + an auto-labelled point
+      });
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{I}');
+      expect(tex).toMatch(/\\tkzInterLC\(A,B\)\(O,P\) \\tkzGetSecondPoint\{[A-Z]\}/);
+    });
+
+    it('exports circle∩circle intersections with tkzInterCC', () => {
       const tex = exportTkz((k) => {
         k.define('A = Point(0, 0)');
         k.define('B = Point(4, 0)');
@@ -163,39 +177,11 @@ describe('toTkzEuclid', () => {
         k.define('Q = Point(3, 0)');
         k.define('c1 = Circle(A, Q)'); // r = 3
         k.define('c2 = Circle(B, P)'); // r = 2; d = 4 → two intersections
-        k.define('I = Intersection(c1, c2)');
+        k.define('F = Intersection(c1, c2)[1]');
+        k.define('G = Intersection(c1, c2)[2]');
       });
-      expect(tex).toContain(
-        '\\tkzInterCC(A,Q)(B,P) \\tkzGetFirstPoint{I} \\tkzGetSecondPoint{I2}',
-      );
-    });
-
-    it('avoids a label clash for the second point', () => {
-      const tex = exportTkz((k) => {
-        k.define('O = Point(0, 0)');
-        k.define('P = Point(3, 0)');
-        k.define('c = Circle(O, P)');
-        k.define('A = Point(-5, 0)');
-        k.define('B = Point(5, 0)');
-        k.define('L = Line(A, B)');
-        k.define('I = Intersection(L, c)');
-        k.define('I2 = Point(9, 9)'); // taken → the second point becomes I3
-      });
-      expect(tex).toContain('\\tkzGetSecondPoint{I3}');
-    });
-
-    it('comments on empty intersection results', () => {
-      const tex = exportTkz((k) => {
-        k.define('A = Point(0, 0)');
-        k.define('B = Point(4, 0)');
-        k.define('L = Line(A, B)');
-        k.define('O = Point(0, 3)');
-        k.define('P = Point(0, 4)');
-        k.define('c = Circle(O, P)');
-        k.define('I = Intersection(L, c)'); // parallel: no intersection
-      });
-      expect(tex).toContain('% I = Intersection(L, c) — no intersection points');
-      expect(tex).not.toContain('\\tkzGetFirstPoint{I}');
+      expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetFirstPoint{F}');
+      expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetSecondPoint{G}');
     });
   });
 
@@ -220,15 +206,16 @@ describe('toTkzEuclid', () => {
         k.define('N = Midpoint(M, B)'); // Midpoint(M, B) — M is a point, still native
         k.define('c = Circle(A, 2)');
         k.define('L = Line(A, B)');
-        k.define('I = Intersection(L, c)'); // line∩circle, but c uses a radius
+        k.define('I = Intersection(L, c)[1]'); // line∩circle, but c uses a radius
+        k.define('J = Intersection(L, c)[2]');
       });
       expect(tex).toContain('\\tkzDefMidPoint(M,B) \\tkzGetPoint{N}');
-      // I: the circle is defined by a radius, so InterLC's point form
+      // I/J: the circle is defined by a radius, so InterLC's point form
       // does not apply — fallback to the computed points, ordered by
       // angle on the circle: (2, 0) (angle 0°) before (−2, 0) (180°).
-      expect(tex).toContain('% I = Intersection(L, c)');
+      expect(tex).toContain('% I = Intersection(L, c)[1]');
       expect(tex).toContain('\\tkzDefPoint(2, 0){I}');
-      expect(tex).toContain('\\tkzDefPoint(-2, 0){I2}');
+      expect(tex).toContain('\\tkzDefPoint(-2, 0){J}');
     });
 
     it('avoids aux labels that collide with kernel labels', () => {

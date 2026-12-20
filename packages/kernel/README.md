@@ -50,11 +50,18 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
   distance; `Distance(segment)` — the segment's length
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
   degrees, in [0, 180]
-- `Intersection` — line∩line → point; line∩circle / circle∩circle → point
-  list. Point lists are ordered by the polar angle on the circle they lie
-  on (counterclockwise from the positive x-direction; for circle∩circle the
-  first circle's angle), so `I[1]`/`I[2]` address the points stably — the
-  tkz-euclide export defines both (`\tkzGetFirstPoint`/`\tkzGetSecondPoint`)
+- `Intersection` — line∩line → point; line∩circle / circle∩circle → a point
+  list. A bare `Intersection(a, b)` definition with a point-list result
+  creates **one point object per point**, named independently (the first
+  takes the explicit or auto label, the rest get auto labels); each is
+  defined as `Intersection(a, b)[n]`, so the points can be referenced, moved
+  and deleted on their own. The indexed form `Intersection(a, b)[1]` is an
+  ordinary definition selecting a single point. An intersection that does
+  not exist throws. Point lists are ordered by the polar angle on the
+  circle they lie on (counterclockwise from the positive x-direction; for
+  circle∩circle the first circle's angle), so the naming is stable and
+  meaningful — the tkz-euclide export maps each point to
+  `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
 - `Foot(line | circle, x, y)` — the point on the object closest to `(x, y)`:
   for a line, the foot of the perpendicular (the projection); for a circle,
   the radial projection from the center. It depends on the object and the

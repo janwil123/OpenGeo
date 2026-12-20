@@ -250,6 +250,37 @@ class TkzExporter {
       return null;
     }
 
+    // Indexed intersection point: `F = Intersection(L, c)[1]` — the native
+    // construction, with tkz's first/second point matching the index. (A
+    // bare `Intersection(a, b)` definition now creates one point object per
+    // intersection point, each carrying the indexed form.)
+    const indexed = /^Intersection\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)\s*\[(\d)\]$/.exec(
+      object.rhs.trim(),
+    );
+    if (indexed) {
+      const first = this.byLabel.get(indexed[1]);
+      const second = this.byLabel.get(indexed[2]);
+      if (first && second) {
+        const getPoint = indexed[3] === '1' ? 'FirstPoint' : 'SecondPoint';
+        const lineCircle = this.lineCircleArgs(first, second);
+        if (lineCircle) {
+          return (
+            `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
+            `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
+            `\\tkzGet${getPoint}{${object.label}}`
+          );
+        }
+        const circleCircle = this.circleCircleArgs(first, second);
+        if (circleCircle) {
+          return (
+            `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
+            `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
+            `\\tkzGet${getPoint}{${object.label}}`
+          );
+        }
+      }
+    }
+
     const intersection = callArgs(object.rhs, 'Intersection');
     if (!intersection) return null;
     const [first, second] = intersection.map((label) => this.byLabel.get(label));

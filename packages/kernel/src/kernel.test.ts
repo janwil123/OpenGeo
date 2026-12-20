@@ -540,6 +540,109 @@ describe('Kernel', () => {
     });
   });
 
+  describe('intersection points', () => {
+    beforeEach(() => {
+      kernel.define('O = Point(0, 0)');
+      kernel.define('R = Point(3, 0)');
+      kernel.define('c = Circle(O, R)');
+      kernel.define('A = Point(-5, 0)');
+      kernel.define('B = Point(5, 0)');
+      kernel.define('L = Line(A, B)');
+    });
+
+    it('creates one independently named point per intersection', () => {
+      const before = kernel.listObjects().map((o) => o.label);
+      const first = kernel.define('Intersection(L, c)');
+      const createdLabels = kernel
+        .listObjects()
+        .map((o) => o.label)
+        .filter((label) => !before.includes(label));
+      expect(createdLabels).toHaveLength(2);
+      expect(createdLabels[0]).toBe(first.label);
+
+      const firstObject = kernel.getObject(first.label);
+      expect(firstObject.kind).toBe('point');
+      expect(firstObject.definition).toBe(
+        `${first.label} = Intersection(L, c)[1]`,
+      );
+      expect(firstObject.deps).toEqual(['L', 'c']);
+      // Angle order: (3, 0) at 0° comes before (−3, 0) at 180°.
+      expect(asPoint(firstObject.value)).toEqual({ kind: 'point', x: 3, y: 0 });
+
+      const second = kernel.getObject(createdLabels[1]);
+      expect(second.definition).toBe(
+        `${second.label} = Intersection(L, c)[2]`,
+      );
+      expect(second.deps).toEqual(['L', 'c']);
+      expect(asPoint(second.value)).toEqual({ kind: 'point', x: -3, y: 0 });
+    });
+
+    it('gives an explicit label to the first point', () => {
+      const first = kernel.define('I = Intersection(L, c)');
+      expect(first.label).toBe('I');
+      expect(kernel.listObjects()).toHaveLength(8);
+    });
+
+    it('throws when the objects do not intersect', () => {
+      kernel.define('P9 = Point(0, 9)');
+      kernel.define('Q9 = Point(5, 9)');
+      kernel.define('L2 = Line(P9, Q9)');
+      expect(() => kernel.define('Intersection(L2, c)')).toThrow(
+        /do not intersect/i,
+      );
+    });
+
+    it('supports the indexed form as an ordinary, reactive definition', () => {
+      const f = kernel.define('F = Intersection(L, c)[1]');
+      expect(f.kind).toBe('point');
+      expect(asPoint(f.value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(f.deps).toEqual(['L', 'c']);
+      // Reactive: moving the circle's centre moves the point — the circle
+      // is defined through R, so its radius grows to dist((0,1), (3,0)) =
+      // √10, and the intersections with y = 0 move to (±3, 0).
+      kernel.movePoint('O', 0, 1);
+      const moved = asPoint(kernel.getObject('F').value);
+      expect(moved.x).toBeCloseTo(-3); // angle-ordered first point
+      expect(moved.y).toBeCloseTo(0);
+      expect(Math.hypot(moved.x, moved.y - 1)).toBeCloseTo(Math.sqrt(10));
+    });
+
+    it('keeps the points independent: deleting one leaves the other', () => {
+      kernel.define('F = Intersection(L, c)[1]');
+      kernel.define('G = Intersection(L, c)[2]');
+      kernel.removeObject('F');
+      expect(kernel.hasObject('F')).toBe(false);
+      expect(kernel.hasObject('G')).toBe(true);
+    });
+
+    it('replays through serialization', () => {
+      kernel.define('F = Intersection(L, c)[1]');
+      kernel.define('G = Intersection(L, c)[2]');
+      const reloaded = new Kernel();
+      loadConstruction(reloaded, serializeConstruction(kernel));
+      expect(reloaded.getObject('F').value).toEqual(
+        kernel.getObject('F').value,
+      );
+      expect(reloaded.getObject('G').value).toEqual(
+        kernel.getObject('G').value,
+      );
+    });
+
+    it('creates both points in one undo step', () => {
+      const before = kernel.listObjects().length;
+      kernel.define('Intersection(L, c)');
+      expect(kernel.listObjects()).toHaveLength(before + 2);
+      kernel.undo();
+      expect(kernel.listObjects()).toHaveLength(before);
+    });
+
+    it('refuses to redefine an object as a bare point-list intersection', () => {
+      expect(() => kernel.update('A', 'Intersection(L, c)')).toThrow(
+        /new points/i,
+      );
+    });
+  });
+
   describe('queries and one-off evaluation', () => {
     it('looks objects up by label and id', () => {
       const a = kernel.define('A = Point(1, 2)');

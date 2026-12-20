@@ -17,21 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where two lines cross, the point becomes their intersection instead.
   Existing points still take priority (no duplicates), and parallel line
   pairs fall back to the foot.
-- Intersection point lists (`Intersection(line, circle)`,
-  `Intersection(circle, circle)`) are now ordered by the polar angle on the
-  circle they lie on (counterclockwise from the positive x-direction; the
-  first circle's angle for circle∩circle), so `I[1]`/`I[2]` address the two
-  points stably and meaningfully.
-- The tkz-euclide export defines **both** points of a line∩circle /
-  circle∩circle intersection (`\tkzInterLC`/`\tkzInterCC` with
-  `\tkzGetFirstPoint` and `\tkzGetSecondPoint`, the second under a derived
-  clash-free label like `I2`) and draws both; previously only the first
-  point was exported.
-- Intersection points are individually labelled in the app too: the canvas
-  draws a subscript label (`E_1`, `E_2`, …) next to each point, and the
-  algebra pane lists them as labelled entries (`E_1 = (0, 0)` /
-  `E_2 = (1, 1)`) instead of one `{(…), (…)}` pair. (The input syntax for
-  referencing them stays the kernel's `E[1]`/`E[2]`.)
+- Intersection points are now **independently named point objects**: a bare
+  `Intersection(line, circle)` / `Intersection(circle, circle)` definition
+  creates one point per intersection point (e.g. `F` and `G`), each defined
+  as `Intersection(a, b)[1]` / `Intersection(a, b)[2]` — ordinary points
+  that can be referenced, renamed, moved and deleted on their own, and that
+  appear as plain point rows in the algebra pane. Previously a single list
+  object (`E`) held both points, referenced as `E[1]`/`E[2]`. An
+  intersection that does not exist now throws instead of creating an empty
+  list object.
+- Intersection point lists are ordered by the polar angle on the circle they
+  lie on (counterclockwise from the positive x-direction; the first circle's
+  angle for circle∩circle), so the naming (`F` = first, `G` = second) is
+  stable and meaningful.
+- The tkz-euclide export maps each indexed intersection point to the native
+  construction (`\tkzInterLC`/`\tkzInterCC` with
+  `\tkzGetFirstPoint`/`\tkzGetSecondPoint` per index) and draws all of them.
 - The header shows the app version (grey, smaller) after the OpenGeo title,
   taken from the desktop package version at build time.
 
