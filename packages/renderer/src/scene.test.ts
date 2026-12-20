@@ -168,9 +168,9 @@ describe('renderObjects — segments, circles, point lists, numbers', () => {
     expect(primitives).toHaveLength(6);
     const labels = primitives.filter((p) => p.type === 'label');
     expect(labels.map((l) => (l.type === 'label' ? l.text : ''))).toEqual([
-      `${pts.label}[1]`,
-      `${pts.label}[2]`,
-      `${pts.label}[3]`,
+      `${pts.label}_1`,
+      `${pts.label}_2`,
+      `${pts.label}_3`,
     ]);
   });
 

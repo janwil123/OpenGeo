@@ -174,7 +174,7 @@ function renderObject(
           x: screen.x + LABEL_OFFSET.x + (offset?.dx ?? 0),
           y: screen.y + LABEL_OFFSET.y + (offset?.dy ?? 0),
         },
-        text: `${object.label}[${i + 1}]`,
+        text: `${object.label}_${i + 1}`,
       });
     });
     return primitives;

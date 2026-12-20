@@ -166,7 +166,7 @@ function ObjectRow({
                 <span className="point-list-value">
                   {object.value.map((p, i) => (
                     <span key={i}>
-                      {object.label}[{i + 1}] = {formatValue(p)}
+                      {object.label}_{i + 1} = {formatValue(p)}
                     </span>
                   ))}
                 </span>
