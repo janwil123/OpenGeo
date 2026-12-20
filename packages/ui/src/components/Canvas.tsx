@@ -302,7 +302,8 @@ function defFor(id: ToolId): ToolDef {
  * flyout extending to the right.
  */
 const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
-  { id: 'lines', tools: ['line', 'segment'] },
+  // The group's first tool is the default shown on the main button.
+  { id: 'lines', tools: ['segment', 'line'] },
   { id: 'circles', tools: ['circle', 'circle3'] },
 ];
 

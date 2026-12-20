@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the algebra panel shows the length on the segment's own row next to its
   definition instead of a separate measurement row. Clicking a measured
   segment with the Length tool removes the mark again (toggle).
+- The line/segment toolbar group defaults to the segment tool.
 
 ## [0.1.2] - 2026-12-20
 
