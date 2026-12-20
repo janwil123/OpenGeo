@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Electron shell that packages the OpenGeo web app as a standalone desktop application",
   "homepage": "https://github.com/janwil123/OpenGeo",
