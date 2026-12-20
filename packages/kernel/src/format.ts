@@ -128,3 +128,13 @@ export function formatMeasurement(object: GeoObject): string {
   }
   return object.measurement === 'angle' ? `${value}°` : value;
 }
+
+/**
+ * The endpoint notation of a segment used in length marks (`|AB| = …`):
+ * the two endpoint labels when the segment is built from labelled points
+ * (its deps), otherwise the segment's own label — a segment built from
+ * anonymous points has no endpoint labels to show.
+ */
+export function segmentEndpointLabel(segment: GeoObject): string {
+  return segment.deps.length === 2 ? segment.deps.join('') : segment.label;
+}

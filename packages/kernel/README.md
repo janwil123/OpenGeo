@@ -55,10 +55,11 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
   a segment contributes the direction of its supporting line
 - A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*
   object, reactive to the measured geometry. Segment lengths are marked as
-  `|a| = …` referencing the segment (the UI shows them on the segment's own
-  algebra row rather than as a separate row); angles are auto-labelled with
-  Greek letters (α, β, …) and drawn as an arc with the degree value at the
-  vertex. Measurement values are shown with two decimals.
+  `|AB| = …`, referencing the segment's endpoints (the UI shows them on the
+  segment's own algebra row rather than as a separate row); angles are
+  auto-labelled with Greek letters (α, β, …) and drawn as an arc with the
+  degree value at the vertex. Measurement values are shown with two
+  decimals.
 - References to other objects work anywhere, including dot access (`A.x`)
 
 ### CAS commands (algebrite)

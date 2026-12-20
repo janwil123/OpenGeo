@@ -25,7 +25,7 @@
  * `evalFunction` callback provided by the kernel layer.
  */
 
-import { formatMeasurement, isCircle, isLine, isPoint, isSegment } from 'kernel';
+import { formatMeasurement, isCircle, isLine, isPoint, isSegment, segmentEndpointLabel } from 'kernel';
 import type { GeoObject, Line2, ObjectKind, Point2, Segment2 } from 'kernel';
 import {
   worldBounds,
@@ -228,10 +228,14 @@ function lengthMark(
     ny = -ny;
   }
   const userOffset = object.labelOffset;
-  // The mark references what is measured rather than a separate name:
-  // |a| = 5 for a segment measurement, |AB| = 5 for a point pair.
-  const targetLabel =
-    object.deps.length === 1 ? object.deps[0] : `${object.deps[0]}${object.deps[1]}`;
+  // The mark references the measured endpoints rather than a separate
+  // name: |AB| = 5 — a segment's endpoint labels (its deps), or the two
+  // points directly for a point-pair measurement.
+  let targetLabel = object.deps.join('');
+  if (object.deps.length === 1) {
+    const measured = byLabel.get(object.deps[0]);
+    targetLabel = measured ? segmentEndpointLabel(measured) : object.deps[0];
+  }
   return [
     {
       type: 'label',

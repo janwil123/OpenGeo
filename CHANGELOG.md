@@ -19,10 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Angles are auto-labelled with Greek letters (α, β, γ, …) instead of
   capitals.
 - Segment lengths no longer get their own capital letter: the canvas mark
-  references the measured segment (`|a| = 5`, or `|AB| = 5` for a point
-  pair), and the algebra panel shows the length on the segment's own row
-  (next to its definition) instead of a separate measurement row. Clicking
-  a measured segment with the Length tool removes the mark again (toggle).
+  and the algebra pane reference the segment's endpoints (`|AB| = 5`), and
+  the algebra panel shows the length on the segment's own row next to its
+  definition instead of a separate measurement row. Clicking a measured
+  segment with the Length tool removes the mark again (toggle).
 
 ## [0.1.2] - 2026-12-20
 

@@ -266,9 +266,12 @@ describe('renderObjects — measurement marks', () => {
   }
 
   it('renders a length label at the measured segment (offset, upper side)', () => {
+    const p1 = object('point', point(0, 0));
+    const p2 = object('point', point(2, 0));
     const s = object('segment', { kind: 'segment', p1: point(0, 0), p2: point(2, 0) });
+    s.deps = [p1.label, p2.label];
     const d = measurement(2, [s.label], 'length');
-    const primitives = renderObjects([s, d], VP, SIZE)[1].primitives;
+    const primitives = renderObjects([p1, p2, s, d], VP, SIZE)[3].primitives;
     expect(primitives).toHaveLength(1);
     const label = primitives[0];
     expect(label.type).toBe('label');
@@ -276,7 +279,18 @@ describe('renderObjects — measurement marks', () => {
       // Midpoint of (200,200)–(300,200), pushed 12px up (screen y is down).
       expect(label.position.x).toBeCloseTo(250);
       expect(label.position.y).toBeCloseTo(188);
-      // The mark references the measured segment: |a| = 5-style.
+      // The mark references the segment's endpoints: |AB| = 5-style.
+      expect(label.text).toBe(`|${p1.label}${p2.label}| = 2`);
+    }
+  });
+
+  it('falls back to the segment label when it has no endpoint labels', () => {
+    // A segment built from anonymous points has no endpoint labels.
+    const s = object('segment', { kind: 'segment', p1: point(0, 0), p2: point(2, 0) });
+    const d = measurement(2, [s.label], 'length');
+    const primitives = renderObjects([s, d], VP, SIZE)[1].primitives;
+    const label = primitives[0];
+    if (label.type === 'label') {
       expect(label.text).toBe(`|${s.label}| = 2`);
     }
   });

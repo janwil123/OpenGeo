@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { formatMeasurement, formatValue, type GeoObject, type Point2 } from 'kernel';
+import { formatMeasurement, formatValue, segmentEndpointLabel, type GeoObject, type Point2 } from 'kernel';
 import { kernel } from '../kernelStore';
 
 export function AlgebraSidebar({
@@ -165,7 +165,7 @@ function ObjectRow({
             <code>{object.definition}</code>
             {segmentLength && (
               <span className="segment-length" title={`Length of ${object.label}`}>
-                |{object.label}| = {formatMeasurement(segmentLength)}
+                |{segmentEndpointLabel(object)}| = {formatMeasurement(segmentLength)}
               </span>
             )}
           </span>

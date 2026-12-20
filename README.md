@@ -17,9 +17,9 @@ language; drag them around and watch every dependent construction follow.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
   construction tools with snapping and rubber-band previews, undo/redo.
 - **Measurements** — length and angle tools draw reactive marks on the
-  canvas (a `|a| = …` label at the segment, an arc with the degree value at
-  the vertex); lengths live on the segment's algebra row, angles get Greek
-  auto-labels (α, β, …).
+  canvas (a `|AB| = …` label at the segment's endpoints, an arc with the
+  degree value at the vertex); lengths live on the segment's algebra row,
+  angles get Greek auto-labels (α, β, …).
 - **Naming & renaming** — auto-labels use capitals for points, lowercase
   for curves and Greek letters for angles; right-click any object for a
   context menu (Rename today).

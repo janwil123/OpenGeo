@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { formatDisplay, formatMeasurement } from './format.js';
+import { formatDisplay, formatMeasurement, segmentEndpointLabel } from './format.js';
 import type { GeoObject } from './types.js';
 
 function measurement(value: number, kind: 'length' | 'angle'): GeoObject {
@@ -51,5 +51,30 @@ describe('formatDisplay', () => {
   it('keeps six decimals for coordinates', () => {
     expect(formatDisplay(1 / 3)).toBe('0.333333');
     expect(formatDisplay(2)).toBe('2');
+  });
+});
+
+describe('segmentEndpointLabel', () => {
+  const segment = (deps: string[], label: string): GeoObject => ({
+    id: 'obj_1',
+    label,
+    kind: 'segment',
+    definition: label,
+    rhs: label,
+    deps,
+    value: {
+      kind: 'segment',
+      p1: { kind: 'point', x: 0, y: 0 },
+      p2: { kind: 'point', x: 1, y: 1 },
+    },
+  });
+
+  it('joins the endpoint labels when the segment has two deps', () => {
+    expect(segmentEndpointLabel(segment(['A', 'B'], 's'))).toBe('AB');
+  });
+
+  it('falls back to the segment label otherwise', () => {
+    expect(segmentEndpointLabel(segment([], 's'))).toBe('s');
+    expect(segmentEndpointLabel(segment(['A'], 's'))).toBe('s');
   });
 });
