@@ -306,6 +306,33 @@ const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
   { id: 'circles', tools: ['circle', 'circle3'] },
 ];
 
+/**
+ * Tools that place a new point where you click. Only these show the ghost
+ * marker for the landing position — tools that click existing objects
+ * (length, intersection, parallel, perpendicular) never place points, so
+ * the marker would be misleading for them.
+ */
+const POINT_PLACING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
+  'point',
+  'line',
+  'segment',
+  'midpoint',
+  'circle',
+  'circle3',
+  'angle',
+]);
+
+/**
+ * Tools whose construction uses points (the snap highlight applies): the
+ * point-placing tools plus parallel/perpendicular, which reuse existing
+ * points but never create them.
+ */
+const POINT_USING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
+  ...POINT_PLACING_TOOLS,
+  'parallel',
+  'perpendicular',
+]);
+
 const GROUP_OF_TOOL = new Map<ToolId, { id: string; tools: ToolId[] }>();
 for (const group of TOOL_GROUPS) {
   for (const toolId of group.tools) {
@@ -1058,17 +1085,24 @@ export function Canvas({
         setSnapTargetId(near ? near.id : null);
         setSnapPreviewScreen(null);
       } else {
-        // Ghost marker showing where a new point would land.
+        // Ghost marker showing where a new point would land — only for
+        // tools that actually place points; tools that click existing
+        // objects would make it misleading.
         const landing = worldToScreen(
           gridSnapWorld(screenToWorld(point, viewport, size)),
           viewport,
           size,
         );
-        setSnapPreviewScreen(pending ? null : landing);
+        setSnapPreviewScreen(pending || !POINT_PLACING_TOOLS.has(tool) ? null : landing);
         // A click near an existing point reuses it instead of creating a
-        // new one — highlight that point so the snap is visible.
-        const near = nearestPointWithin(point, SNAP_RADIUS_PX, false);
-        setSnapTargetId(near ? near.id : null);
+        // new one — highlight that point so the snap is visible (only for
+        // tools that use points at all).
+        if (POINT_USING_TOOLS.has(tool)) {
+          const near = nearestPointWithin(point, SNAP_RADIUS_PX, false);
+          setSnapTargetId(near ? near.id : null);
+        } else {
+          setSnapTargetId(null);
+        }
         if (
           pending &&
           (tool === 'line' ||

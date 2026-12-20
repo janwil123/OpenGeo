@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The ghost marker (the dashed circle showing where a new point would land)
+  now appears only for the tools that actually place points — point, line,
+  segment, midpoint, circle, three-point circle and angle. Tools that click
+  existing objects (length, intersection, parallel, perpendicular) no longer
+  show it, and the point snap-highlight is limited to the tools that use
+  points.
 - Production builds are split into vendor chunks (mathjs, algebrite, react)
   instead of a single 1.35 MB bundle: parallel downloads and independent
   caching of dependencies.
