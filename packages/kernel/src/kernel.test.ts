@@ -18,6 +18,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Kernel } from './kernel.js';
+import { loadConstruction, serializeConstruction } from './serialize.js';
 import type { Circle2, Line2, Point2 } from './types.js';
 import { isPoint } from './geometry.js';
 
@@ -364,6 +365,70 @@ describe('Kernel', () => {
       kernel.removeObject('A');
       expect(kernel.hasObject('Z')).toBe(true);
       expect(kernel.hasObject('A')).toBe(false);
+    });
+  });
+
+  describe('measurements', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(3, 4)');
+      kernel.define('C = Point(3, 0)');
+      kernel.define('s = Segment(A, B)');
+    });
+
+    it('marks a bare Distance(segment) as a length measurement', () => {
+      const d = kernel.define('Distance(s)');
+      expect(d.kind).toBe('number');
+      expect(d.value).toBeCloseTo(5);
+      expect(d.measurement).toBe('length');
+      expect(d.deps).toEqual(['s']);
+    });
+
+    it('marks any bare Distance(...) as a length measurement', () => {
+      expect(kernel.define('Distance(A, B)').measurement).toBe('length');
+      const line = kernel.define('Line(A, B)');
+      // Point-line distances are measurements too; the renderer simply
+      // draws no mark for geometry it cannot anchor (see scene.test.ts).
+      const d = kernel.define(`Distance(A, ${line.label})`);
+      expect(d.kind).toBe('number');
+      expect(d.measurement).toBe('length');
+    });
+
+    it('marks a bare Angle(...) as an angle measurement (arm, vertex, arm)', () => {
+      const a = kernel.define('Angle(A, C, B)'); // right angle at C
+      expect(a.kind).toBe('number');
+      expect(a.value).toBeCloseTo(90);
+      expect(a.measurement).toBe('angle');
+      expect(a.deps).toEqual(['A', 'C', 'B']);
+    });
+
+    it('does not mark composite expressions', () => {
+      expect(kernel.define('2 * Distance(s)').measurement).toBeUndefined();
+      expect(kernel.define('Distance(s) + 1').measurement).toBeUndefined();
+      expect(kernel.define('Slope(A, B)').measurement).toBeUndefined();
+    });
+
+    it('keeps measurements reactive and re-marks them on update', () => {
+      const d = kernel.define('Distance(s)');
+      kernel.movePoint(kernel.getObject('B').id, 0, 1);
+      expect(kernel.getObject(d.label).value).toBeCloseTo(1);
+
+      // Redefining as a composite expression drops the measurement mark.
+      kernel.update(d.label, '2 * Distance(s)');
+      expect(kernel.getObject(d.label).measurement).toBeUndefined();
+      kernel.update(d.label, 'Distance(s)');
+      expect(kernel.getObject(d.label).measurement).toBe('length');
+    });
+
+    it('survives a serialization round-trip', () => {
+      kernel.define('Angle(A, C, B)');
+      kernel.define('Distance(s)');
+      const reloaded = new Kernel();
+      loadConstruction(reloaded, serializeConstruction(kernel));
+      const angle = reloaded.listObjects().find((o) => o.measurement === 'angle');
+      const length = reloaded.listObjects().find((o) => o.measurement === 'length');
+      expect(angle?.value).toBeCloseTo(90);
+      expect(length?.value).toBeCloseTo(5);
     });
   });
 

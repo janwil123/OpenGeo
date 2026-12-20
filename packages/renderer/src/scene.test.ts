@@ -256,3 +256,87 @@ describe('renderObjects — functions', () => {
     expect(primitives).toHaveLength(0);
   });
 });
+describe('renderObjects — measurement marks', () => {
+  /** A measurement number object referencing `deps` (labels). */
+  function measurement(value: number, deps: string[], kind: 'length' | 'angle'): GeoObject {
+    const obj = object('number', value);
+    obj.deps = deps;
+    obj.measurement = kind;
+    return obj;
+  }
+
+  it('renders a length label at the measured segment (offset, upper side)', () => {
+    const s = object('segment', { kind: 'segment', p1: point(0, 0), p2: point(2, 0) });
+    const d = measurement(2, [s.label], 'length');
+    const primitives = renderObjects([s, d], VP, SIZE)[1].primitives;
+    expect(primitives).toHaveLength(1);
+    const label = primitives[0];
+    expect(label.type).toBe('label');
+    if (label.type === 'label') {
+      // Midpoint of (200,200)–(300,200), pushed 12px up (screen y is down).
+      expect(label.position.x).toBeCloseTo(250);
+      expect(label.position.y).toBeCloseTo(188);
+      expect(label.text).toBe('2');
+    }
+  });
+
+  it('renders a length label for a two-point measurement', () => {
+    const p1 = object('point', point(0, 0));
+    const p2 = object('point', point(0, 2));
+    const d = measurement(2, [p1.label, p2.label], 'length');
+    const primitives = renderObjects([p1, p2, d], VP, SIZE)[2].primitives;
+    expect(primitives).toHaveLength(1);
+    const label = primitives[0];
+    if (label.type === 'label') {
+      // Midpoint of (200,200)–(200,100); perpendicular is horizontal → left.
+      expect(label.position.x).toBeCloseTo(188);
+      expect(label.position.y).toBeCloseTo(150);
+    }
+  });
+
+  it('renders an angle arc and a degree label at the vertex', () => {
+    const arm1 = object('point', point(1, 0));
+    const vertex = object('point', point(0, 0));
+    const arm2 = object('point', point(0, 1));
+    const a = measurement(90, [arm1.label, vertex.label, arm2.label], 'angle');
+    const primitives = renderObjects([arm1, vertex, arm2, a], VP, SIZE)[3].primitives;
+    expect(primitives).toHaveLength(2);
+
+    const arc = primitives[0];
+    expect(arc.type).toBe('polyline');
+    if (arc.type === 'polyline') {
+      // Screen: vertex (200,200), arm1 east, arm2 north → arc from (226,200)
+      // to (200,174), the short (counter-clockwise on screen) way.
+      expect(arc.points).toHaveLength(25);
+      expect(arc.points[0].x).toBeCloseTo(226);
+      expect(arc.points[0].y).toBeCloseTo(200);
+      expect(arc.points[arc.points.length - 1].x).toBeCloseTo(200);
+      expect(arc.points[arc.points.length - 1].y).toBeCloseTo(174);
+    }
+
+    const label = primitives[1];
+    expect(label.type).toBe('label');
+    if (label.type === 'label') {
+      // Bisector direction (north-east), 40px from the vertex.
+      expect(label.position.x).toBeCloseTo(200 + 40 * Math.SQRT1_2);
+      expect(label.position.y).toBeCloseTo(200 - 40 * Math.SQRT1_2);
+      expect(label.text).toBe('90°');
+    }
+  });
+
+  it('draws nothing when the measured geometry cannot be resolved', () => {
+    // Wrong dep count for an angle.
+    const vertex = object('point', point(0, 0));
+    const badAngle = measurement(90, [vertex.label], 'angle');
+    // Unresolvable dep for a length.
+    const badLength = measurement(2, ['missing'], 'length');
+    // Point-line distance: no segment or point pair to anchor the mark.
+    const p = object('point', point(0, 0));
+    const l = object('line', { kind: 'line', a: 0, b: 1, c: 2 });
+    const pointLine = measurement(2, [p.label, l.label], 'length');
+    const rendered = renderObjects([vertex, badAngle, badLength, p, l, pointLine], VP, SIZE);
+    expect(rendered[1].primitives).toHaveLength(0);
+    expect(rendered[2].primitives).toHaveLength(0);
+    expect(rendered[5].primitives).toHaveLength(0);
+  });
+});

@@ -39,17 +39,24 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 
 **Geometry vocabulary** (on top of everything mathjs provides):
 `Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
-`Parallel`, `Perpendicular`, `Intersection`.
+`Angle`, `Parallel`, `Perpendicular`, `Intersection`.
 
 - `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`)
 - `Circle(center, radius | pointOnCircle)` — or `Circle(p1, p2, p3)` for the
   circle through three points (circumcircle; collinear points are rejected)
 - `Midpoint(p1, p2)` — or `Midpoint(segment)` for a segment's midpoint, so
   it follows the segment's endpoints
+- `Distance(p1, p2)` — point↔point; `Distance(point, line)` — perpendicular
+  distance; `Distance(segment)` — the segment's length
+- `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
+  degrees, in [0, 180]
 - `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
-- `Distance` — point↔point or point↔line (perpendicular)
 - `Parallel` / `Perpendicular` — (line or segment, point) in either order;
   a segment contributes the direction of its supporting line
+- A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*
+  object: reactive to the measured geometry, listed in the algebra panel
+  (angles with a `°`), and drawn on the canvas — a value label at the
+  measured segment, or an arc with the degree value at the vertex
 - References to other objects work anywhere, including dot access (`A.x`)
 
 ### CAS commands (algebrite)

@@ -73,6 +73,8 @@ type ToolId =
   | 'circle3'
   | 'intersection'
   | 'midpoint'
+  | 'length'
+  | 'angle'
   | 'parallel'
   | 'perpendicular';
 
@@ -219,6 +221,33 @@ const TOOLS: ToolDef[] = [
     ),
     title: 'Midpoint — click two points, or click a segment',
     hint: 'Midpoint: click two points, or click a segment',
+  },
+  {
+    id: 'length',
+    icon: (
+      <ToolIcon>
+        <line x1="5" y1="12" x2="19" y2="12" {...ICON_STROKE} />
+        <line x1="5" y1="8" x2="5" y2="16" {...ICON_STROKE} strokeWidth="1.4" />
+        <line x1="19" y1="8" x2="19" y2="16" {...ICON_STROKE} strokeWidth="1.4" />
+        {dot(5, 12, 2.2)}
+        {dot(19, 12, 2.2)}
+      </ToolIcon>
+    ),
+    title: 'Length — click a segment to measure it',
+    hint: 'Length: click a segment',
+  },
+  {
+    id: 'angle',
+    icon: (
+      <ToolIcon>
+        <line x1="5" y1="19" x2="20" y2="19" {...ICON_STROKE} />
+        <line x1="5" y1="19" x2="16" y2="6" {...ICON_STROKE} />
+        <path d="M 12 19 A 7 7 0 0 0 9.52 13.66" {...ICON_STROKE} strokeWidth="1.4" />
+        {dot(5, 19, 2)}
+      </ToolIcon>
+    ),
+    title: 'Angle — click the vertex, then a point on each arm',
+    hint: 'Angle: click the vertex, then two arm points',
   },
   {
     id: 'parallel',
@@ -534,13 +563,17 @@ export function Canvas({
   };
 
   /**
-   * Nearest line or segment within `radius` px of `screen` — or null. Lines
-   * are infinite, so the distance to a line is measured to the whole line;
-   * segments only count between their endpoints. Used to recover a line that
-   * a point's hit area covers: when the construction needs a line, a click
-   * on (or near) a point that lies on a line means that line.
+   * Nearest line or segment of the given kinds within `radius` px of
+   * `screen` — or null. Lines are infinite, so the distance to a line is
+   * measured to the whole line; segments only count between their endpoints.
+   * Used to recover an object that a point's hit area covers: a click on (or
+   * near) a point that lies on a line means that line (or segment).
    */
-  const nearestLineWithin = (screen: ScreenPoint, radius: number): GeoObject | null => {
+  const nearestLineWithin = (
+    screen: ScreenPoint,
+    radius: number,
+    kinds: readonly ('line' | 'segment')[] = ['line', 'segment'],
+  ): GeoObject | null => {
     const world = screenToWorld(screen, viewport, size);
     const maxDist = radius / viewport.scale;
     let best: GeoObject | null = null;
@@ -548,12 +581,14 @@ export function Canvas({
     for (const object of kernel.listObjects()) {
       let distance = Infinity;
       if (object.kind === 'line') {
+        if (!kinds.includes('line')) continue;
         const l = object.value as Line2;
         const norm = Math.hypot(l.a, l.b);
         if (norm > 0) {
           distance = Math.abs(l.a * world.x + l.b * world.y - l.c) / norm;
         }
       } else if (object.kind === 'segment') {
+        if (!kinds.includes('segment')) continue;
         const s = object.value as Segment2;
         distance = pointSegmentDistance(world, s.p1, s.p2);
       } else {
@@ -701,6 +736,44 @@ export function Canvas({
             return;
           }
           kernel.define(`Circle(${refs[0]}, ${refs[1]}, ${refs[2]})`);
+          setPending(null);
+          setCursorScreen(null);
+          return;
+        }
+        case 'length': {
+          // The segment under the cursor wins; a point's hit area covering
+          // the segment must not make it unmeasurable, so fall back to a
+          // geometric search for the nearest segment.
+          const object = objectId ? safeGetObject(objectId) : null;
+          const segment =
+            object?.kind === 'segment'
+              ? object
+              : nearestLineWithin(screen, SNAP_RADIUS_PX, ['segment']);
+          if (!segment) {
+            setHintError('Length: click a segment');
+            return;
+          }
+          kernel.define(`Distance(${segment.label})`);
+          return;
+        }
+        case 'angle': {
+          // Three clicks: the vertex first, then a point on each arm. The
+          // definition uses the ∠(arm, vertex, arm) order.
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
+            return;
+          }
+          const ref = ensurePoint(screen);
+          if (pending.refs.includes(ref)) {
+            setHintError('Pick three different points');
+            return;
+          }
+          const refs = [...pending.refs, ref];
+          if (refs.length < 3) {
+            setPending({ kind: 'points', refs });
+            return;
+          }
+          kernel.define(`Angle(${refs[1]}, ${refs[0]}, ${refs[2]})`);
           setPending(null);
           setCursorScreen(null);
           return;

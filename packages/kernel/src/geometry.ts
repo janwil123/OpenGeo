@@ -209,16 +209,23 @@ export function midpoint(...args: unknown[]): Point2 {
 // ---------------------------------------------------------------------------
 
 /**
- * Distance between two points, or the perpendicular distance between a
- * point and a line (argument order does not matter).
+ * Distance between two points, the perpendicular distance between a point
+ * and a line (argument order does not matter), or — given a single segment
+ * — the segment's length (`Distance(s)`), mirroring `Midpoint(s)`.
  */
-export function distance(a: unknown, b: unknown): number {
+export function distance(a: unknown, b?: unknown): number {
+  if (b === undefined) {
+    if (isSegment(a)) {
+      return Math.hypot(a.p2.x - a.p1.x, a.p2.y - a.p1.y);
+    }
+    throw new Error('Distance: expected two points, a point and a line, or a segment');
+  }
   if (isPoint(a) && isPoint(b)) {
     return Math.hypot(b.x - a.x, b.y - a.y);
   }
   if (isPoint(a) && isLine(b)) return distancePointLine(a, b);
   if (isLine(a) && isPoint(b)) return distancePointLine(b, a);
-  throw new Error('Distance: expected two points, or a point and a line');
+  throw new Error('Distance: expected two points, a point and a line, or a segment');
 }
 
 /** Perpendicular distance from a point to a line `a·x + b·y = c`. */
@@ -237,6 +244,33 @@ export function slope(p1: unknown, p2: unknown): number {
   const dx = b.x - a.x;
   if (almostZero(dx)) return Infinity;
   return (b.y - a.y) / dx;
+}
+
+/**
+ * The angle ∠(p1, vertex, p2) at `vertex`, in **degrees**, in the range
+ * [0, 180]: the unsigned angle between the rays `vertex→p1` and
+ * `vertex→p2`. Collinear points give 0 or 180; a point coinciding with the
+ * vertex is rejected (no angle is defined there).
+ */
+export function angle(p1: unknown, vertex: unknown, p2: unknown): number {
+  const a = expectPoint(p1, 'Angle');
+  const v = expectPoint(vertex, 'Angle');
+  const b = expectPoint(p2, 'Angle');
+  const ux = a.x - v.x;
+  const uy = a.y - v.y;
+  const wx = b.x - v.x;
+  const wy = b.y - v.y;
+  if (almostZero(ux) && almostZero(uy)) {
+    throw new Error('Angle: the first point must differ from the vertex');
+  }
+  if (almostZero(wx) && almostZero(wy)) {
+    throw new Error('Angle: the second point must differ from the vertex');
+  }
+  // Unsigned angle between the rays: atan2 of |cross| over dot, which
+  // spans exactly [0, π] → [0°, 180°].
+  const cross = Math.abs(ux * wy - uy * wx);
+  const dot = ux * wx + uy * wy;
+  return (Math.atan2(cross, dot) * 180) / Math.PI;
 }
 
 // ---------------------------------------------------------------------------

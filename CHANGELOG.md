@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Measurement of lengths and angles:
+  - New `Angle(p1, vertex, p2)` geometry function — the angle at `vertex`
+    in degrees, [0, 180]; `Distance(segment)` measures a segment's length
+    (mirroring `Midpoint(segment)`).
+  - Two new canvas tools: **Length** (click a segment) and **Angle** (click
+    the vertex, then a point on each arm), with geometric toolbox icons.
+  - Measurements are kernel objects (`Distance(s)`, `Angle(A, B, C)`) that
+    stay reactive when the measured geometry moves, survive save/load, and
+    are listed in the algebra panel (angles with a `°`). A bare measurement
+    definition is marked on the object, so the canvas draws its mark: a
+    value label at the measured segment, or an arc with the degree value at
+    the vertex.
+
 ### Changed
 
 - Production builds are split into vendor chunks (mathjs, algebrite, react)

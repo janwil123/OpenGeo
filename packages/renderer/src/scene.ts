@@ -25,8 +25,8 @@
  * `evalFunction` callback provided by the kernel layer.
  */
 
-import { isCircle, isLine, isPoint, isSegment } from 'kernel';
-import type { GeoObject, Line2, ObjectKind, Point2 } from 'kernel';
+import { formatMeasurement, isCircle, isLine, isPoint, isSegment } from 'kernel';
+import type { GeoObject, Line2, ObjectKind, Point2, Segment2 } from 'kernel';
 import {
   worldBounds,
   worldToScreen,
@@ -59,6 +59,14 @@ export interface RenderedObject {
 const POINT_RADIUS = 4;
 /** Label offset (px) from a point marker. */
 const LABEL_OFFSET = { x: 8, y: -8 };
+/** Radius (px) of the angle measurement arc (screen space). */
+const ANGLE_ARC_RADIUS_PX = 26;
+/** Number of segments the angle arc polyline is sampled with. */
+const ANGLE_ARC_STEPS = 24;
+/** Extra (px) from the arc center where the angle value label sits. */
+const ANGLE_LABEL_GAP_PX = 14;
+/** Perpendicular offset (px) of a length label from the measured segment. */
+const LENGTH_LABEL_OFFSET_PX = 12;
 /** One function sample every N screen pixels. */
 const SAMPLE_STEP_PX = 2;
 /** |y| beyond this (world units) is treated as a plotting artifact. */
@@ -71,11 +79,15 @@ export function renderObjects(
   size: Size,
   options: RenderOptions = {},
 ): RenderedObject[] {
+  // Measurement marks reference their measured geometry through `deps`
+  // (labels), so the renderer needs the full object list to resolve them.
+  const byLabel = new Map<string, GeoObject>();
+  for (const object of objects) byLabel.set(object.label, object);
   return objects.map((object) => ({
     id: object.id,
     kind: object.kind,
     label: object.label,
-    primitives: renderObject(object, vp, size, options),
+    primitives: renderObject(object, vp, size, options, byLabel),
   }));
 }
 
@@ -84,6 +96,7 @@ function renderObject(
   vp: Viewport,
   size: Size,
   options: RenderOptions,
+  byLabel: Map<string, GeoObject>,
 ): Primitive[] {
   const value = object.value;
 
@@ -138,8 +151,133 @@ function renderObject(
     return dots;
   }
 
+  if (object.measurement) {
+    return measurementPrimitives(object, vp, size, byLabel);
+  }
+
   // Numbers and anything else have no visual representation.
   return [];
+}
+
+// ---------------------------------------------------------------------------
+// Measurement marks
+// ---------------------------------------------------------------------------
+
+/**
+ * The on-canvas mark of a measurement object: a value label next to the
+ * measured segment (length) or an arc with the degree value at the vertex
+ * (angle). The measured geometry is resolved from `deps`; when it cannot be
+ * resolved (deps changed shape, missing objects), no mark is drawn.
+ */
+function measurementPrimitives(
+  object: GeoObject,
+  vp: Viewport,
+  size: Size,
+  byLabel: Map<string, GeoObject>,
+): Primitive[] {
+  return object.measurement === 'angle'
+    ? angleMark(object, vp, size, byLabel)
+    : lengthMark(object, vp, size, byLabel);
+}
+
+/** Length mark: the value at the midpoint of the measured segment. */
+function lengthMark(
+  object: GeoObject,
+  vp: Viewport,
+  size: Size,
+  byLabel: Map<string, GeoObject>,
+): Primitive[] {
+  let a: Point2 | null = null;
+  let b: Point2 | null = null;
+  if (object.deps.length === 1) {
+    const measured = byLabel.get(object.deps[0]);
+    if (measured && isSegment(measured.value)) {
+      a = measured.value.p1;
+      b = measured.value.p2;
+    }
+  } else if (object.deps.length === 2) {
+    const first = byLabel.get(object.deps[0]);
+    const second = byLabel.get(object.deps[1]);
+    if (first && second && isPoint(first.value) && isPoint(second.value)) {
+      a = first.value;
+      b = second.value;
+    }
+  }
+  if (!a || !b) return [];
+
+  const sa = worldToScreen(a, vp, size);
+  const sb = worldToScreen(b, vp, size);
+  // Offset perpendicular to the segment, on the upper side in screen space
+  // (screen y grows downwards), so the label does not sit on the line.
+  let nx = sb.y - sa.y;
+  let ny = sa.x - sb.x;
+  const norm = Math.hypot(nx, ny);
+  if (norm === 0) return [];
+  nx /= norm;
+  ny /= norm;
+  if (ny > 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return [
+    {
+      type: 'label',
+      position: {
+        x: (sa.x + sb.x) / 2 + nx * LENGTH_LABEL_OFFSET_PX,
+        y: (sa.y + sb.y) / 2 + ny * LENGTH_LABEL_OFFSET_PX,
+      },
+      text: formatMeasurement(object),
+    },
+  ];
+}
+
+/** Angle mark: an arc between the arms and the degree value at the vertex. */
+function angleMark(
+  object: GeoObject,
+  vp: Viewport,
+  size: Size,
+  byLabel: Map<string, GeoObject>,
+): Primitive[] {
+  // deps are [arm, vertex, arm] — the definition order of `Angle(A, B, C)`.
+  if (object.deps.length !== 3) return [];
+  const arm1 = byLabel.get(object.deps[0]);
+  const vertex = byLabel.get(object.deps[1]);
+  const arm2 = byLabel.get(object.deps[2]);
+  if (!arm1 || !vertex || !arm2) return [];
+  if (!isPoint(arm1.value) || !isPoint(vertex.value) || !isPoint(arm2.value)) return [];
+
+  const va = worldToScreen(arm1.value, vp, size);
+  const vv = worldToScreen(vertex.value, vp, size);
+  const vb = worldToScreen(arm2.value, vp, size);
+
+  // Angles in screen space (y grows downwards). The arc takes the short way
+  // from one arm to the other — the angle is always ≤ 180°.
+  const angleToArm1 = Math.atan2(va.y - vv.y, va.x - vv.x);
+  const angleToArm2 = Math.atan2(vb.y - vv.y, vb.x - vv.x);
+  let sweep = angleToArm2 - angleToArm1;
+  while (sweep > Math.PI) sweep -= 2 * Math.PI;
+  while (sweep < -Math.PI) sweep += 2 * Math.PI;
+
+  const points: ScreenPoint[] = [];
+  for (let i = 0; i <= ANGLE_ARC_STEPS; i++) {
+    const t = angleToArm1 + (sweep * i) / ANGLE_ARC_STEPS;
+    points.push({
+      x: vv.x + ANGLE_ARC_RADIUS_PX * Math.cos(t),
+      y: vv.y + ANGLE_ARC_RADIUS_PX * Math.sin(t),
+    });
+  }
+  const midAngle = angleToArm1 + sweep / 2;
+  return [
+    { type: 'polyline', points },
+    {
+      type: 'label',
+      position: {
+        x: vv.x + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.cos(midAngle),
+        y: vv.y + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.sin(midAngle),
+      },
+      text: formatMeasurement(object),
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------

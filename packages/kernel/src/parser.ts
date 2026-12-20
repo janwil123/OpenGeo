@@ -28,6 +28,7 @@
 
 import { create, all } from 'mathjs';
 import {
+  angle,
   circle,
   distance,
   intersect,
@@ -51,6 +52,7 @@ export const GEOMETRY_FUNCTIONS = [
   'Midpoint',
   'Distance',
   'Slope',
+  'Angle',
   'Parallel',
   'Perpendicular',
   'Intersection',
@@ -65,6 +67,7 @@ math.import(
     Midpoint: midpoint,
     Distance: distance,
     Slope: slope,
+    Angle: angle,
     Parallel: parallel,
     Perpendicular: perpendicular,
     Intersection: intersect,

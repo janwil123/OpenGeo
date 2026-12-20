@@ -18,6 +18,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  angle,
   circle,
   distance,
   distancePointLine,
@@ -162,6 +163,41 @@ describe('distance', () => {
 
   it('rejects unsupported combinations', () => {
     expect(() => distance(circle(A, 1), circle(A, 2))).toThrow(/point|line/i);
+  });
+
+  it('computes the length of a segment', () => {
+    const s = { kind: 'segment', p1: A, p2: { kind: 'point', x: 3, y: 4 } };
+    expect(distance(s)).toBe(5);
+    // The length follows the endpoints.
+    expect(distance({ kind: 'segment', p1: A, p2: A })).toBe(0);
+    expect(() => distance(5)).toThrow(/two points, a point and a line, or a segment/i);
+  });
+});
+
+describe('angle', () => {
+  const V: Point2 = { kind: 'point', x: 0, y: 0 };
+
+  it('measures a right angle as 90°', () => {
+    expect(angle({ kind: 'point', x: 1, y: 0 }, V, { kind: 'point', x: 0, y: 1 })).toBeCloseTo(90);
+    // The other arm order gives the same (unsigned) angle.
+    expect(angle({ kind: 'point', x: 0, y: 1 }, V, { kind: 'point', x: 1, y: 0 })).toBeCloseTo(90);
+  });
+
+  it('measures acute and obtuse angles', () => {
+    // 45° between the x-axis and y = x.
+    expect(angle({ kind: 'point', x: 1, y: 0 }, V, { kind: 'point', x: 2, y: 2 })).toBeCloseTo(45);
+    // 135° between the x-axis and y = -x.
+    expect(angle({ kind: 'point', x: 1, y: 0 }, V, { kind: 'point', x: -2, y: 2 })).toBeCloseTo(135);
+  });
+
+  it('gives 0 or 180 for collinear points', () => {
+    expect(angle({ kind: 'point', x: 1, y: 0 }, V, { kind: 'point', x: 3, y: 0 })).toBeCloseTo(0);
+    expect(angle({ kind: 'point', x: 1, y: 0 }, V, { kind: 'point', x: -3, y: 0 })).toBeCloseTo(180);
+  });
+
+  it('rejects points coinciding with the vertex', () => {
+    expect(() => angle(V, V, { kind: 'point', x: 1, y: 0 })).toThrow(/vertex/i);
+    expect(() => angle({ kind: 'point', x: 1, y: 0 }, V, V)).toThrow(/vertex/i);
   });
 });
 

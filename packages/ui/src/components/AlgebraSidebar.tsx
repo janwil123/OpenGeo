@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { formatValue, type GeoObject, type Point2 } from 'kernel';
+import { formatMeasurement, formatValue, type GeoObject, type Point2 } from 'kernel';
 import { kernel } from '../kernelStore';
 
 export function AlgebraSidebar({
@@ -136,7 +136,11 @@ function ObjectRow({
         />
       ) : (
         <>
-          <span className="value">{formatValue(object.value, object.label)}</span>
+          <span className="value">
+            {object.measurement
+              ? formatMeasurement(object)
+              : formatValue(object.value, object.label)}
+          </span>
           <span className="definition">
             <code>{object.definition}</code>
           </span>

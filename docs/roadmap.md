@@ -59,3 +59,8 @@
       production Vite build — AppImage + .deb for Linux, NSIS installer +
       portable exe for Windows (via the `Desktop builds` CI workflow); see
       [build/README.md](../build/README.md)
+- [x] Length & angle measurements: `Angle(p1, vertex, p2)` (degrees) and
+      `Distance(segment)` (length), plus **Length** and **Angle** canvas
+      tools; measurement objects are reactive, serializable, listed in the
+      algebra panel, and drawn on the canvas (value label at the segment /
+      arc with the degree value at the vertex)

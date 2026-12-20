@@ -71,6 +71,14 @@ const AUTO_LABEL_CURVE_LETTERS = 'abcdefghjklmnpqrstuvwxyz'.split('');
 /** Rhs heads that produce a curve → lowercase auto label; everything else (points, numbers, ...) stays uppercase. */
 const CURVE_RHS_PATTERN = /^(Line|Segment|Circle)\s*\(/;
 
+/**
+ * A bare measurement call — the whole definition is `Distance(...)` or
+ * `Angle(...)` with simple (parenthesis-free) arguments. Marks the resulting
+ * number object as a measurement for canvas rendering; composite expressions
+ * (`2 * Distance(s)`, ...) stay plain numbers.
+ */
+const MEASUREMENT_PATTERN = /^\s*(Distance|Angle)\s*\([^()]*\)\s*$/;
+
 /** Maximum number of undo steps kept. */
 const MAX_HISTORY = 100;
 
@@ -89,6 +97,7 @@ interface ObjectPlan {
   value: ObjectValue;
   deps: string[];
   cas?: CasMetadata;
+  measurement?: 'length' | 'angle';
 }
 
 export class Kernel {
@@ -249,6 +258,7 @@ export class Kernel {
       value: plan.value,
     };
     if (plan.cas) object.cas = plan.cas;
+    if (plan.measurement) object.measurement = plan.measurement;
 
     this.recordMutation();
     this.objects.set(object.id, object);
@@ -306,6 +316,11 @@ export class Kernel {
       object.cas = plan.cas;
     } else {
       delete object.cas;
+    }
+    if (plan.measurement) {
+      object.measurement = plan.measurement;
+    } else {
+      delete object.measurement;
     }
     for (const dep of plan.deps) {
       this.graph.addDependency(object.id, this.byLabel.get(dep)!);
@@ -421,7 +436,22 @@ export class Kernel {
     }
 
     const value = this.evaluateRhs(parsed.rhs, deps);
-    return { kind: inferKind(value), value, deps };
+    const kind = inferKind(value);
+    // A bare measurement call (`Distance(...)` / `Angle(...)`) marks the
+    // number object as a measurement, so the renderer can draw its mark.
+    // The measured geometry is recovered from `deps` at render time.
+    const measurementMatch =
+      kind === 'number' ? MEASUREMENT_PATTERN.exec(parsed.rhs) : null;
+    return {
+      kind,
+      value,
+      deps,
+      measurement: measurementMatch
+        ? measurementMatch[1] === 'Angle'
+          ? 'angle'
+          : 'length'
+        : undefined,
+    };
   }
 
   /**

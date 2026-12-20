@@ -23,7 +23,7 @@
 
 import { equals } from './numeric.js';
 import { isCircle, isLine, isPoint, isSegment } from './geometry.js';
-import type { Circle2, FunctionValue, Line2, Point2, Segment2 } from './types.js';
+import type { Circle2, FunctionValue, GeoObject, Line2, Point2, Segment2 } from './types.js';
 
 /** Format a number for display, trimming floating-point noise. */
 export function formatNumber(value: number): string {
@@ -105,4 +105,14 @@ export function formatValue(value: unknown, label?: string): string {
     return `${label ?? 'f'}(${fn.variable}) = ${fn.expression}`;
   }
   return String(value);
+}
+
+/**
+ * Render a measurement object's value for display: a plain number for
+ * lengths, a degree-signed number for angles (`45°`).
+ */
+export function formatMeasurement(object: GeoObject): string {
+  const value =
+    typeof object.value === 'number' ? formatDisplay(object.value) : String(object.value);
+  return object.measurement === 'angle' ? `${value}°` : value;
 }
