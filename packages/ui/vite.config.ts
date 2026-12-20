@@ -20,4 +20,29 @@ export default defineConfig(({ command }) => ({
       renderer: fileURLToPath(new URL('../renderer/src/index.ts', import.meta.url)),
     },
   },
+  build: {
+    // The mathjs vendor chunk (~640 kB minified) legitimately exceeds the
+    // default 500 kB limit: mathjs ships as one monolithic namespace object
+    // and the parser needs `create(all)`, so it cannot be split further.
+    chunkSizeWarningLimit: 700,
+    rolldownOptions: {
+      // algebrite (the CAS engine) compiles expressions with a direct
+      // `eval()` internally — a known characteristic of the library that we
+      // cannot fix from here, and harmless for this app (expressions come
+      // from the user's own input). Silence rolldown's informational warning
+      // about it; the project source itself never uses `eval`.
+      checks: { eval: false },
+      output: {
+        // Split the large dependencies into their own chunks: they are
+        // downloaded in parallel and cached independently of app changes.
+        codeSplitting: {
+          groups: [
+            { name: 'mathjs', test: /node_modules[\\/]mathjs/ },
+            { name: 'algebrite', test: /node_modules[\\/]algebrite/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)/ },
+          ],
+        },
+      },
+    },
+  },
 }))

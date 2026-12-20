@@ -5,6 +5,21 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Production builds are split into vendor chunks (mathjs, algebrite, react)
+  instead of a single 1.35 MB bundle: parallel downloads and independent
+  caching of dependencies.
+- The chunk size warning limit is raised to 700 kB: the mathjs vendor chunk
+  (~640 kB minified) is a monolithic namespace object the parser needs in
+  full (`create(all)`) and cannot be split further.
+- Rolldown's direct-`eval` warning is silenced (`checks: { eval: false }`):
+  the only `eval` in the bundle is inside algebrite, which compiles
+  expressions that way internally and cannot be changed from here; the
+  project source never uses `eval`.
+
 ## [0.1.1] - 2026-12-20
 
 ### Added
