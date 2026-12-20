@@ -246,8 +246,8 @@ const TOOLS: ToolDef[] = [
         {dot(5, 19, 2)}
       </ToolIcon>
     ),
-    title: 'Angle — click the vertex, then a point on each arm',
-    hint: 'Angle: click the vertex, then two arm points',
+    title: 'Angle — measure ∠ABC: click A, then the vertex B, then C',
+    hint: 'Angle: click A, B, C in order — the vertex in the middle',
   },
   {
     id: 'parallel',
@@ -757,8 +757,9 @@ export function Canvas({
           return;
         }
         case 'angle': {
-          // Three clicks: the vertex first, then a point on each arm. The
-          // definition uses the ∠(arm, vertex, arm) order.
+          // Three clicks in ∠-notation order: arm, vertex, arm — measuring
+          // ∠ABC means clicking A, then B (the vertex), then C. The click
+          // order is exactly the Angle(...) argument order.
           if (!pending || pending.kind !== 'points') {
             setPending({ kind: 'points', refs: [ensurePoint(screen)] });
             return;
@@ -773,7 +774,7 @@ export function Canvas({
             setPending({ kind: 'points', refs });
             return;
           }
-          kernel.define(`Angle(${refs[1]}, ${refs[0]}, ${refs[2]})`);
+          kernel.define(`Angle(${refs.join(', ')})`);
           setPending(null);
           setCursorScreen(null);
           return;

@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     in degrees, [0, 180]; `Distance(segment)` measures a segment's length
     (mirroring `Midpoint(segment)`).
   - Two new canvas tools: **Length** (click a segment) and **Angle** (click
-    the vertex, then a point on each arm), with geometric toolbox icons.
+    the three points of ∠ABC in order — the vertex in the middle), with
+    geometric toolbox icons.
   - Measurements are kernel objects (`Distance(s)`, `Angle(A, B, C)`) that
     stay reactive when the measured geometry moves, survive save/load, and
     are listed in the algebra panel (angles with a `°`). A bare measurement
