@@ -104,7 +104,9 @@ function App() {
       <header className="header">
         <div className="header-row">
           <div>
-            <h1>OpenGeo</h1>
+            <h1>
+              OpenGeo <span className="version">{__APP_VERSION__}</span>
+            </h1>
           </div>
           <div className="file-actions">
             <button

@@ -91,6 +91,14 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* The version number after the app title: smaller and grey. */
+.header h1 .version {
+  color: var(--muted);
+  font-size: 0.6em;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
 /* The definition bar sits at the bottom of the page, like a command line:
    the canvas and sidebar take the space above it. */
 .input-bar {

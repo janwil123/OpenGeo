@@ -1,6 +1,14 @@
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+
+// The product version lives in the desktop shell's package.json (electron-
+// builder names its artifacts with it); expose it to the app so the header
+// can show it without a second source of truth.
+const { version: appVersion } = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../build/package.json', import.meta.url)), 'utf8'),
+) as { version: string }
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
@@ -8,6 +16,9 @@ export default defineConfig(({ command }) => ({
   // Relative asset paths so the production build can be loaded from file://
   // inside the Electron shell (see build/src/main.ts).
   base: command === 'build' ? './' : '/',
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   server: {
     // Listen on all interfaces so the dev server is reachable from outside
     // the container (docker), not just localhost.
