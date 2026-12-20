@@ -157,8 +157,8 @@ const TOOLS: ToolDef[] = [
         {dot(12, 12, 3.2)}
       </ToolIcon>
     ),
-    title: 'Point — click to place a point',
-    hint: 'Point: click to place',
+    title: 'Point — click to place a point; on a line it attaches to the line (two crossing lines: their intersection)',
+    hint: 'Point: click to place — on a line it attaches (two lines: intersection)',
   },
   {
     id: 'line',
@@ -704,6 +704,28 @@ export function Canvas({
         case 'point': {
           // Clicking an existing point does nothing (no duplicates).
           if (snapPoint(screen)) return;
+          // Clicking on (or very close to) a line attaches the point to
+          // it: where two lines cross, the point becomes their
+          // intersection; on a single line it becomes the foot of the
+          // perpendicular from the click position — a dependent point
+          // that stays on the line when the line moves.
+          const nearby = linesWithin(screen, SNAP_RADIUS_PX);
+          if (nearby.length >= 2) {
+            try {
+              kernel.define(`Intersection(${nearby[0].label}, ${nearby[1].label})`);
+              return;
+            } catch {
+              // The two nearest lines are parallel: fall back to
+              // attaching to the closest one.
+            }
+          }
+          if (nearby.length === 1) {
+            const world = gridSnapWorld(screenToWorld(screen, viewport, size));
+            const x = snapToGrid ? world.x : Math.round(world.x * 100) / 100;
+            const y = snapToGrid ? world.y : Math.round(world.y * 100) / 100;
+            kernel.define(`Foot(${nearby[0].label}, ${x}, ${y})`);
+            return;
+          }
           ensurePoint(screen);
           return;
         }
@@ -985,6 +1007,27 @@ export function Canvas({
     if (!el) return;
     const world = screenToWorld(point, viewport, size);
     el.textContent = `x: ${formatCoord(world.x)}   y: ${formatCoord(world.y)}`;
+  };
+
+  /**
+   * All lines (not segments) within `radius` px of `screen`, closest
+   * first. Lines are infinite, so the distance is measured to the whole
+   * line. Used by the point tool to attach a point to a line it clicks on.
+   */
+  const linesWithin = (screen: ScreenPoint, radius: number): GeoObject[] => {
+    const world = screenToWorld(screen, viewport, size);
+    const maxDist = radius / viewport.scale;
+    const found: { object: GeoObject; distance: number }[] = [];
+    for (const object of kernel.listObjects()) {
+      if (object.kind !== 'line') continue;
+      const l = object.value as Line2;
+      const norm = Math.hypot(l.a, l.b);
+      if (norm === 0) continue;
+      const distance = Math.abs(l.a * world.x + l.b * world.y - l.c) / norm;
+      if (distance <= maxDist) found.push({ object, distance });
+    }
+    found.sort((first, second) => first.distance - second.distance);
+    return found.map((entry) => entry.object);
   };
 
   /**

@@ -252,6 +252,21 @@ describe('Kernel', () => {
       expect(asPoint(kernel.getObject('N').value)).toEqual({ kind: 'point', x: 3.5, y: 0 });
     });
 
+    it('attaches a point to a line with Foot, and it follows the line', () => {
+      const f = kernel.define('Foot(L, 1, 3)');
+      expect(f.kind).toBe('point');
+      // The attached point depends on the line (and the fixed coordinates).
+      expect(f.deps).toEqual(['L']);
+      // Foot of (1, 3) onto y = 0:
+      expect(asPoint(f.value)).toEqual({ kind: 'point', x: 1, y: 0 });
+      // Moving the line's endpoints moves the attached point, which stays
+      // on the line.
+      kernel.movePoint('A', 0, 2);
+      const moved = asPoint(kernel.getObject(f.label).value);
+      const l = kernel.getObject('L').value as Line2;
+      expect(l.a * moved.x + l.b * moved.y).toBeCloseTo(l.c);
+    });
+
     it('rejects moving non-points', () => {
       expect(() => kernel.movePoint('L', 1, 2)).toThrow(/not a point/i);
       expect(() => kernel.movePoint('A', NaN, 0)).toThrow(/finite/i);

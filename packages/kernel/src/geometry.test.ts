@@ -22,6 +22,7 @@ import {
   circle,
   distance,
   distancePointLine,
+  foot,
   intersect,
   intersectCircles,
   intersectLineCircle,
@@ -208,6 +209,35 @@ describe('slope', () => {
 
   it('returns Infinity for vertical lines', () => {
     expect(slope({ kind: 'point', x: 1, y: 0 }, { kind: 'point', x: 1, y: 9 })).toBe(Infinity);
+  });
+});
+
+describe('foot', () => {
+  it('projects a point onto the x-axis', () => {
+    const xAxis: Line2 = { kind: 'line', a: 0, b: 1, c: 0 }; // y = 0
+    expect(foot(xAxis, 3, 5)).toEqual({ kind: 'point', x: 3, y: 0 });
+  });
+
+  it('projects onto a diagonal line', () => {
+    const diag: Line2 = { kind: 'line', a: 1, b: -1, c: 0 }; // y = x
+    const p = foot(diag, 2, 4);
+    expect(p.x).toBeCloseTo(3);
+    expect(p.y).toBeCloseTo(3);
+    // The foot lies on the line: a·x + b·y = c.
+    expect(diag.a * p.x + diag.b * p.y).toBeCloseTo(diag.c);
+  });
+
+  it('returns the point itself when it already lies on the line', () => {
+    const diag: Line2 = { kind: 'line', a: 1, b: -1, c: 0 }; // y = x
+    expect(foot(diag, 2.5, 2.5)).toEqual({ kind: 'point', x: 2.5, y: 2.5 });
+  });
+
+  it('rejects degenerate lines and non-numeric coordinates', () => {
+    const degenerate: Line2 = { kind: 'line', a: 0, b: 0, c: 0 };
+    expect(() => foot(degenerate, 1, 2)).toThrow(/degenerate/i);
+    expect(() => foot({ kind: 'line', a: 0, b: 1, c: 0 } as never, 1, '2' as never)).toThrow(
+      /line and two numbers/i,
+    );
   });
 });
 

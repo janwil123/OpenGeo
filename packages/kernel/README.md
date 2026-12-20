@@ -39,7 +39,7 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 
 **Geometry vocabulary** (on top of everything mathjs provides):
 `Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
-`Angle`, `Parallel`, `Perpendicular`, `Intersection`.
+`Angle`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`.
 
 - `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`)
 - `Circle(center, radius | pointOnCircle)` — or `Circle(p1, p2, p3)` for the
@@ -51,6 +51,11 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
   degrees, in [0, 180]
 - `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
+- `Foot(line, x, y)` — the foot of the perpendicular from `(x, y)` onto the
+  line: the point on the line closest to `(x, y)`. It depends on the line
+  and the (fixed) coordinates only, so it stays on the line when the line
+  moves — the canvas point tool uses it to attach a point to a clicked line
+  (two crossing lines under the click become their intersection)
 - `Parallel` / `Perpendicular` — (line or segment, point) in either order;
   a segment contributes the direction of its supporting line
 - A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*

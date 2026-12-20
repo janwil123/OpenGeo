@@ -204,6 +204,31 @@ export function midpoint(...args: unknown[]): Point2 {
   return { kind: 'point', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+/**
+ * The foot of the perpendicular from `(x, y)` onto the line `l`: the point
+ * on `l` closest to `(x, y)`. Attaching a point to a line this way keeps
+ * it on the line when the line moves — the point depends on the line and
+ * the (fixed) coordinates only.
+ */
+export function foot(line: unknown, x: unknown, y: unknown): Point2 {
+  const l = expectLine(line, 'Foot');
+  if (
+    typeof x !== 'number' ||
+    !Number.isFinite(x) ||
+    typeof y !== 'number' ||
+    !Number.isFinite(y)
+  ) {
+    throw new Error('Foot: expected a line and two numbers');
+  }
+  const normSquared = l.a * l.a + l.b * l.b;
+  if (normSquared === 0) {
+    throw new Error('Foot: degenerate line');
+  }
+  // Move (x, y) along the normal (a, b) by the signed distance to the line.
+  const t = (l.c - (l.a * x + l.b * y)) / normSquared;
+  return { kind: 'point', x: x + l.a * t, y: y + l.b * t };
+}
+
 // ---------------------------------------------------------------------------
 // Measurements
 // ---------------------------------------------------------------------------

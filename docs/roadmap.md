@@ -64,3 +64,7 @@
       tools; measurement objects are reactive, serializable, listed in the
       algebra panel, and drawn on the canvas (value label at the segment /
       arc with the degree value at the vertex)
+- [x] Points attach to lines: the point tool places a dependent point on a
+      clicked line (`Foot(line, x, y)` — the foot of the perpendicular from
+      the click) that follows the line; two crossing lines under the click
+      become their intersection
