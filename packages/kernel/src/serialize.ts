@@ -55,8 +55,9 @@ const FILE_HEADER = [
  * Serialize the kernel's objects into the native construction format.
  * The result can be stored in a `.geo` file and reloaded losslessly.
  * Objects whose label the user has dragged away from its default spot get
- * a `# labelOffset …` directive line after their definition (see
- * {@link parseLabelOffsets}).
+ * a `# labelOffset …` directive line after their definition, and hidden
+ * objects get a `# hidden <label>` directive (see {@link parseLabelOffsets}
+ * and {@link parseHidden}).
  */
 export function serializeConstruction(kernel: Kernel): string {
   const lines: string[] = [];
@@ -66,6 +67,9 @@ export function serializeConstruction(kernel: Kernel): string {
       lines.push(
         `# labelOffset ${object.label} ${formatNumber(object.labelOffset.dx)} ${formatNumber(object.labelOffset.dy)}`,
       );
+    }
+    if (object.hidden) {
+      lines.push(`# hidden ${object.label}`);
     }
   }
   return [FILE_HEADER, ...lines, ''].join('\n');
@@ -131,6 +135,24 @@ export function parseLabelOffsets(text: string): LabelOffsetDirective[] {
   return directives;
 }
 
+/** Matches a hidden directive: `# hidden <label>`. */
+const HIDDEN_PATTERN =
+  /^#\s*hidden\s+([A-Za-z_\u0391-\u03A9\u03B1-\u03C9][A-Za-z0-9_\u0391-\u03A9\u03B1-\u03C9]*)\s*$/;
+
+/**
+ * All labels marked hidden by `# hidden <label>` directives, in order.
+ * Like the label-offset directives, these are comment lines the loader
+ * understands; other loaders skip them gracefully.
+ */
+export function parseHidden(text: string): string[] {
+  const labels: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const match = HIDDEN_PATTERN.exec(raw.trim());
+    if (match) labels.push(match[1]);
+  }
+  return labels;
+}
+
 /**
  * Load a construction file into `kernel`, replacing its contents.
  *
@@ -142,15 +164,19 @@ export function parseLabelOffsets(text: string): LabelOffsetDirective[] {
 export function loadConstruction(kernel: Kernel, text: string): number {
   const definitions = parseConstruction(text);
   const offsets = parseLabelOffsets(text);
+  const hidden = parseHidden(text);
 
   // Validate first (syntax, labels, geometry, dependency order, label
-  // offsets) without touching the target kernel.
+  // offsets, hidden flags) without touching the target kernel.
   const scratch = new Kernel();
   for (const definition of definitions) {
     scratch.define(definition);
   }
   for (const offset of offsets) {
     scratch.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
+  }
+  for (const label of hidden) {
+    scratch.setHidden(label, true);
   }
 
   kernel.beginTransaction();
@@ -160,6 +186,9 @@ export function loadConstruction(kernel: Kernel, text: string): number {
   }
   for (const offset of offsets) {
     kernel.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
+  }
+  for (const label of hidden) {
+    kernel.setHidden(label, true);
   }
   kernel.endTransaction();
   return definitions.length;

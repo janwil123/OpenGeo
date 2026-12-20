@@ -121,9 +121,19 @@ function ObjectRow({
     }
   };
 
+  const handleToggleHide = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    try {
+      kernel.setHidden(object.id, !object.hidden);
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
   return (
     <div
-      className={`object-row${selected ? ' selected' : ''}`}
+      className={`object-row${selected ? ' selected' : ''}${object.hidden ? ' hidden-object' : ''}`}
       onClick={onSelect}
       title={object.deps.length > 0 ? `depends on: ${object.deps.join(', ')}` : undefined}
     >
@@ -196,6 +206,14 @@ function ObjectRow({
       )}
       <button
         type="button"
+        className="visibility"
+        onClick={handleToggleHide}
+        title={object.hidden ? 'Show on canvas' : 'Hide on canvas'}
+      >
+        <EyeIcon hidden={Boolean(object.hidden)} />
+      </button>
+      <button
+        type="button"
         className="remove"
         onClick={handleRemove}
         title="Delete (cascades to objects that depend on it)"
@@ -204,6 +222,36 @@ function ObjectRow({
       </button>
       {error && <span className="row-error">{error}</span>}
     </div>
+  );
+}
+
+/**
+ * Geometric eye icon for the visibility toggle: an open eye when the
+ * object is shown, the same eye with a slash when it is hidden.
+ */
+function EyeIcon({ hidden }: { hidden: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+      <path
+        d="M1.8 8 Q8 3.4, 14.2 8 Q8 12.6, 1.8 8 Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="8" r="1.9" fill="currentColor" />
+      {hidden && (
+        <line
+          x1="3"
+          y1="13.2"
+          x2="13"
+          y2="2.8"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
   );
 }
 

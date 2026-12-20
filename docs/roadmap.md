@@ -72,3 +72,8 @@
       `Intersection(a, b)` creates one named point per intersection (e.g.
       `F`, `G`), each defined as `Intersection(a, b)[n]`; the tkz-euclide
       export maps each to `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
+- [x] Right-click menu: Delete (cascades to dependent objects, one undo
+      step) and Hide/Show; hidden objects leave the canvas (no picking,
+      snapping or marks) but keep computing — the algebra pane lists them
+      dimmed with an eye toggle, and the hidden state is saved with the
+      construction (`# hidden <label>` directive)

@@ -110,6 +110,16 @@ describe('serialize / load', () => {
       // The directive is a comment line, not a definition.
       expect(parseConstruction(text)).toEqual(['A = Point(0, 0)', 'B = Point(4, 0)']);
     });
+
+    it('writes a # hidden directive for hidden objects', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.setHidden('A', true);
+      const text = serializeConstruction(kernel);
+      expect(text).toContain('# hidden A');
+      // The directive is a comment line, not a definition.
+      expect(parseConstruction(text)).toEqual(['A = Point(0, 0)', 'B = Point(4, 0)']);
+    });
   });
 
   describe('parseConstruction', () => {
@@ -128,6 +138,22 @@ describe('serialize / load', () => {
   });
 
   describe('loadConstruction', () => {
+    it('applies # hidden directives', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.setHidden('A', true);
+      const loaded = new Kernel();
+      loadConstruction(loaded, serializeConstruction(kernel));
+      expect(loaded.getObject('A').hidden).toBe(true);
+      expect(loaded.getObject('B').hidden).toBeUndefined();
+    });
+
+    it('rejects a # hidden directive for an unknown label', () => {
+      expect(() => loadConstruction(new Kernel(), '# hidden GHOST\n')).toThrow(
+        /unknown object/i,
+      );
+    });
+
     it('round-trips a mixed construction into a fresh kernel', () => {
       kernel.define('A = Point(-3, 2)');
       kernel.define('B = Point(3, 4)');

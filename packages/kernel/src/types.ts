@@ -137,4 +137,12 @@ export interface GeoObject {
    * Absent when the label sits at its default spot.
    */
   labelOffset?: { dx: number; dy: number };
+  /**
+   * When true, the object is not drawn on the canvas and cannot be picked
+   * there; the algebra pane shows it dimmed with a control to show it
+   * again. Hiding is purely visual: the object keeps computing and its
+   * dependent objects keep updating. Persisted as a `# hidden <label>`
+   * directive line (see serialize.ts).
+   */
+  hidden?: boolean;
 }

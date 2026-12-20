@@ -495,6 +495,52 @@ describe('Kernel', () => {
     });
   });
 
+  describe('hiding', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('s = Segment(A, B)');
+    });
+
+    it('toggles the hidden flag', () => {
+      expect(kernel.getObject('A').hidden).toBeUndefined();
+      kernel.setHidden('A', true);
+      expect(kernel.getObject('A').hidden).toBe(true);
+      // Objects can be addressed by label or id.
+      kernel.setHidden(kernel.getObject('A').id, false);
+      expect(kernel.getObject('A').hidden).toBeUndefined();
+    });
+
+    it('is undoable', () => {
+      kernel.setHidden('B', true);
+      kernel.undo();
+      expect(kernel.getObject('B').hidden).toBeUndefined();
+      kernel.redo();
+      expect(kernel.getObject('B').hidden).toBe(true);
+    });
+
+    it('records no undo step when the state does not change', () => {
+      kernel.setHidden('A', false); // already shown — records nothing
+      kernel.setHidden('A', true); // one undo step
+      kernel.setHidden('A', true); // already hidden — records nothing
+      kernel.undo(); // back to “shown”, not to another hidden step
+      expect(kernel.getObject('A').hidden).toBeUndefined();
+    });
+
+    it('does not hide dependents; hidden objects keep computing', () => {
+      kernel.setHidden('A', true);
+      expect(kernel.getObject('s').hidden).toBeUndefined();
+      // Moving the hidden point still updates its dependents.
+      kernel.movePoint('A', 1, 0);
+      const segment = kernel.getObject('s').value as { p1: { x: number; y: number } };
+      expect(segment.p1.x).toBeCloseTo(1);
+    });
+
+    it('rejects unknown objects', () => {
+      expect(() => kernel.setHidden('nope', true)).toThrow(/unknown object/i);
+    });
+  });
+
   describe('greek labels', () => {
     beforeEach(() => {
       kernel.define('A = Point(0, 0)');

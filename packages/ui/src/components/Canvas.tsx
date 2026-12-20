@@ -1010,6 +1010,9 @@ export function Canvas({
     let bestDist = radius;
     for (const object of kernel.listObjects()) {
       if (object.kind !== 'point') continue;
+      // Hidden points are not part of the canvas: no dragging, no snapping,
+      // no right-click target — they are managed from the algebra pane.
+      if (object.hidden) continue;
       if (freeOnly && object.deps.length > 0) continue;
       const s = worldToScreen(object.value as Point2, viewport, size);
       const d = Math.hypot(s.x - screen.x, s.y - screen.y);
@@ -1329,6 +1332,26 @@ export function Canvas({
     }
   };
 
+  /** Toggle the canvas visibility of the menu's object. */
+  const toggleHide = () => {
+    if (!contextMenu) return;
+    const object = safeGetObject(contextMenu.objectId);
+    if (!object) return;
+    kernel.setHidden(object.id, !object.hidden);
+    closeContextMenu();
+  };
+
+  /** Delete the menu's object — dependents go with it (undoable). */
+  const deleteObject = () => {
+    if (!contextMenu) return;
+    try {
+      kernel.removeObject(contextMenu.objectId);
+    } catch {
+      // The object is already gone; nothing to delete.
+    }
+    closeContextMenu();
+  };
+
   const pendingPointScreen =
     pending?.kind === 'points' ? refScreen(pending.refs[pending.refs.length - 1]) : null;
   const pickedId =
@@ -1614,6 +1637,8 @@ export function Canvas({
         onRename={startRename}
         onRenameDraft={setRenameDraft}
         onRenameCommit={commitRename}
+        onToggleHide={toggleHide}
+        onDelete={deleteObject}
         onClose={closeContextMenu}
       />}
     </div>
@@ -1666,9 +1691,8 @@ function ToolGroup({
 }
 
 /**
- * The small right-click menu shown over an object. Currently a single
- * Rename action; more entries can be added to `CONTEXT_MENU_ITEMS`-style
- * below as the feature grows.
+ * The small right-click menu shown over an object: Rename, Hide/Show and
+ * Delete (Delete cascades to dependent objects; both are undoable).
  */
 function ContextMenuHost({
   menu,
@@ -1680,6 +1704,8 @@ function ContextMenuHost({
   onRename,
   onRenameDraft,
   onRenameCommit,
+  onToggleHide,
+  onDelete,
   onClose,
 }: {
   menu: ContextMenu;
@@ -1691,13 +1717,16 @@ function ContextMenuHost({
   onRename: () => void;
   onRenameDraft: (value: string) => void;
   onRenameCommit: () => void;
+  onToggleHide: () => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const object = safeGetObject(menu.objectId);
   if (!object) return null;
-  // Keep the menu inside the canvas panel.
+  // Keep the menu inside the canvas panel (title + three items, or the
+  // rename input).
   const left = Math.max(0, Math.min(menu.x, size.width - 170));
-  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 120 : 76)));
+  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 150 : 128)));
 
   return (
     <div
@@ -1730,6 +1759,25 @@ function ContextMenuHost({
         <div className="context-menu-items">
           <button type="button" onClick={onRename} title="Rename this object">
             Rename
+          </button>
+          <button
+            type="button"
+            onClick={onToggleHide}
+            title={
+              object.hidden
+                ? 'Show this object on the canvas'
+                : 'Hide this object on the canvas (manage it from the algebra pane)'
+            }
+          >
+            {object.hidden ? 'Show' : 'Hide'}
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={onDelete}
+            title="Delete this object and everything that depends on it (undoable)"
+          >
+            Delete
           </button>
         </div>
       )}

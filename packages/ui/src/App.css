@@ -504,6 +504,11 @@ body {
   color: var(--accent);
 }
 
+.context-menu-items button.danger:hover {
+  background: #fef2f2;
+  color: var(--danger);
+}
+
 .context-rename {
   padding: 2px 4px 4px;
 }
@@ -741,6 +746,28 @@ body {
 .remove:hover {
   background: #fef2f2;
   color: var(--danger);
+}
+
+/* Visibility toggle (geometric eye icon) and the dimmed state of hidden
+   objects — hiding removes the object from the canvas, the row stays. */
+.object-row .visibility {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.2rem 0.35rem;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.object-row .visibility:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.object-row.hidden-object {
+  opacity: 0.5;
 }
 
 .row-error {

@@ -118,6 +118,7 @@ kernel.evalFunction('f', 3);        // 9
 kernel.evaluate('Distance(A, B)');  // one-off evaluation
 
 kernel.removeObject('A');           // cascades to L and everything downstream
+kernel.setHidden('B', true);        // hides B on the canvas (undoable)
 kernel.rename('A', 'P');            // rewrites every reference (definitions, deps, CAS)
 kernel.subscribe(() => render());   // notified on every mutation
 ```
@@ -131,6 +132,22 @@ metadata (command targets and placeholder refs) — so the construction keeps
 working under the new name, and the rename is a single undo step. Renaming
 onto an existing (or invalid/reserved) label is rejected. In the UI: right-
 click an object on the canvas → **Rename**.
+
+### Hiding and deleting
+
+`kernel.setHidden(idOrLabel, hidden)` toggles an object's canvas visibility:
+a hidden object is not drawn and cannot be picked on the canvas (no
+dragging, snapping or right-click target), but keeps its value and its
+dependents keep updating. The state is undoable (setting the state the
+object already has records no step) and persisted with the construction (a
+`# hidden <label>` directive line). In the UI: right-click an object on the
+canvas → **Hide**, or the eye button on its algebra-pane row — hidden
+objects stay listed there, dimmed, with the same eye to show them again. A
+measurement mark disappears together with the geometry it measures.
+
+`kernel.removeObject(idOrLabel)` deletes an object *and everything that
+depends on it* — the whole cascade is one undo step. In the UI: right-click
+→ **Delete**, or the ✕ on the algebra-pane row.
 
 ### History (undo/redo)
 
@@ -168,6 +185,9 @@ geometry arguments, dependency cycles, duplicate labels, …).
   <dy>` directive lines — screen-pixel offsets applied after the definition;
   `parseLabelOffsets(text)` picks them up, and any other `#` line stays a
   free comment, so hand-written and older files load unchanged.
+- Hidden objects (see *Hiding and deleting*) are stored as `# hidden
+  <label>` directive lines; `parseHidden(text)` picks them up, and files
+  without them load unchanged.
 - UI: the 💾 Save / 📂 Open buttons in the header use these (downloads as
   `construction.geo`).
 

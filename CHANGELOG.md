@@ -33,6 +33,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tkz-euclide export maps each indexed intersection point to the native
   construction (`\tkzInterLC`/`\tkzInterCC` with
   `\tkzGetFirstPoint`/`\tkzGetSecondPoint` per index) and draws all of them.
+- The canvas right-click menu grows two actions next to Rename: **Delete**
+  (removes the object *and everything that depends on it* — the whole
+  cascade is one undo step) and **Hide**/**Show** (toggles the object's
+  canvas visibility).
+- Objects can be **hidden**: a hidden object is not drawn on the canvas and
+  cannot be picked there (no dragging, snapping or right-click target), but
+  keeps computing and its dependents keep updating. The algebra pane lists
+  hidden objects dimmed with an eye toggle to show them again — and hides
+  objects from there too. A measurement mark disappears together with the
+  geometry it measures. The state is undoable and persisted with the
+  construction as a `# hidden <label>` directive line (new kernel method
+  `setHidden(idOrLabel, hidden)`).
 - The header shows the app version (grey, smaller) after the OpenGeo title,
   taken from the desktop package version at build time.
 

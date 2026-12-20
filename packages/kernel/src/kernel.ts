@@ -475,6 +475,26 @@ export class Kernel {
   }
 
   /**
+   * Show or hide an object on the canvas. Hiding is purely visual: the
+   * object keeps its value, dependent objects keep updating, and the
+   * algebra pane lists it (dimmed) with a control to show it again. The
+   * state is undoable and persisted with the construction (see
+   * serialize.ts). Setting the state the object already has is a no-op
+   * (no undo step recorded).
+   */
+  setHidden(idOrLabel: string, hidden: boolean): void {
+    const object = this.getObject(idOrLabel);
+    if (Boolean(object.hidden) === hidden) return;
+    this.recordMutation();
+    if (hidden) {
+      object.hidden = true;
+    } else {
+      delete object.hidden;
+    }
+    this.notify();
+  }
+
+  /**
    * Remove an object and cascade-delete everything that depends on it
    * (transitive dependents), matching GeoGebra's behavior.
    */

@@ -395,3 +395,28 @@ describe('renderObjects — label offsets', () => {
     }
   });
 });
+
+describe('renderObjects — hidden objects', () => {
+  it('renders nothing for hidden objects', () => {
+    const visible = object('point', point(1, 2));
+    const hidden = { ...object('point', point(3, 4)), hidden: true };
+    const rendered = renderObjects([visible, hidden], VP, SIZE);
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0].id).toBe(visible.id);
+  });
+
+  it('hides a length mark when its measured segment is hidden', () => {
+    const s = object('segment', { kind: 'segment', p1: point(0, 0), p2: point(2, 0) });
+    const d = object('number', 2);
+    d.deps = [s.label];
+    d.measurement = 'length';
+    // Baseline: the mark renders next to the visible segment.
+    expect(renderObjects([s, d], VP, SIZE)[1].primitives.length).toBeGreaterThan(0);
+    // Hiding the segment hides its mark too — the measurement object
+    // itself stays in the list, but draws nothing.
+    const rendered = renderObjects([{ ...s, hidden: true }, d], VP, SIZE);
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0].id).toBe(d.id);
+    expect(rendered[0].primitives).toHaveLength(0);
+  });
+});

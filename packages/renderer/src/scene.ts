@@ -93,12 +93,16 @@ export function renderObjects(
   // (labels), so the renderer needs the full object list to resolve them.
   const byLabel = new Map<string, GeoObject>();
   for (const object of objects) byLabel.set(object.label, object);
-  return objects.map((object) => ({
-    id: object.id,
-    kind: object.kind,
-    label: object.label,
-    primitives: renderObject(object, vp, size, options, byLabel),
-  }));
+  // Hidden objects draw nothing — the algebra pane is where they are
+  // managed (shown dimmed, with a control to show them again).
+  return objects
+    .filter((object) => !object.hidden)
+    .map((object) => ({
+      id: object.id,
+      kind: object.kind,
+      label: object.label,
+      primitives: renderObject(object, vp, size, options, byLabel),
+    }));
 }
 
 function renderObject(
@@ -181,6 +185,9 @@ function renderObject(
   }
 
   if (object.measurement) {
+    // The mark disappears together with the geometry it measures: hiding
+    // the measured object (or one of its points) hides the mark.
+    if (object.deps.some((dep) => byLabel.get(dep)?.hidden)) return [];
     return measurementPrimitives(object, vp, size, byLabel);
   }
 
