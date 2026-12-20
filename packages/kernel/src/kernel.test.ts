@@ -463,6 +463,51 @@ describe('Kernel', () => {
     });
   });
 
+  describe('greek labels', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('C = Point(4, 4)');
+    });
+
+    it('auto-labels angles with Greek letters', () => {
+      const first = kernel.define('Angle(A, B, C)');
+      expect(first.label).toBe('α');
+      expect(first.measurement).toBe('angle');
+      const second = kernel.define('Angle(B, C, A)');
+      expect(second.label).toBe('β');
+    });
+
+    it('accepts Greek letters in explicit labels and references', () => {
+      const p = kernel.define('δ = Point(1, 2)');
+      expect(p.label).toBe('δ');
+      expect(p.kind).toBe('point');
+      kernel.define('θ = 2.5');
+      expect(kernel.getObject('θ').kind).toBe('number');
+      // Greek labels work as references in expressions.
+      const d = kernel.define('Distance(A, δ)');
+      expect(d.value).toBeCloseTo(Math.hypot(1, 2));
+      // …and as function variables.
+      const f = kernel.define('g(θ) = θ^2 + δ.x');
+      expect(f.kind).toBe('function');
+      expect(kernel.evalFunction('g', 2)).toBeCloseTo(4 + 1);
+    });
+
+    it('renames to and from Greek labels, rewriting references', () => {
+      kernel.define('M = Midpoint(A, B)');
+      kernel.rename('A', 'γ');
+      expect(kernel.hasObject('γ')).toBe(true);
+      expect(kernel.getObject('M').definition).toBe('M = Midpoint(γ, B)');
+      expect(kernel.getObject('M').deps).toEqual(['γ', 'B']);
+      // A Greek label can be renamed again; the angle built on γ keeps working.
+      const angle = kernel.define('Angle(γ, B, C)'); // auto-label α
+      expect(angle.label).toBe('α');
+      kernel.rename(angle.label, 'Ω');
+      expect(kernel.hasObject('Ω')).toBe(true);
+      expect(kernel.getObject('Ω').deps).toEqual(['γ', 'B', 'C']);
+    });
+  });
+
   describe('queries and one-off evaluation', () => {
     it('looks objects up by label and id', () => {
       const a = kernel.define('A = Point(1, 2)');

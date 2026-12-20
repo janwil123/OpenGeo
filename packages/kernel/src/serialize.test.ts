@@ -209,6 +209,20 @@ describe('serialize / load', () => {
       expect(loaded.getObject('B').labelOffset).toBeUndefined();
     });
 
+    it('round-trips label offsets for Greek-labelled objects', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('C = Point(4, 4)');
+      kernel.define('Angle(A, B, C)'); // auto-label α
+      kernel.setLabelOffset('α', { dx: 14, dy: -6 });
+
+      const text = serializeConstruction(kernel);
+      expect(text).toContain('# labelOffset α 14 -6');
+      const loaded = new Kernel();
+      loadConstruction(loaded, text);
+      expect(loaded.getObject('α').labelOffset).toEqual({ dx: 14, dy: -6 });
+    });
+
     it('rejects label offsets for unknown labels (atomically)', () => {
       kernel.define('A = Point(1, 2)');
       const before = serializeConstruction(kernel);

@@ -5,6 +5,25 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Greek letters are valid in labels (`α = Point(1, 2)`, `g(θ) = θ^2`, …):
+  the label syntax, the input parser and the `.geo` label-offset directives
+  accept them, and renaming rewrites Greek references correctly (the old
+  `\b`-based rewrite silently missed Greek labels).
+
+### Changed
+
+- Angles are auto-labelled with Greek letters (α, β, γ, …) instead of
+  capitals.
+- Segment lengths no longer get their own capital letter: the canvas mark
+  references the measured segment (`|a| = 5`, or `|AB| = 5` for a point
+  pair), and the algebra panel shows the length on the segment's own row
+  (next to its definition) instead of a separate measurement row. Clicking
+  a measured segment with the Length tool removes the mark again (toggle).
+
 ## [0.1.2] - 2026-12-20
 
 ### Added

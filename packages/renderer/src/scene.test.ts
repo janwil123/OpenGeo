@@ -276,7 +276,8 @@ describe('renderObjects — measurement marks', () => {
       // Midpoint of (200,200)–(300,200), pushed 12px up (screen y is down).
       expect(label.position.x).toBeCloseTo(250);
       expect(label.position.y).toBeCloseTo(188);
-      expect(label.text).toBe('2');
+      // The mark references the measured segment: |a| = 5-style.
+      expect(label.text).toBe(`|${s.label}| = 2`);
     }
   });
 
@@ -291,6 +292,7 @@ describe('renderObjects — measurement marks', () => {
       // Midpoint of (200,200)–(200,100); perpendicular is horizontal → left.
       expect(label.position.x).toBeCloseTo(188);
       expect(label.position.y).toBeCloseTo(150);
+      expect(label.text).toBe(`|${p1.label}${p2.label}| = 2`);
     }
   });
 

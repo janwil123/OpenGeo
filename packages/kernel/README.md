@@ -34,7 +34,7 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 | Assignment | `A = Point(1, 2)` | point object |
 | Tuple shorthand | `A = (1, 2)` | point object |
 | Function | `f(x) = x^2 + A.x` | function object (lazy) |
-| Bare expression | `Point(3, 4)` | object with an auto label — capitals for points (`A`, `B`, …), lowercase for curves (`a`, `b`, …) |
+| Bare expression | `Point(3, 4)` | object with an auto label — capitals for points (`A`, `B`, …), lowercase for curves (`a`, `b`, …), Greek letters for angles (`α`, `β`, …) |
 | Number | `r = 2.5` | number object |
 
 **Geometry vocabulary** (on top of everything mathjs provides):
@@ -54,9 +54,11 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 - `Parallel` / `Perpendicular` — (line or segment, point) in either order;
   a segment contributes the direction of its supporting line
 - A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*
-  object: reactive to the measured geometry, listed in the algebra panel
-  (angles with a `°`), and drawn on the canvas — a value label at the
-  measured segment, or an arc with the degree value at the vertex
+  object, reactive to the measured geometry. Segment lengths are marked as
+  `|a| = …` referencing the segment (the UI shows them on the segment's own
+  algebra row rather than as a separate row); angles are auto-labelled with
+  Greek letters (α, β, …) and drawn as an arc with the degree value at the
+  vertex. Measurement values are shown with two decimals.
 - References to other objects work anywhere, including dot access (`A.x`)
 
 ### CAS commands (algebrite)

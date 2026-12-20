@@ -87,10 +87,18 @@ export interface ParsedDefinition {
   variable: string | null;
 }
 
-const LABEL_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const FUNCTION_PATTERN =
-  /^([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*=\s*([\s\S]+)$/;
-const ASSIGNMENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/;
+/**
+ * Label syntax: a letter (Latin or Greek) or underscore, then letters,
+ * digits or underscores. Greek letters are allowed so angles can be
+ * auto-labelled α, β, γ, … — mathjs parses Greek identifiers natively.
+ */
+const LABEL_START = 'A-Za-z_\\u0391-\\u03A9\\u03B1-\\u03C9';
+const LABEL_BODY = 'A-Za-z0-9_\\u0391-\\u03A9\\u03B1-\\u03C9';
+const LABEL_PATTERN = new RegExp(`^[${LABEL_START}][${LABEL_BODY}]*$`);
+const FUNCTION_PATTERN = new RegExp(
+  `^([${LABEL_START}][${LABEL_BODY}]*)\\s*\\(\\s*([${LABEL_START}][${LABEL_BODY}]*)\\s*\\)\\s*=\\s*([\\s\\S]+)$`,
+);
+const ASSIGNMENT_PATTERN = new RegExp(`^([${LABEL_START}][${LABEL_BODY}]*)\\s*=\\s*([\\s\\S]+)$`);
 /** GeoGebra-style tuple shorthand: `(1, 2)` → `Point(1, 2)`. */
 const TUPLE_PATTERN = /^\(\s*([^,()]+)\s*,\s*([^,()]+)\s*\)$/;
 

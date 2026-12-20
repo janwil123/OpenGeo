@@ -664,7 +664,7 @@ export function Canvas({
 
   /** Screen position of a point reference (for previews); null if unresolvable. */
   const refScreen = (ref: string): ScreenPoint | null => {
-    const indexed = /^([A-Za-z_][A-Za-z0-9_]*)\[(\d+)\]$/.exec(ref);
+    const indexed = /^([A-Za-z_\u0391-\u03A9\u03B1-\u03C9][A-Za-z0-9_\u0391-\u03A9\u03B1-\u03C9]*)\[(\d+)\]$/.exec(ref);
     try {
       if (indexed) {
         const object = kernel.getObject(indexed[1]);
@@ -794,7 +794,20 @@ export function Canvas({
             setHintError('Length: click a segment');
             return;
           }
-          kernel.define(`Distance(${segment.label})`);
+          // The length mark lives on the segment's row, not as an object of
+          // its own — clicking a segment that already carries one removes
+          // it again (toggle).
+          const existing = kernel.listObjects().find(
+            (candidate) =>
+              candidate.measurement === 'length' &&
+              candidate.deps.length === 1 &&
+              candidate.deps[0] === segment.label,
+          );
+          if (existing) {
+            kernel.removeObject(existing.id);
+          } else {
+            kernel.define(`Distance(${segment.label})`);
+          }
           return;
         }
         case 'angle': {

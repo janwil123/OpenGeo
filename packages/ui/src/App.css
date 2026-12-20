@@ -648,6 +648,14 @@ body {
   font-family: var(--mono);
 }
 
+/* A segment's length, shown next to its definition (|a| = 5). */
+.object-row .segment-length {
+  margin-left: 8px;
+  font-family: var(--mono);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
 .edit-input {
   flex: 1;
   min-width: 8rem;

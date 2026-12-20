@@ -53,7 +53,19 @@ export interface ExpressionRef {
   prop: string | null;
 }
 
-const REF_PATTERN = /\b([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?/g;
+/**
+ * Reference syntax: a label (Latin or Greek letters, digits, underscores)
+ * optionally followed by `.prop` (e.g. `A.x`). A reference is surrounded by
+ * non-label characters — plain `\b` cannot express that, because Greek
+ * letters are not `\w` characters. Labels contain no regex-special
+ * characters, so no escaping is needed.
+ */
+const REF_LABEL =
+  '[A-Za-z_\\u0391-\\u03A9\\u03B1-\\u03C9][A-Za-z0-9_\\u0391-\\u03A9\\u03B1-\\u03C9]*';
+const REF_PATTERN = new RegExp(
+  `(?<![A-Za-z0-9_\\u0391-\\u03A9\\u03B1-\\u03C9])(${REF_LABEL})(?:\\.([A-Za-z_][A-Za-z0-9_]*))?`,
+  'g',
+);
 
 /**
  * Find all `Label` / `Label.prop` references in an expression (syntax

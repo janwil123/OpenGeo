@@ -68,8 +68,17 @@ const AUTO_LABEL_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('');
  */
 const AUTO_LABEL_CURVE_LETTERS = 'abcdefghjklmnpqrstuvwxyz'.split('');
 
+/**
+ * Letters used for angle auto labels: Greek, skipping the Latin-confusable
+ * ι/υ/ο and the reserved constant π (same spirit as the E/I/O skips above).
+ */
+const AUTO_LABEL_GREEK_LETTERS = 'αβγδεζηθκλμνξρστφχψω'.split('');
+
 /** Rhs heads that produce a curve → lowercase auto label; everything else (points, numbers, ...) stays uppercase. */
 const CURVE_RHS_PATTERN = /^(Line|Segment|Circle)\s*\(/;
+
+/** Rhs head that produces an angle measurement → Greek auto label. */
+const ANGLE_RHS_PATTERN = /^Angle\s*\(/;
 
 /**
  * A bare measurement call — the whole definition is `Distance(...)` or
@@ -739,9 +748,14 @@ export class Kernel {
   }
 
   private nextAutoLabel(rhs: string): string {
-    // Curves (lines, segments, circles) get lowercase letters; points,
-    // numbers and functions keep the capital-letter scheme.
-    const letters = CURVE_RHS_PATTERN.test(rhs) ? AUTO_LABEL_CURVE_LETTERS : AUTO_LABEL_LETTERS;
+    // Curves (lines, segments, circles) get lowercase letters; angles get
+    // Greek letters; points, numbers and functions keep the capital scheme.
+    let letters = AUTO_LABEL_LETTERS;
+    if (CURVE_RHS_PATTERN.test(rhs)) {
+      letters = AUTO_LABEL_CURVE_LETTERS;
+    } else if (ANGLE_RHS_PATTERN.test(rhs)) {
+      letters = AUTO_LABEL_GREEK_LETTERS;
+    }
     for (const letter of letters) {
       if (!this.byLabel.has(letter)) return letter;
     }
@@ -765,10 +779,16 @@ export class Kernel {
     this.assertLabelAvailable(newLabel);
 
     const oldLabel = object.label;
-    // Labels are `[A-Za-z_][A-Za-z0-9_]*` by construction, so they are safe
-    // inside a word-boundary regex without escaping.
+    // A reference is the label surrounded by non-label characters. Plain
+    // `\b` cannot express that: Greek letters are not `\w` characters, so
+    // `\bα\b` would never match. Labels contain only letters, digits and
+    // underscores, so the label itself needs no regex escaping.
+    const labelChar = '[A-Za-z0-9_\\u0391-\\u03A9\\u03B1-\\u03C9]';
     const rewrite = (text: string): string =>
-      text.replace(new RegExp(`\\b${oldLabel}\\b`, 'g'), newLabel);
+      text.replace(
+        new RegExp(`(?<!${labelChar})${oldLabel}(?!${labelChar})`, 'g'),
+        newLabel,
+      );
 
     // Everything that references the old label: direct dependents plus CAS
     // objects whose target is the renamed object.

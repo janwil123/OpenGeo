@@ -47,6 +47,16 @@ describe('findRefs', () => {
     // References must start with a letter/underscore, so `2.5` yields nothing.
     expect(findRefs('2.5 * x')).toEqual([{ label: 'x', prop: null }]);
   });
+
+  it('finds Greek-letter labels (angle measurements)', () => {
+    expect(findRefs('x^2 + α.x + β')).toEqual([
+      { label: 'x', prop: null },
+      { label: 'α', prop: 'x' },
+      { label: 'β', prop: null },
+    ]);
+    // A Greek label adjacent to another label is part of that longer label.
+    expect(findRefs('αβ')).toEqual([{ label: 'αβ', prop: null }]);
+  });
 });
 
 describe('substituteRefs', () => {

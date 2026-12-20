@@ -16,8 +16,13 @@ language; drag them around and watch every dependent construction follow.
   `Expand`, `Factor`, kept reactive through placeholder substitution.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
   construction tools with snapping and rubber-band previews, undo/redo.
-- **Naming & renaming** — auto-labels use capitals for points and lowercase
-  for curves; right-click any object for a context menu (Rename today).
+- **Measurements** — length and angle tools draw reactive marks on the
+  canvas (a `|a| = …` label at the segment, an arc with the degree value at
+  the vertex); lengths live on the segment's algebra row, angles get Greek
+  auto-labels (α, β, …).
+- **Naming & renaming** — auto-labels use capitals for points, lowercase
+  for curves and Greek letters for angles; right-click any object for a
+  context menu (Rename today).
 - **Save/load & export** — native line-based `.geo` format plus tkz-euclide
   (LaTeX) export.
 - **Desktop apps** — Electron shell: AppImage/.deb (Linux), NSIS + portable

@@ -30,6 +30,22 @@ export function AlgebraSidebar({
   const [open, setOpen] = useState(true);
   const objects = kernel.listObjects();
 
+  // A segment's length measurement is not a separate row: it is shown on
+  // the segment's own row (|a| = 5 next to its definition), so the
+  // measurement rows that target a segment are hidden here.
+  const byLabel = new Map(objects.map((object) => [object.label, object]));
+  const segmentLengths = new Map<string, GeoObject>();
+  const hiddenMeasurementIds = new Set<string>();
+  for (const object of objects) {
+    if (object.measurement !== 'length' || object.deps.length !== 1) continue;
+    const dep = byLabel.get(object.deps[0]);
+    if (dep?.kind === 'segment') {
+      segmentLengths.set(dep.label, object);
+      hiddenMeasurementIds.add(object.id);
+    }
+  }
+  const visibleObjects = objects.filter((object) => !hiddenMeasurementIds.has(object.id));
+
   return (
     <aside className={`sidebar${open ? '' : ' collapsed'}`}>
       <div className="sidebar-header">
@@ -45,13 +61,14 @@ export function AlgebraSidebar({
       </div>
       {open && (
         <section className="object-list">
-          {objects.length === 0 && <p className="empty">No objects yet.</p>}
-          {objects.map((object) => (
+          {visibleObjects.length === 0 && <p className="empty">No objects yet.</p>}
+          {visibleObjects.map((object) => (
             <ObjectRow
               key={object.id}
               object={object}
               selected={object.id === selectedId}
               onSelect={() => onSelect(object.id)}
+              segmentLength={segmentLengths.get(object.label)}
             />
           ))}
         </section>
@@ -64,10 +81,13 @@ function ObjectRow({
   object,
   selected,
   onSelect,
+  segmentLength,
 }: {
   object: GeoObject;
   selected: boolean;
   onSelect: () => void;
+  /** The segment's own length measurement, shown in this row's cell. */
+  segmentLength?: GeoObject;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -143,6 +163,11 @@ function ObjectRow({
           </span>
           <span className="definition">
             <code>{object.definition}</code>
+            {segmentLength && (
+              <span className="segment-length" title={`Length of ${object.label}`}>
+                |{object.label}| = {formatMeasurement(segmentLength)}
+              </span>
+            )}
           </span>
           {object.kind === 'point' && <PointControls object={object} />}
           <button

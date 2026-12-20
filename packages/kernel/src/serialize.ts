@@ -106,7 +106,7 @@ export function parseConstruction(text: string): string[] {
 
 /** Matches a label-offset directive: `# labelOffset <label> <dx> <dy>`. */
 const LABEL_OFFSET_PATTERN =
-  /^#\s*labelOffset\s+([A-Za-z_][A-Za-z0-9_]*)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*$/;
+  /^#\s*labelOffset\s+([A-Za-z_\u0391-\u03A9\u03B1-\u03C9][A-Za-z0-9_\u0391-\u03A9\u03B1-\u03C9]*)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*$/;
 
 /** A parsed `# labelOffset …` directive. */
 export interface LabelOffsetDirective {

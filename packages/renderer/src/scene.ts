@@ -228,6 +228,10 @@ function lengthMark(
     ny = -ny;
   }
   const userOffset = object.labelOffset;
+  // The mark references what is measured rather than a separate name:
+  // |a| = 5 for a segment measurement, |AB| = 5 for a point pair.
+  const targetLabel =
+    object.deps.length === 1 ? object.deps[0] : `${object.deps[0]}${object.deps[1]}`;
   return [
     {
       type: 'label',
@@ -235,7 +239,7 @@ function lengthMark(
         x: (sa.x + sb.x) / 2 + nx * LENGTH_LABEL_OFFSET_PX + (userOffset?.dx ?? 0),
         y: (sa.y + sb.y) / 2 + ny * LENGTH_LABEL_OFFSET_PX + (userOffset?.dy ?? 0),
       },
-      text: formatMeasurement(object),
+      text: `|${targetLabel}| = ${formatMeasurement(object)}`,
     },
   ];
 }
