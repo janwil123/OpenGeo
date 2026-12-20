@@ -24,9 +24,10 @@ import {
   useSyncExternalStore,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
-import { circumcircle, formatNumber, type GeoObject, type ObjectKind, type Point2 } from 'kernel';
+import { circumcircle, formatDisplay, type GeoObject, type Line2, type ObjectKind, type Point2, type Segment2 } from 'kernel';
 import {
   buildGrid,
   fitToObjects,
@@ -78,65 +79,169 @@ type ToolId =
 /** State of a partially completed construction. */
 type Pending =
   | { kind: 'points'; refs: string[] }
-  | { kind: 'object'; id: string };
+  | { kind: 'object'; id: string }
+  /**
+   * One half of a parallel/perpendicular construction: the expression
+   * reference (`ref`, e.g. `A` or `A[2]`), what it is (`role`), and the base
+   * object id (`id`, for the highlight).
+   */
+  | { kind: 'pair'; id: string; ref: string; role: 'line' | 'point' };
 
 interface ToolDef {
   id: ToolId;
-  glyph: string;
+  icon: ReactNode;
   title: string;
   hint: string;
+}
+
+/** Shared stroke styling for the toolbox icons. */
+const ICON_STROKE = {
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  fill: 'none',
+  strokeLinecap: 'round',
+} as const;
+
+/** A filled marker dot for the toolbox icons. */
+function dot(cx: number, cy: number, r: number): ReactNode {
+  return <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />;
+}
+
+/**
+ * Toolbox icons are small geometric drawings (24×24 viewBox) that depict
+ * what the tool actually constructs: a segment is a line with two dot
+ * endpoints, a line extends over its points, the three-point circle shows
+ * its three points, etc.
+ */
+function ToolIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+      {children}
+    </svg>
+  );
 }
 
 const TOOLS: ToolDef[] = [
   {
     id: 'select',
-    glyph: '➤',
+    icon: (
+      <ToolIcon>
+        <path
+          d="M6 3 L18.5 12 L12.6 13.1 L15.8 20.2 L13 21.4 L9.9 14.3 L6 17.6 Z"
+          fill="currentColor"
+          stroke="none"
+        />
+      </ToolIcon>
+    ),
     title: 'Select / Move — drag points, drag empty space to pan',
     hint: '',
   },
-  { id: 'point', glyph: '•', title: 'Point — click to place a point', hint: 'Point: click to place' },
-  { id: 'line', glyph: '╱', title: 'Line — click two points', hint: 'Line: click two points' },
+  {
+    id: 'point',
+    icon: (
+      <ToolIcon>
+        {dot(12, 12, 3.2)}
+      </ToolIcon>
+    ),
+    title: 'Point — click to place a point',
+    hint: 'Point: click to place',
+  },
+  {
+    id: 'line',
+    icon: (
+      <ToolIcon>
+        <line x1="2.5" y1="21" x2="21.5" y2="3.5" {...ICON_STROKE} />
+        {dot(8.6, 15.4, 2.1)}
+        {dot(15.4, 9.1, 2.1)}
+      </ToolIcon>
+    ),
+    title: 'Line — click two points',
+    hint: 'Line: click two points',
+  },
   {
     id: 'segment',
-    glyph: '▬',
+    icon: (
+      <ToolIcon>
+        <line x1="5" y1="17" x2="19" y2="7" {...ICON_STROKE} />
+        {dot(5, 17, 2.3)}
+        {dot(19, 7, 2.3)}
+      </ToolIcon>
+    ),
     title: 'Segment — click two endpoints',
     hint: 'Segment: click two endpoints',
   },
   {
     id: 'circle',
-    glyph: '○',
+    icon: (
+      <ToolIcon>
+        <circle cx="12" cy="12" r="7.5" {...ICON_STROKE} />
+        {dot(12, 12, 1.9)}
+        {dot(17.3, 6.7, 2.1)}
+      </ToolIcon>
+    ),
     title: 'Circle — click the center, then a point on the circle',
     hint: 'Circle: click center, then a point on the circle',
   },
   {
     id: 'circle3',
-    glyph: '◉',
+    icon: (
+      <ToolIcon>
+        <circle cx="12" cy="12" r="7.5" {...ICON_STROKE} />
+        {dot(12, 4.5, 2.1)}
+        {dot(5.5, 15.8, 2.1)}
+        {dot(18.5, 15.8, 2.1)}
+      </ToolIcon>
+    ),
     title: 'Circle through three points — click three points',
     hint: 'Circle through three points: click three points',
   },
   {
     id: 'intersection',
-    glyph: '∩',
+    icon: (
+      <ToolIcon>
+        <line x1="3" y1="19.5" x2="21" y2="4.5" {...ICON_STROKE} />
+        <line x1="3" y1="4.5" x2="21" y2="19.5" {...ICON_STROKE} />
+        {dot(12, 12, 2.4)}
+      </ToolIcon>
+    ),
     title: 'Intersection — click two lines or circles',
     hint: 'Intersection: click two lines or circles',
   },
   {
     id: 'midpoint',
-    glyph: '⊙',
+    icon: (
+      <ToolIcon>
+        <line x1="4" y1="16.5" x2="20" y2="7.5" {...ICON_STROKE} />
+        {dot(4, 16.5, 1.7)}
+        {dot(20, 7.5, 1.7)}
+        {dot(12, 12, 2.4)}
+      </ToolIcon>
+    ),
     title: 'Midpoint — click two points, or click a segment',
     hint: 'Midpoint: click two points, or click a segment',
   },
   {
     id: 'parallel',
-    glyph: '∥',
-    title: 'Parallel — click a line, then a point',
-    hint: 'Parallel: click a line, then a point',
+    icon: (
+      <ToolIcon>
+        <line x1="3" y1="9.5" x2="21" y2="3.5" {...ICON_STROKE} />
+        <line x1="3" y1="16.5" x2="21" y2="10.5" {...ICON_STROKE} />
+      </ToolIcon>
+    ),
+    title: 'Parallel — click a line or segment, then a point',
+    hint: 'Parallel: click a line or segment, then a point',
   },
   {
     id: 'perpendicular',
-    glyph: '⊥',
-    title: 'Perpendicular — click a line, then a point',
-    hint: 'Perpendicular: click a line, then a point',
+    icon: (
+      <ToolIcon>
+        <line x1="3" y1="17" x2="21" y2="17" {...ICON_STROKE} />
+        <line x1="12" y1="21" x2="12" y2="3" {...ICON_STROKE} />
+        <path d="M12 14 L15 14 L15 17" {...ICON_STROKE} strokeWidth="1.4" />
+      </ToolIcon>
+    ),
+    title: 'Perpendicular — click a line or segment, then a point',
+    hint: 'Perpendicular: click a line or segment, then a point',
   },
 ];
 
@@ -187,7 +292,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function formatCoord(value: number): string {
-  return formatNumber(Math.round(value * 100) / 100);
+  return formatDisplay(Math.round(value * 100) / 100);
 }
 
 function safeGetObject(idOrLabel: string): GeoObject | null {
@@ -200,6 +305,29 @@ function safeGetObject(idOrLabel: string): GeoObject | null {
 
 function isLineOrCircle(kind: ObjectKind): boolean {
   return kind === 'line' || kind === 'circle';
+}
+
+function isLineKind(kind: ObjectKind): boolean {
+  return kind === 'line' || kind === 'segment';
+}
+
+/** A point pick from an expression reference (`A` or `A[2]`), with the base object id for the highlight. */
+function pointPick(ref: string): { ref: string; role: 'point'; id: string } | null {
+  const object = safeGetObject(ref.replace(/\[\d+\]$/, ''));
+  return object ? { ref, role: 'point', id: object.id } : null;
+}
+
+/** Distance from point `p` to the segment `a`–`b` (world units). */
+function pointSegmentDistance(p: Point2, a: Point2, b: Point2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) {
+    return Math.hypot(p.x - a.x, p.y - a.y);
+  }
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared;
+  t = Math.min(1, Math.max(0, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
 /**
@@ -405,6 +533,40 @@ export function Canvas({
     return bestRef;
   };
 
+  /**
+   * Nearest line or segment within `radius` px of `screen` — or null. Lines
+   * are infinite, so the distance to a line is measured to the whole line;
+   * segments only count between their endpoints. Used to recover a line that
+   * a point's hit area covers: when the construction needs a line, a click
+   * on (or near) a point that lies on a line means that line.
+   */
+  const nearestLineWithin = (screen: ScreenPoint, radius: number): GeoObject | null => {
+    const world = screenToWorld(screen, viewport, size);
+    const maxDist = radius / viewport.scale;
+    let best: GeoObject | null = null;
+    let bestDist = maxDist;
+    for (const object of kernel.listObjects()) {
+      let distance = Infinity;
+      if (object.kind === 'line') {
+        const l = object.value as Line2;
+        const norm = Math.hypot(l.a, l.b);
+        if (norm > 0) {
+          distance = Math.abs(l.a * world.x + l.b * world.y - l.c) / norm;
+        }
+      } else if (object.kind === 'segment') {
+        const s = object.value as Segment2;
+        distance = pointSegmentDistance(world, s.p1, s.p2);
+      } else {
+        continue;
+      }
+      if (distance <= bestDist) {
+        bestDist = distance;
+        best = object;
+      }
+    }
+    return best;
+  };
+
   /** World point a new point would land at (grid-snapped when the mode is on). */
   const gridSnapWorld = (world: Point2): Point2 => {
     if (!snapToGrid) return world;
@@ -543,29 +705,15 @@ export function Canvas({
           setCursorScreen(null);
           return;
         }
-        case 'intersection':
-        case 'parallel':
-        case 'perpendicular': {
-          const command =
-            tool === 'intersection'
-              ? 'Intersection'
-              : tool === 'parallel'
-                ? 'Parallel'
-                : 'Perpendicular';
+        case 'intersection': {
           const object = objectId ? safeGetObject(objectId) : null;
           if (!object) {
             setHintError('Click directly on an object');
             return;
           }
           if (!pending || pending.kind !== 'object') {
-            const validFirst =
-              tool === 'intersection' ? isLineOrCircle(object.kind) : object.kind === 'line' || object.kind === 'point';
-            if (!validFirst) {
-              setHintError(
-                tool === 'intersection'
-                  ? 'Intersection: pick lines or circles'
-                  : `${command}: pick a line and a point`,
-              );
+            if (!isLineOrCircle(object.kind)) {
+              setHintError('Intersection: pick lines or circles');
               return;
             }
             setPending({ kind: 'object', id: object.id });
@@ -581,23 +729,84 @@ export function Canvas({
             setHintError('Pick two different objects');
             return;
           }
-          if (tool === 'intersection') {
-            if (!isLineOrCircle(first.kind) || !isLineOrCircle(object.kind)) {
-              setHintError('Intersection: pick lines or circles');
-              return;
+          if (!isLineOrCircle(first.kind) || !isLineOrCircle(object.kind)) {
+            setHintError('Intersection: pick lines or circles');
+            return;
+          }
+          kernel.define(`Intersection(${first.label}, ${object.label})`);
+          setPending(null);
+          setCursorScreen(null);
+          return;
+        }
+        case 'parallel':
+        case 'perpendicular': {
+          const command = tool === 'parallel' ? 'Parallel' : 'Perpendicular';
+          const first = pending?.kind === 'pair' ? pending : null;
+          // Resolve this click. Points are magnetic (like in the select
+          // tool): a point within the snap radius wins over the object under
+          // the cursor, so a point lying on a line stays selectable. When the
+          // construction still needs a line, the object under the cursor wins
+          // — and a click on a point that lies on a line means that line.
+          const snapped = snapPoint(screen);
+          const object = objectId ? safeGetObject(objectId) : null;
+          let pick: { ref: string; role: 'line' | 'point'; id: string } | null = null;
+          if (first?.role === 'line') {
+            // A point is needed.
+            if (snapped) {
+              pick = pointPick(snapped);
+            } else if (object?.kind === 'point') {
+              pick = pointPick(object.label);
+            }
+          } else if (first?.role === 'point') {
+            // A line or segment is needed.
+            if (object && isLineKind(object.kind)) {
+              pick = { ref: object.label, role: 'line', id: object.id };
+            } else {
+              const line = nearestLineWithin(screen, SNAP_RADIUS_PX);
+              if (line) {
+                pick = { ref: line.label, role: 'line', id: line.id };
+              } else if (snapped) {
+                pick = pointPick(snapped);
+              } else if (object?.kind === 'point') {
+                pick = pointPick(object.label);
+              }
             }
           } else {
-            const oneLineOnePoint =
-              (first.kind === 'line' && object.kind === 'point') ||
-              (first.kind === 'point' && object.kind === 'line');
-            if (!oneLineOnePoint) {
+            // First pick: a point near the cursor wins, otherwise the object
+            // under the cursor.
+            if (snapped) {
+              pick = pointPick(snapped);
+            } else if (object && isLineKind(object.kind)) {
+              pick = { ref: object.label, role: 'line', id: object.id };
+            } else if (object?.kind === 'point') {
+              pick = pointPick(object.label);
+            }
+          }
+          if (!pick) {
+            setHintError(
+              first
+                ? `${command}: needs exactly one line and one point`
+                : `${command}: click a line or segment, then a point`,
+            );
+            return;
+          }
+          if (first) {
+            if (first.role === pick.role) {
               setHintError(`${command}: needs exactly one line and one point`);
               return;
             }
+            if (first.ref === pick.ref) {
+              setHintError('Pick two different objects');
+              return;
+            }
+            const [lineRef, pointRef] =
+              pick.role === 'line' ? [pick.ref, first.ref] : [first.ref, pick.ref];
+            kernel.define(`${command}(${lineRef}, ${pointRef})`);
+            setPending(null);
+            setCursorScreen(null);
+            return;
           }
-          kernel.define(`${command}(${first.label}, ${object.label})`);
-          setPending(null);
-          setCursorScreen(null);
+          setPending({ kind: 'pair', id: pick.id, ref: pick.ref, role: pick.role });
           return;
         }
         case 'select':
@@ -840,7 +1049,10 @@ export function Canvas({
 
   const pendingPointScreen =
     pending?.kind === 'points' ? refScreen(pending.refs[pending.refs.length - 1]) : null;
-  const pickedId = pending?.kind === 'object' ? pending.id : null;
+  const pickedId =
+    pending !== null && (pending.kind === 'object' || pending.kind === 'pair')
+      ? pending.id
+      : null;
 
   // Dashed preview of the circle through the two picked points and the
   // cursor (three-point circle tool, second point already placed).
@@ -932,7 +1144,7 @@ export function Canvas({
                       : size.height - 8
                   }
                 >
-                  {formatNumber(line.world)}
+                  {formatDisplay(line.world)}
                 </text>
               ) : null,
             )}
@@ -944,7 +1156,7 @@ export function Canvas({
                   x={grid.yAxisX !== null ? clamp(grid.yAxisX + 6, 6, size.width - 36) : 6}
                   y={line.screen + 4}
                 >
-                  {formatNumber(line.world)}
+                  {formatDisplay(line.world)}
                 </text>
               ) : null,
             )}
@@ -1037,7 +1249,7 @@ export function Canvas({
               title={t.title}
               onClick={() => switchTool(t.id)}
             >
-              {t.glyph}
+              {t.icon}
             </button>
           );
         })}
@@ -1152,7 +1364,7 @@ function ToolGroup({
         title={defFor(selected).title}
         onClick={() => onSwitch(selected)}
       >
-        {defFor(selected).glyph}
+        {defFor(selected).icon}
       </button>
       <div className="tool-group-sub">
         {others.map((t) => (
@@ -1163,7 +1375,7 @@ function ToolGroup({
             title={defFor(t).title}
             onClick={() => onSwitch(t)}
           >
-            {defFor(t).glyph}
+            {defFor(t).icon}
           </button>
         ))}
       </div>

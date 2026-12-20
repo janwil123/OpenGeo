@@ -32,13 +32,30 @@ export function formatNumber(value: number): string {
   return String(parseFloat(value.toPrecision(12)));
 }
 
+/**
+ * Decimal places kept when a number is shown to the user (coordinates,
+ * radii, …). Full `formatNumber` precision (12 significant digits) is meant
+ * for serialization round-trips, not for reading.
+ */
+const DISPLAY_DECIMALS = 6;
+
+/**
+ * Format a number for human display: rounded to a fixed number of decimal
+ * places with trailing zeros trimmed. Used for anything the user reads on
+ * screen (unlike `formatNumber`, which preserves serialization precision).
+ */
+export function formatDisplay(value: number): string {
+  if (!Number.isFinite(value)) return String(value);
+  return String(parseFloat(value.toFixed(DISPLAY_DECIMALS)));
+}
+
 function formatPoint(p: Point2): string {
-  return `(${formatNumber(p.x)}, ${formatNumber(p.y)})`;
+  return `(${formatDisplay(p.x)}, ${formatDisplay(p.y)})`;
 }
 
 function formatCoefficient(coefficient: number, variable: string, isFirst: boolean): string {
   const abs = Math.abs(coefficient);
-  const magnitude = equals(abs, 1) ? '' : formatNumber(abs);
+  const magnitude = equals(abs, 1) ? '' : formatDisplay(abs);
   let sign: string;
   if (isFirst) {
     sign = coefficient < 0 ? '-' : '';
@@ -54,7 +71,7 @@ export function formatLine(l: Line2): string {
   if (!equals(l.a, 0)) terms.push(formatCoefficient(l.a, 'x', terms.length === 0));
   if (!equals(l.b, 0)) terms.push(formatCoefficient(l.b, 'y', terms.length === 0));
   const left = terms.length > 0 ? terms.join(' ') : '0';
-  return `${left} = ${formatNumber(l.c)}`;
+  return `${left} = ${formatDisplay(l.c)}`;
 }
 
 function formatSegment(s: Segment2): string {
@@ -62,7 +79,7 @@ function formatSegment(s: Segment2): string {
 }
 
 function formatCircle(c: Circle2): string {
-  return `Circle(${formatPoint(c.center)}, r = ${formatNumber(c.radius)})`;
+  return `Circle(${formatPoint(c.center)}, r = ${formatDisplay(c.radius)})`;
 }
 
 /**
@@ -74,7 +91,7 @@ export function formatValue(value: unknown, label?: string): string {
   if (isLine(value)) return formatLine(value);
   if (isSegment(value)) return formatSegment(value);
   if (isCircle(value)) return formatCircle(value);
-  if (typeof value === 'number') return formatNumber(value);
+  if (typeof value === 'number') return formatDisplay(value);
   if (Array.isArray(value) && value.every(isPoint)) {
     if (value.length === 0) return '∅';
     return `{${value.map(formatPoint).join(', ')}}`;

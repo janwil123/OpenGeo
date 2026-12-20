@@ -244,17 +244,17 @@ export function slope(p1: unknown, p2: unknown): number {
 // ---------------------------------------------------------------------------
 
 /**
- * The line through `p` parallel to `l`. Accepts (line, point) or
- * (point, line) argument order.
+ * The line through `p` parallel to `l`. Accepts (line | segment, point) or
+ * (point, line | segment) argument order; a segment contributes its
+ * direction.
  */
 export function parallel(lineOrPoint: unknown, pointOrLine: unknown): Line2 {
-  if (isLine(lineOrPoint) && isPoint(pointOrLine)) {
-    return parallelThrough(lineOrPoint, pointOrLine);
+  const line = lineFrom(lineOrPoint) ?? lineFrom(pointOrLine);
+  const point = isPoint(lineOrPoint) ? lineOrPoint : isPoint(pointOrLine) ? pointOrLine : null;
+  if (line && point) {
+    return parallelThrough(line, point);
   }
-  if (isPoint(lineOrPoint) && isLine(pointOrLine)) {
-    return parallelThrough(pointOrLine, lineOrPoint);
-  }
-  throw new Error('Parallel: expected a line and a point');
+  throw new Error('Parallel: expected a line or segment and a point');
 }
 
 function parallelThrough(l: Line2, p: Point2): Line2 {
@@ -262,17 +262,35 @@ function parallelThrough(l: Line2, p: Point2): Line2 {
 }
 
 /**
- * The line through `p` perpendicular to `l`. Accepts (line, point) or
- * (point, line) argument order.
+ * The line through `p` perpendicular to `l`. Accepts (line | segment, point)
+ * or (point, line | segment) argument order; a segment contributes its
+ * direction.
  */
 export function perpendicular(lineOrPoint: unknown, pointOrLine: unknown): Line2 {
-  if (isLine(lineOrPoint) && isPoint(pointOrLine)) {
-    return perpendicularThrough(lineOrPoint, pointOrLine);
+  const line = lineFrom(lineOrPoint) ?? lineFrom(pointOrLine);
+  const point = isPoint(lineOrPoint) ? lineOrPoint : isPoint(pointOrLine) ? pointOrLine : null;
+  if (line && point) {
+    return perpendicularThrough(line, point);
   }
-  if (isPoint(lineOrPoint) && isLine(pointOrLine)) {
-    return perpendicularThrough(pointOrLine, lineOrPoint);
+  throw new Error('Perpendicular: expected a line or segment and a point');
+}
+
+/**
+ * Interpret a value as a line: a line passes through, a segment contributes
+ * the line through its endpoints. Returns null for anything else (and for
+ * degenerate zero-length segments, which have no direction).
+ */
+function lineFrom(value: unknown): Line2 | null {
+  if (isLine(value)) return value;
+  if (isSegment(value)) {
+    const { p1, p2 } = value;
+    // Normal of the line through p1 and p2.
+    const a = p1.y - p2.y;
+    const b = p2.x - p1.x;
+    if (a === 0 && b === 0) return null;
+    return { kind: 'line', a, b, c: a * p1.x + b * p1.y };
   }
-  throw new Error('Perpendicular: expected a line and a point');
+  return null;
 }
 
 function perpendicularThrough(l: Line2, p: Point2): Line2 {

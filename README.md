@@ -56,6 +56,8 @@ deploy/       VPS deployment (build + rsync script, Caddy site config)
 docs/         architecture, roadmap, tech stack
 ```
 
+Release history: see [CHANGELOG.md](./CHANGELOG.md).
+
 The architecture is strictly layered: the **kernel** holds all state and
 logic (no DOM), the **renderer** translates kernel objects into visual
 primitives, and the **UI** maps user events onto kernel commands. See

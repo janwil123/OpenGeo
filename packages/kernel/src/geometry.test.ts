@@ -198,7 +198,27 @@ describe('parallel / perpendicular', () => {
   });
 
   it('rejects unsupported combinations', () => {
-    expect(() => parallel(A, B)).toThrow(/line and a point/i);
+    expect(() => parallel(A, B)).toThrow(/line or segment and a point/i);
+    expect(() => perpendicular(A, B)).toThrow(/line or segment and a point/i);
+  });
+
+  it('accepts a segment as the direction (both argument orders)', () => {
+    const s = { kind: 'segment', p1: A, p2: B }; // same direction as lineThrough(A, B)
+    const l = lineThrough(A, B);
+    const through = { kind: 'point', x: 0, y: 5 };
+    // A segment yields exactly the result of its supporting line.
+    expect(parallel(s, through)).toEqual(parallel(l, through));
+    expect(perpendicular(s, through)).toEqual(perpendicular(l, through));
+    // Argument order does not matter.
+    expect(parallel(through, s)).toEqual(parallel(l, through));
+    expect(perpendicular(through, s)).toEqual(perpendicular(l, through));
+  });
+
+  it('rejects a degenerate (zero-length) segment', () => {
+    const degenerate = { kind: 'segment', p1: A, p2: A };
+    expect(() => parallel(degenerate, { kind: 'point', x: 0, y: 0 })).toThrow(
+      /line or segment and a point/i,
+    );
   });
 });
 

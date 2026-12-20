@@ -48,6 +48,8 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
   it follows the segment's endpoints
 - `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
 - `Distance` — point↔point or point↔line (perpendicular)
+- `Parallel` / `Perpendicular` — (line or segment, point) in either order;
+  a segment contributes the direction of its supporting line
 - References to other objects work anywhere, including dot access (`A.x`)
 
 ### CAS commands (algebrite)

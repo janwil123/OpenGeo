@@ -348,6 +348,12 @@ body {
   color: #fff;
 }
 
+/* Toolbox icons: geometric SVGs centered inside the 30px buttons. */
+.tool-toolbar button svg {
+  display: block;
+  margin: 0 auto;
+}
+
 /* Tool groups: related tools share one button; the others fly out to the
    right on hover (or keyboard focus) and retract into the selection. */
 .tool-group {

@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to OpenGeo are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.1] - 2026-12-20
+
+### Added
+
+- Geometric toolbox icons: every tool now shows a small drawing of what it
+  constructs instead of a text glyph — a segment as a line with two dot
+  endpoints, a line extending over its points, the three-point circle with
+  its three points, crossing lines for the intersection tool, and so on.
+
+### Fixed
+
+- Coordinates are displayed with at most 6 decimal places (previously up to
+  12 significant digits, i.e. 11 decimals for values below 1). Serialization
+  (`.geo` files, tkz-euclide export) keeps full precision.
+- Parallel and perpendicular constructions accept segments as well as full
+  lines (in either argument order); a segment contributes the direction of
+  its supporting line.
+- Points lying on a line can now be selected with the parallel and
+  perpendicular tools: points are magnetic (within the snap radius) whenever
+  the construction needs a point, and a click on a point that lies on a line
+  picks that line when the construction needs a line.
+
+## [0.1.0] - 2026-12-19
+
+Initial release.
+
+### Added
+
+- Mathematical kernel (`packages/kernel`): object model, unified dependency
+  graph (DAG) with topological recomputation, algebraic input language
+  (`A = Point(1, 2)`, `f(x) = x^2 + A.x`, geometry vocabulary), CAS via
+  algebrite (`Derivative`, `Integral`, `Simplify`, `Expand`, `Factor`),
+  native line-based `.geo` save/load, and undo/redo history.
+- 2D visualizer (`packages/renderer` + React UI): interactive SVG canvas with
+  zoom/pan, adaptive two-level grid with grid-snap mode, object→primitive
+  translation, and tkz-euclide (LaTeX) export.
+- Algebra sidebar with inline definition editing and object values.
+- Construction tools: point, line, segment, circle, circle through three
+  points, intersection, midpoint, parallel, perpendicular — with point
+  snapping, rubber-band previews, grouped toolbar and hint bar.
+- Naming conventions (capitals for points, lowercase for curves), right-click
+  context menu with renaming that rewrites all references.
+- Free vs dependent point semantics; dragging a point recomputes everything
+  downstream, with drags as single undo steps.
+- Desktop applications (`build/`): Electron shell packaged with
+  electron-builder — AppImage + .deb for Linux, NSIS installer + portable exe
+  for Windows, built natively in CI.
+- VPS deployment (`deploy/`): build + rsync script and Caddy site config.
