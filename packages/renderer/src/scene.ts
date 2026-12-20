@@ -41,7 +41,17 @@ export type Primitive =
   | { type: 'polyline'; points: ScreenPoint[] }
   | { type: 'circle'; center: ScreenPoint; radius: number }
   | { type: 'dot'; center: ScreenPoint; radius: number }
-  | { type: 'label'; position: ScreenPoint; text: string };
+  | {
+      type: 'label';
+      position: ScreenPoint;
+      text: string;
+      /**
+       * Horizontal text anchor at `position`: `start` (default — the text
+       * extends to the right, as for point labels) or `middle` (the text is
+       * centered on the position, as for measurement labels).
+       */
+      anchor?: 'start' | 'middle';
+    };
 
 export interface RenderOptions {
   /** Evaluates a function object at `x` (wired to the kernel by the UI). */
@@ -244,6 +254,9 @@ function lengthMark(
         y: (sa.y + sb.y) / 2 + ny * LENGTH_LABEL_OFFSET_PX + (userOffset?.dy ?? 0),
       },
       text: `|${targetLabel}| = ${formatMeasurement(object)}`,
+      // Centered on the mark position, so the label sits symmetrically
+      // over the segment's midpoint.
+      anchor: 'middle',
     },
   ];
 }
@@ -294,6 +307,8 @@ function angleMark(
         y: vv.y + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.sin(midAngle) + (userOffset?.dy ?? 0),
       },
       text: formatMeasurement(object),
+      // Centered on the mark position along the angle bisector.
+      anchor: 'middle',
     },
   ];
 }

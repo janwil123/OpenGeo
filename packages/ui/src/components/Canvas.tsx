@@ -998,11 +998,14 @@ export function Canvas({
       for (const primitive of renderedObject.primitives) {
         if (primitive.type !== 'label') continue;
         const width = primitive.text.length * LABEL_CHAR_WIDTH_PX;
+        // Start-anchored text extends right from the position; middle-
+        // anchored text (measurement labels) is centered on it.
+        const left = primitive.anchor === 'middle' ? -width / 2 : 0;
         const dx = screen.x - primitive.position.x;
         const dy = screen.y - primitive.position.y;
         if (
-          dx >= -LABEL_HIT_SLACK_LEFT &&
-          dx <= width + LABEL_HIT_SLACK_RIGHT &&
+          dx >= left - LABEL_HIT_SLACK_LEFT &&
+          dx <= left + width + LABEL_HIT_SLACK_RIGHT &&
           dy >= -(LABEL_FONT_PX + LABEL_HIT_SLACK_TOP) &&
           dy <= LABEL_FONT_DESCENT_PX + LABEL_HIT_SLACK_BOTTOM
         ) {
@@ -1688,7 +1691,12 @@ function PrimitiveShape({ primitive }: { primitive: Primitive }) {
       );
     case 'label':
       return (
-        <text className="object-label" x={primitive.position.x} y={primitive.position.y}>
+        <text
+          className="object-label"
+          x={primitive.position.x}
+          y={primitive.position.y}
+          textAnchor={primitive.anchor ?? 'start'}
+        >
           {primitive.text}
         </text>
       );

@@ -281,6 +281,8 @@ describe('renderObjects — measurement marks', () => {
       expect(label.position.y).toBeCloseTo(188);
       // The mark references the segment's endpoints: |AB| = 5-style.
       expect(label.text).toBe(`|${p1.label}${p2.label}| = 2`);
+      // Centered on the mark position, not left-anchored at it.
+      expect(label.anchor).toBe('middle');
     }
   });
 
@@ -337,6 +339,7 @@ describe('renderObjects — measurement marks', () => {
       expect(label.position.x).toBeCloseTo(200 + 40 * Math.SQRT1_2);
       expect(label.position.y).toBeCloseTo(200 - 40 * Math.SQRT1_2);
       expect(label.text).toBe('90°');
+      expect(label.anchor).toBe('middle');
     }
   });
 
