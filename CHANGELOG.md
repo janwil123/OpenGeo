@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The point tool attaches points to lines: clicking on (or very close to)
-  a line places the point *on* that line as a dependent point (the foot of
-  the perpendicular from the click position — new `Foot(line, x, y)`
-  construction) that follows the line when it moves; where two lines cross,
-  the point becomes their intersection instead. Existing points still take
-  priority (no duplicates), and parallel line pairs fall back to the foot.
+- The point tool attaches points to lines and circles: clicking on (or very
+  close to) a line places the point *on* that line as a dependent point (the
+  foot of the perpendicular from the click position — new `Foot(line, x, y)`
+  construction) that follows the line when it moves; clicking a circle
+  places the point on the circle (radial projection, `Foot(circle, x, y)`);
+  where two lines cross, the point becomes their intersection instead.
+  Existing points still take priority (no duplicates), and parallel line
+  pairs fall back to the foot.
 - The header shows the app version (grey, smaller) after the OpenGeo title,
   taken from the desktop package version at build time.
 

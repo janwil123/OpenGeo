@@ -267,6 +267,23 @@ describe('Kernel', () => {
       expect(l.a * moved.x + l.b * moved.y).toBeCloseTo(l.c);
     });
 
+    it('attaches a point to a circle with Foot, and it follows the circle', () => {
+      kernel.define('O = Point(0, 0)');
+      kernel.define('c = Circle(O, 3)');
+      const f = kernel.define('Foot(c, 10, 0)');
+      expect(f.kind).toBe('point');
+      expect(f.deps).toEqual(['c']);
+      expect(asPoint(f.value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      // Moving the circle's center moves the attached point, which stays
+      // on the circle.
+      kernel.movePoint('O', 1, 0);
+      const moved = asPoint(kernel.getObject(f.label).value);
+      const circle = kernel.getObject('c').value as Circle2;
+      expect(
+        Math.hypot(moved.x - circle.center.x, moved.y - circle.center.y),
+      ).toBeCloseTo(circle.radius);
+    });
+
     it('rejects moving non-points', () => {
       expect(() => kernel.movePoint('L', 1, 2)).toThrow(/not a point/i);
       expect(() => kernel.movePoint('A', NaN, 0)).toThrow(/finite/i);

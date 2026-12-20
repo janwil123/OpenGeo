@@ -27,7 +27,16 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { circumcircle, formatDisplay, type GeoObject, type Line2, type ObjectKind, type Point2, type Segment2 } from 'kernel';
+import {
+  circumcircle,
+  formatDisplay,
+  type Circle2,
+  type GeoObject,
+  type Line2,
+  type ObjectKind,
+  type Point2,
+  type Segment2,
+} from 'kernel';
 import {
   buildGrid,
   fitToObjects,
@@ -157,8 +166,8 @@ const TOOLS: ToolDef[] = [
         {dot(12, 12, 3.2)}
       </ToolIcon>
     ),
-    title: 'Point — click to place a point; on a line it attaches to the line (two crossing lines: their intersection)',
-    hint: 'Point: click to place — on a line it attaches (two lines: intersection)',
+    title: 'Point — click to place a point; on a line or circle it attaches to it (two crossing lines: their intersection)',
+    hint: 'Point: click to place — on a line or circle it attaches (two lines: intersection)',
   },
   {
     id: 'line',
@@ -726,6 +735,16 @@ export function Canvas({
             kernel.define(`Foot(${nearby[0].label}, ${x}, ${y})`);
             return;
           }
+          // No line under the click: a circle gets an attached point too
+          // (the point on the circle closest to the click).
+          const circle = nearestCircleWithin(screen, SNAP_RADIUS_PX);
+          if (circle) {
+            const world = gridSnapWorld(screenToWorld(screen, viewport, size));
+            const x = snapToGrid ? world.x : Math.round(world.x * 100) / 100;
+            const y = snapToGrid ? world.y : Math.round(world.y * 100) / 100;
+            kernel.define(`Foot(${circle.label}, ${x}, ${y})`);
+            return;
+          }
           ensurePoint(screen);
           return;
         }
@@ -1007,6 +1026,28 @@ export function Canvas({
     if (!el) return;
     const world = screenToWorld(point, viewport, size);
     el.textContent = `x: ${formatCoord(world.x)}   y: ${formatCoord(world.y)}`;
+  };
+
+  /**
+   * The nearest circle within `radius` px of `screen` — or null. The
+   * distance is measured to the circle's stroke (|distance to center −
+   * radius|), so a click near the circle itself counts, not near its
+   * center. Used by the point tool to attach a point to a clicked circle.
+   */
+  const nearestCircleWithin = (screen: ScreenPoint, radius: number): GeoObject | null => {
+    const world = screenToWorld(screen, viewport, size);
+    let best: GeoObject | null = null;
+    let bestDist = radius / viewport.scale;
+    for (const object of kernel.listObjects()) {
+      if (object.kind !== 'circle') continue;
+      const c = object.value as Circle2;
+      const distance = Math.abs(Math.hypot(world.x - c.center.x, world.y - c.center.y) - c.radius);
+      if (distance <= bestDist) {
+        bestDist = distance;
+        best = object;
+      }
+    }
+    return best;
   };
 
   /**

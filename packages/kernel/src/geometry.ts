@@ -205,21 +205,38 @@ export function midpoint(...args: unknown[]): Point2 {
 }
 
 /**
- * The foot of the perpendicular from `(x, y)` onto the line `l`: the point
- * on `l` closest to `(x, y)`. Attaching a point to a line this way keeps
- * it on the line when the line moves — the point depends on the line and
- * the (fixed) coordinates only.
+ * The point on `object` closest to `(x, y)` — the attachment used when a
+ * point is placed on a line or circle. For a line this is the foot of the
+ * perpendicular (the projection); for a circle, the radial projection from
+ * the center (a click on the center itself is ambiguous — every point is
+ * equidistant — and resolves to the point east of the center). The result
+ * depends on the object and the (fixed) coordinates only, so it stays on
+ * the line/circle when that object moves.
  */
-export function foot(line: unknown, x: unknown, y: unknown): Point2 {
-  const l = expectLine(line, 'Foot');
+export function foot(object: unknown, x: unknown, y: unknown): Point2 {
   if (
     typeof x !== 'number' ||
     !Number.isFinite(x) ||
     typeof y !== 'number' ||
     !Number.isFinite(y)
   ) {
-    throw new Error('Foot: expected a line and two numbers');
+    throw new Error('Foot: expected a line or circle and two numbers');
   }
+  if (isCircle(object)) {
+    const { center, radius } = object;
+    const dx = x - center.x;
+    const dy = y - center.y;
+    const norm = Math.hypot(dx, dy);
+    if (almostZero(norm)) {
+      return { kind: 'point', x: center.x + radius, y: center.y };
+    }
+    return {
+      kind: 'point',
+      x: center.x + (radius * dx) / norm,
+      y: center.y + (radius * dy) / norm,
+    };
+  }
+  const l = expectLine(object, 'Foot');
   const normSquared = l.a * l.a + l.b * l.b;
   if (normSquared === 0) {
     throw new Error('Foot: degenerate line');

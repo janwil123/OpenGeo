@@ -51,11 +51,12 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
   degrees, in [0, 180]
 - `Intersection` — line∩line → point; line∩circle / circle∩circle → point list
-- `Foot(line, x, y)` — the foot of the perpendicular from `(x, y)` onto the
-  line: the point on the line closest to `(x, y)`. It depends on the line
-  and the (fixed) coordinates only, so it stays on the line when the line
+- `Foot(line | circle, x, y)` — the point on the object closest to `(x, y)`:
+  for a line, the foot of the perpendicular (the projection); for a circle,
+  the radial projection from the center. It depends on the object and the
+  (fixed) coordinates only, so it stays on the line/circle when that object
   moves — the canvas point tool uses it to attach a point to a clicked line
-  (two crossing lines under the click become their intersection)
+  or circle (two crossing lines under the click become their intersection)
 - `Parallel` / `Perpendicular` — (line or segment, point) in either order;
   a segment contributes the direction of its supporting line
 - A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*

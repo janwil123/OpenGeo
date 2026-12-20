@@ -236,8 +236,30 @@ describe('foot', () => {
     const degenerate: Line2 = { kind: 'line', a: 0, b: 0, c: 0 };
     expect(() => foot(degenerate, 1, 2)).toThrow(/degenerate/i);
     expect(() => foot({ kind: 'line', a: 0, b: 1, c: 0 } as never, 1, '2' as never)).toThrow(
-      /line and two numbers/i,
+      /line or circle and two numbers/i,
     );
+  });
+
+  it('projects a point onto a circle (radial projection)', () => {
+    const circle: Circle2 = { kind: 'circle', center: { kind: 'point', x: 0, y: 0 }, radius: 2 };
+    // Due east of the center.
+    expect(foot(circle, 5, 0)).toEqual({ kind: 'point', x: 2, y: 0 });
+    // Due north.
+    expect(foot(circle, 0, 5)).toEqual({ kind: 'point', x: 0, y: 2 });
+    // Diagonal: the result lies on the circle, along the click direction.
+    const p = foot(circle, 3, 4); // 3-4-5 direction
+    expect(p.x).toBeCloseTo(2 * 3 / 5);
+    expect(p.y).toBeCloseTo(2 * 4 / 5);
+    expect(Math.hypot(p.x, p.y)).toBeCloseTo(2);
+  });
+
+  it('resolves a click on the circle center deterministically', () => {
+    const circle: Circle2 = {
+      kind: 'circle',
+      center: { kind: 'point', x: 1, y: 1 },
+      radius: 3,
+    };
+    expect(foot(circle, 1, 1)).toEqual({ kind: 'point', x: 4, y: 1 });
   });
 });
 
