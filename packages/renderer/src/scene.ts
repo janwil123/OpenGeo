@@ -159,14 +159,25 @@ function renderObject(
   }
 
   if (Array.isArray(value)) {
-    // Point lists (e.g. intersection results).
-    const dots: Primitive[] = [];
-    for (const p of value) {
-      if (isPoint(p)) {
-        dots.push({ type: 'dot', center: worldToScreen(p, vp, size), radius: POINT_RADIUS });
-      }
-    }
-    return dots;
+    // Point lists (e.g. intersection results): a dot and an indexed label
+    // (I[1], I[2], …) per point — the kernel's reference syntax, so each
+    // point is individually identifiable on the canvas.
+    const primitives: Primitive[] = [];
+    const offset = object.labelOffset;
+    value.forEach((p, i) => {
+      if (!isPoint(p)) return;
+      const screen = worldToScreen(p, vp, size);
+      primitives.push({ type: 'dot', center: screen, radius: POINT_RADIUS });
+      primitives.push({
+        type: 'label',
+        position: {
+          x: screen.x + LABEL_OFFSET.x + (offset?.dx ?? 0),
+          y: screen.y + LABEL_OFFSET.y + (offset?.dy ?? 0),
+        },
+        text: `${object.label}[${i + 1}]`,
+      });
+    });
+    return primitives;
   }
 
   if (object.measurement) {

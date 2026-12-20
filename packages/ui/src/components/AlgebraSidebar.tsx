@@ -157,9 +157,23 @@ function ObjectRow({
       ) : (
         <>
           <span className="value">
-            {object.measurement
-              ? formatMeasurement(object)
-              : formatValue(object.value, object.label)}
+            {object.measurement ? (
+              formatMeasurement(object)
+            ) : Array.isArray(object.value) ? (
+              object.value.length === 0 ? (
+                '∅'
+              ) : (
+                <span className="point-list-value">
+                  {object.value.map((p, i) => (
+                    <span key={i}>
+                      {object.label}[{i + 1}] = {formatValue(p)}
+                    </span>
+                  ))}
+                </span>
+              )
+            ) : (
+              formatValue(object.value, object.label)
+            )}
           </span>
           <span className="definition">
             <code>{object.definition}</code>

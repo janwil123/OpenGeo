@@ -646,6 +646,12 @@ body {
   font-size: 0.9rem;
 }
 
+/* Point lists: one labelled entry per point (I[1] = (0, 0), …). */
+.object-row .point-list-value {
+  display: flex;
+  flex-direction: column;
+}
+
 .object-row .definition {
   margin-left: auto;
   color: var(--muted);

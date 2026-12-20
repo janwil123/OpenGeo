@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `\tkzGetFirstPoint` and `\tkzGetSecondPoint`, the second under a derived
   clash-free label like `I2`) and draws both; previously only the first
   point was exported.
+- Intersection points are individually labelled in the app too: the canvas
+  draws an indexed label (`I[1]`, `I[2]`, … — the kernel's reference
+  syntax) next to each point, and the algebra pane lists them as labelled
+  entries (`I[1] = (0, 0)` / `I[2] = (1, 1)`) instead of one `{(…), (…)}`
+  pair.
 - The header shows the app version (grey, smaller) after the OpenGeo title,
   taken from the desktop package version at build time.
 

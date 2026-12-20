@@ -161,11 +161,17 @@ describe('renderObjects — segments, circles, point lists, numbers', () => {
     }
   });
 
-  it('renders each point of a point list', () => {
+  it('renders each point of a point list with an indexed label', () => {
     const pts = object('points', [point(0, 0), point(1, 1), point(2, 0)]);
     const primitives = renderObjects([pts], VP, SIZE)[0].primitives;
-    expect(primitives).toHaveLength(3);
-    expect(primitives.every((p) => p.type === 'dot')).toBe(true);
+    // A dot and a label per point.
+    expect(primitives).toHaveLength(6);
+    const labels = primitives.filter((p) => p.type === 'label');
+    expect(labels.map((l) => (l.type === 'label' ? l.text : ''))).toEqual([
+      `${pts.label}[1]`,
+      `${pts.label}[2]`,
+      `${pts.label}[3]`,
+    ]);
   });
 
   it('renders nothing for numbers', () => {
