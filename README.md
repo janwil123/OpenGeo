@@ -12,7 +12,9 @@ language; drag them around and watch every dependent construction follow.
 - **Algebraic input language** — `A = Point(1, 2)`, `f(x) = x^2 + A.x`,
   `M = Midpoint(A, B)`, plus a geometry vocabulary (`Line`, `Segment`,
   `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Distance`,
-  `Rotate`, `Slider`, …).
+  `Rotate`, `Slider`, …); `|AB|` is pipe shorthand for a length, so
+  `x = |AB| / |BC|` just works. Type definitions in the algebra pane's
+  input.
 - **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor`, kept reactive through placeholder substitution.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
@@ -45,7 +47,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 358 tests) |
+| `npm test` | Unit tests (kernel + renderer, 366 tests) |
 | `npm run typecheck` | Strict type-check across all packages |
 | `npm run build` | Production build of all packages |
 | `npm run desktop` | Electron dev mode (hot-reloading) |

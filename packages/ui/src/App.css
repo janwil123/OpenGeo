@@ -778,6 +778,38 @@ the controls); the handle and the rows take them. */
   padding: 0.25rem 0.75rem 0.75rem;
 }
 
+/* Definition input pinned to the bottom of the sidebar. */
+.sidebar .define-form {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.define-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.55rem;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+}
+
+.define-input:focus {
+  border-color: var(--accent);
+}
+
+.define-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .sidebar-title {
   margin: 0;
   font-size: 0.75rem;

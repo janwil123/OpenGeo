@@ -22,7 +22,7 @@ To create a modern, web-native, and highly extensible mathematical exploration t
       context menu with renaming (`kernel.rename` rewrites all references),
       save/load in a native line-based format + tkz-euclide (LaTeX) export,
       sliders and rotated points (`Slider`, `Rotate`) for parametric
-      constructions (358 tests total: kernel + renderer)
+      constructions (366 tests total: kernel + renderer)
 - [x] Desktop packaging: Electron shell in `build/` — AppImage + .deb for
       Linux, NSIS installer + portable exe for Windows (built natively in CI);
       `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /

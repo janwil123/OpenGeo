@@ -464,6 +464,56 @@ describe('Kernel', () => {
     });
   });
 
+  describe('pipe notation (|AB| lengths)', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(3, 0)');
+      kernel.define('C = Point(3, 4)');
+      kernel.define('s = Segment(A, B)');
+    });
+
+    it('defines arithmetic over segment lengths', () => {
+      const x = kernel.define('x = |AB| / |BC|');
+      expect(x.kind).toBe('number');
+      expect(x.value).toBe(0.75); // |AB| = 3, |BC| = 4
+      expect(x.deps).toEqual(['A', 'B', 'C']);
+      // A composite expression — no measurement mark.
+      expect(x.measurement).toBeUndefined();
+    });
+
+    it('stays reactive: moving a point updates the value', () => {
+      const x = kernel.define('x = |AB| / |BC|');
+      kernel.movePoint('B', 6, 0); // |AB| = 6, |BC| = dist((6,0), (3,4)) = 5
+      expect(kernel.getObject(x.label).value).toBeCloseTo(1.2);
+    });
+
+    it('supports the single-label form for a segment', () => {
+      const x = kernel.define('x = |s|');
+      expect(x.value).toBeCloseTo(3);
+      expect(x.deps).toEqual(['s']);
+      kernel.movePoint('A', 0, 4); // |s| = 5 now
+      expect(kernel.getObject(x.label).value).toBeCloseTo(5);
+    });
+
+    it('evaluates the notation one-off', () => {
+      expect(kernel.evaluate('|AB|')).toBe(3);
+      expect(kernel.evaluate('|AB| / |BC|')).toBeCloseTo(0.75);
+    });
+
+    it('reports undefined points in the notation', () => {
+      expect(() => kernel.define('x = |PQ|')).toThrow(/undefined symbol/i);
+    });
+
+    it('keeps the notation in the definition and survives a round-trip', () => {
+      const x = kernel.define('x = |AB| / |BC|');
+      expect(x.definition).toBe('x = |AB| / |BC|');
+      const reloaded = new Kernel();
+      loadConstruction(reloaded, serializeConstruction(kernel));
+      expect(reloaded.getObject('x').value).toBeCloseTo(0.75);
+      expect(reloaded.getObject('x').definition).toBe('x = |AB| / |BC|');
+    });
+  });
+
   describe('label offsets', () => {
     beforeEach(() => {
       kernel.define('A = Point(0, 0)');

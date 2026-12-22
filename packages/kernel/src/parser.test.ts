@@ -48,6 +48,31 @@ describe('parseDefinition', () => {
     expect(parseDefinition('A = (f(1), g(2))').rhs).toBe('(f(1), g(2))');
   });
 
+  it('expands pipe notation to Distance(...)', () => {
+    // Two point labels: |AB| is the length of the segment from A to B.
+    expect(parseDefinition('x = |AB| / |BC|').rhs).toBe('Distance(A, B) / Distance(B, C)');
+    expect(parseDefinition('|AB|')).toEqual({
+      kind: 'expression',
+      label: null,
+      variable: null,
+      rhs: 'Distance(A, B)',
+    });
+    // A single label expands to Distance(label) — e.g. a segment's length.
+    expect(parseDefinition('x = |s|').rhs).toBe('Distance(s)');
+    // Several pipes in one expression; whitespace around labels is trimmed.
+    expect(parseDefinition('x = | AB | + 2 * |CD|').rhs).toBe('Distance(A, B) + 2 * Distance(C, D)');
+    // Inside function definitions too.
+    expect(parseDefinition('f(t) = |AB| * t').rhs).toBe('Distance(A, B) * t');
+    // Two lowercase letters are one label, not a point pair.
+    expect(parseDefinition('x = |ab|').rhs).toBe('Distance(ab)');
+  });
+
+  it('rejects invalid pipe notation', () => {
+    expect(() => parseDefinition('x = |x + y|')).toThrow(/pipe notation/i);
+    expect(() => parseDefinition('x = |1 + 2|')).toThrow(/pipe notation/i);
+    expect(() => parseDefinition('x = |a b|')).toThrow(/pipe notation/i);
+  });
+
   it('parses function definitions', () => {
     const parsed = parseDefinition('f(x) = x^2 + 1');
     expect(parsed).toEqual({

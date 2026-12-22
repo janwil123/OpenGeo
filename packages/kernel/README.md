@@ -60,6 +60,12 @@ points, `i`, `o` for curves.
   it follows the segment's endpoints
 - `Distance(p1, p2)` — point↔point; `Distance(point, line)` — perpendicular
   distance; `Distance(segment)` — the segment's length
+- `|AB|` — **pipe shorthand** for a length: two point labels expand to
+  `Distance(A, B)`, a single label to `Distance(s)` (e.g. a segment's
+  length). Usable anywhere an expression is accepted — `x = |AB| / |BC|`,
+  `f(t) = |AB| * t`, … — dependencies and reactivity work as usual, and
+  definitions keep the notation you typed (so it survives editing and
+  save/load)
 - `Slope(p1, p2)` — the slope of the line through two points, as a number;
   `Infinity` for a vertical line
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
@@ -154,6 +160,7 @@ kernel.isDependent(kernel.getObject('M')); // true for `M = Midpoint(A, B)`
 kernel.update('B', 'B = Point(2, 6)');
 kernel.evalFunction('f', 3);        // 9
 kernel.evaluate('Distance(A, B)');  // one-off evaluation
+kernel.evaluate('|AB| / |BC|');     // one-off, with pipe shorthand
 
 kernel.removeObject('A');           // cascades to L and everything downstream
 kernel.setHidden('B', true);        // hides B on the canvas (undoable)
@@ -311,6 +318,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (270: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation)
+npm test           # vitest unit tests (278: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation)
 npm run typecheck  # strict type-check, including tests
 ```

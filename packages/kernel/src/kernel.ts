@@ -49,6 +49,7 @@ import { DependencyGraph, type GraphSnapshot } from './graph.js';
 import { formatNumber } from './format.js';
 import {
   assertValidLabel,
+  desugarPipes,
   evaluateExpression,
   extractDependencies,
   findUndefinedSymbols,
@@ -732,7 +733,7 @@ export class Kernel {
 
   /** One-off evaluation against all current objects (calculator style). */
   evaluate(expression: string): unknown {
-    return evaluateExpression(expression, this.buildScope([...this.byLabel.keys()]));
+    return evaluateExpression(desugarPipes(expression), this.buildScope([...this.byLabel.keys()]));
   }
 
   /** Evaluate a function object at `x`. */

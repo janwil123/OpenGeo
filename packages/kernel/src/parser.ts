@@ -145,17 +145,22 @@ export function parseDefinition(input: string): ParsedDefinition {
   if (fn) {
     const [, label, variable, expression] = fn;
     assertValidLabel(label);
-    return { kind: 'function', label, variable, rhs: expression.trim() };
+    return { kind: 'function', label, variable, rhs: desugarPipes(expression.trim()) };
   }
 
   const assign = ASSIGNMENT_PATTERN.exec(trimmed);
   if (assign) {
     const [, label, rhs] = assign;
     assertValidLabel(label);
-    return { kind: 'assignment', label, variable: null, rhs: normalizeRhs(rhs) };
+    return { kind: 'assignment', label, variable: null, rhs: desugarPipes(normalizeRhs(rhs)) };
   }
 
-  return { kind: 'expression', label: null, variable: null, rhs: normalizeRhs(trimmed) };
+  return {
+    kind: 'expression',
+    label: null,
+    variable: null,
+    rhs: desugarPipes(normalizeRhs(trimmed)),
+  };
 }
 
 function normalizeRhs(rhs: string): string {
@@ -165,6 +170,32 @@ function normalizeRhs(rhs: string): string {
     return `Point(${tuple[1].trim()}, ${tuple[2].trim()})`;
   }
   return trimmed;
+}
+
+/**
+ * Pipe shorthand: `|AB|` is a segment's length. Two point labels expand to
+ * `Distance(A, B)`; a single label expands to `Distance(label)` — a
+ * segment's length (`|s|` with `s = Segment(A, B)`). The notation is
+ * desugared at the definition boundary, so dependency extraction,
+ * reactivity and serialization all see plain `Distance(...)` calls;
+ * objects keep the original text as their definition, so the notation
+ * survives inline editing and save/load.
+ */
+const PIPES_PATTERN = /\|\s*([^|]+?)\s*\|/g;
+
+export function desugarPipes(expression: string): string {
+  return expression.replace(PIPES_PATTERN, (_match, content: string) => {
+    if (/^[A-Z]{2}$/.test(content)) {
+      return `Distance(${content[0]}, ${content[1]})`;
+    }
+    if (LABEL_PATTERN.test(content)) {
+      return `Distance(${content})`;
+    }
+    throw new Error(
+      `Invalid pipe notation "|${content}|" — expected two point labels ` +
+        `(e.g. |AB|) or a single object label (e.g. |s|)`,
+    );
+  });
 }
 
 /**

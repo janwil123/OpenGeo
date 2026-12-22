@@ -60,9 +60,12 @@ sidebar, both driven by the headless [kernel](../kernel) and
 - **Cursor readout** — world coordinates under the pointer
 
 ### Algebra sidebar
-- **Define objects**: `A = Point(1, 2)`, `f(x) = x^2`, `L = Line(A, B)`,
-  `M = Midpoint(A, B)`, `c = Circle(A, 5)`, bare expressions (auto-labeled),
-  numbers — plus the full geometry vocabulary
+- **Define objects** — the input at the bottom of the sidebar: type any
+  definition and press Enter. `A = Point(1, 2)`, `f(x) = x^2`,
+  `L = Line(A, B)`, `M = Midpoint(A, B)`, `c = Circle(A, 5)`, bare
+  expressions (auto-labeled), numbers — plus the full geometry vocabulary.
+  `|AB|` is the pipe shorthand for a segment's length, so arithmetic reads
+  naturally: `x = |AB| / |BC|` (errors show inline until fixed)
 - **CAS commands**: `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor` — derivatives/integrals plot automatically and stay
   reactive when the underlying objects move
