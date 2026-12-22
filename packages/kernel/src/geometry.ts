@@ -206,12 +206,14 @@ export function midpoint(...args: unknown[]): Point2 {
 
 /**
  * The point on `object` closest to `(x, y)` — the attachment used when a
- * point is placed on a line or circle. For a line this is the foot of the
- * perpendicular (the projection); for a circle, the radial projection from
- * the center (a click on the center itself is ambiguous — every point is
- * equidistant — and resolves to the point east of the center). The result
- * depends on the object and the (fixed) coordinates only, so it stays on
- * the line/circle when that object moves.
+ * point is placed on a line, segment or circle. For a line this is the
+ * foot of the perpendicular (the projection); for a segment, the
+ * projection is clamped to the endpoints, so the result never leaves the
+ * segment; for a circle, the radial projection from the center (a click
+ * on the center itself is ambiguous — every point is equidistant — and
+ * resolves to the point east of the center). The result depends on the
+ * object and the (fixed) coordinates only, so it stays on the object when
+ * that object moves.
  */
 export function foot(object: unknown, x: unknown, y: unknown): Point2 {
   if (
@@ -220,7 +222,7 @@ export function foot(object: unknown, x: unknown, y: unknown): Point2 {
     typeof y !== 'number' ||
     !Number.isFinite(y)
   ) {
-    throw new Error('Foot: expected a line or circle and two numbers');
+    throw new Error('Foot: expected a line, segment or circle and two numbers');
   }
   if (isCircle(object)) {
     const { center, radius } = object;
@@ -236,7 +238,31 @@ export function foot(object: unknown, x: unknown, y: unknown): Point2 {
       y: center.y + (radius * dy) / norm,
     };
   }
-  const l = expectLine(object, 'Foot');
+  if (isSegment(object)) {
+    const { p1, p2 } = object;
+    const support = lineFrom(object);
+    if (!support) {
+      // Degenerate (zero-length) segment: its only point is p1.
+      return { kind: 'point', x: p1.x, y: p1.y };
+    }
+    // Projection onto the supporting line (as for a line).
+    const normSquared = support.a * support.a + support.b * support.b;
+    const t = (support.c - (support.a * x + support.b * y)) / normSquared;
+    const projX = x + support.a * t;
+    const projY = y + support.b * t;
+    // Clamp to the segment: project onto p1 → p2 and restrict the
+    // parameter to [0, 1], so the foot never leaves the segment.
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const lenSq = dx * dx + dy * dy;
+    const s = lenSq === 0 ? 0 : ((projX - p1.x) * dx + (projY - p1.y) * dy) / lenSq;
+    const clamped = Math.min(1, Math.max(0, s));
+    return { kind: 'point', x: p1.x + dx * clamped, y: p1.y + dy * clamped };
+  }
+  if (!isLine(object)) {
+    throw new Error('Foot: expected a line, segment or circle');
+  }
+  const l = object;
   const normSquared = l.a * l.a + l.b * l.b;
   if (normSquared === 0) {
     throw new Error('Foot: degenerate line');
@@ -465,11 +491,81 @@ export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
 }
 
 /**
+ * Tolerance (world units) for "lies on a segment" tests: intersection
+ * candidates are computed on the segment's supporting line, so only the
+ * along-segment extent needs checking — with a little slack for
+ * floating-point noise, endpoints included.
+ */
+const SEGMENT_TOLERANCE = 1e-9;
+
+/**
+ * True if `p` lies on the segment `s` (endpoints included, within
+ * {@link SEGMENT_TOLERANCE}).
+ */
+export function pointOnSegment(p: Point2, s: Segment2): boolean {
+  const dx = s.p2.x - s.p1.x;
+  const dy = s.p2.y - s.p1.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) {
+    // Degenerate segment: only its single point qualifies.
+    return almostZero(p.x - s.p1.x) && almostZero(p.y - s.p1.y);
+  }
+  // Projection parameter along p1 → p2.
+  const t = ((p.x - s.p1.x) * dx + (p.y - s.p1.y) * dy) / lenSq;
+  if (t < -SEGMENT_TOLERANCE || t > 1 + SEGMENT_TOLERANCE) return false;
+  // Perpendicular distance to the supporting line (candidates lie on it up
+  // to floating-point noise, but check anyway for direct callers).
+  const nx = s.p1.y - s.p2.y;
+  const ny = s.p2.x - s.p1.x;
+  const norm = Math.hypot(nx, ny);
+  if (norm === 0) return true;
+  const distance = Math.abs(nx * (p.x - s.p1.x) + ny * (p.y - s.p1.y)) / norm;
+  return distance <= SEGMENT_TOLERANCE;
+}
+
+/**
+ * Intersection of a segment and a line: the point where the line's
+ * supporting line meets the *segment*, or `null` when there is none —
+ * the lines are parallel, or the meeting point lies outside the segment.
+ * A degenerate (zero-length) segment has no supporting line and never
+ * intersects.
+ */
+export function intersectSegmentLine(s: Segment2, l: Line2): Point2 | null {
+  const support = lineFrom(s);
+  if (!support) return null;
+  const p = intersectLines(support, l);
+  if (!p) return null;
+  return pointOnSegment(p, s) ? p : null;
+}
+
+/**
+ * Intersection of a segment and a circle: the points where the segment's
+ * supporting line meets the circle *and* lie on the segment (0, 1 or 2
+ * points) — a segment effectively acts as a line, but only the part of
+ * the meeting that falls on the segment counts. The order is the angle
+ * order of {@link intersectLineCircle} (the filter preserves it).
+ */
+export function intersectSegmentCircle(s: Segment2, c: Circle2): Point2[] {
+  const support = lineFrom(s);
+  if (!support) return [];
+  return intersectLineCircle(support, c).filter((p) => pointOnSegment(p, s));
+}
+
+/**
  * Intersection of two geometric objects.
  *
- * - line ∩ line   → a single {@link Point2} (throws if parallel)
- * - line ∩ circle → {@link Point2}[] (0, 1 or 2 points)
+ * - line ∩ line     → a single {@link Point2}, or `null` for parallel lines
+ * - segment ∩ line  → a single {@link Point2}, or `null` when the meeting
+ *   point lies outside the segment (the segment acts as a line)
+ * - line ∩ circle   → {@link Point2}[] (0, 1 or 2 points)
+ * - segment ∩ circle → {@link Point2}[] — the points of the supporting
+ *   line that lie on the segment (0, 1 or 2 points)
  * - circle ∩ circle → {@link Point2}[] (0, 1 or 2 points)
+ *
+ * An intersection that does not exist is reported as `null` or an empty
+ * list — never as an error: intersections are dynamic, and a construction
+ * stays well-defined while its geometry moves through non-intersecting
+ * configurations (see the kernel's nonexistent-point semantics).
  *
  * Point lists are ordered by the polar angle on the circle they lie on
  * (counterclockwise from the positive x-direction): for line∩circle the
@@ -477,13 +573,22 @@ export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
  * `I[1]` is the first and `I[2]` the second point — the same pair tkz-euclide
  * exposes as \tkzGetFirstPoint/\tkzGetSecondPoint.
  */
-export function intersect(a: unknown, b: unknown): Point2 | Point2[] {
+export function intersect(a: unknown, b: unknown): Point2 | Point2[] | null {
   if (isLine(a) && isLine(b)) {
-    const p = intersectLines(a, b);
-    if (!p) {
-      throw new Error('Intersection: the lines are parallel');
-    }
-    return p;
+    // Parallel lines have no intersection — null, not an error.
+    return intersectLines(a, b);
+  }
+  if (isSegment(a) && isLine(b)) {
+    return intersectSegmentLine(a, b);
+  }
+  if (isLine(a) && isSegment(b)) {
+    return intersectSegmentLine(b, a);
+  }
+  if (isSegment(a) && isCircle(b)) {
+    return intersectSegmentCircle(a, b);
+  }
+  if (isCircle(a) && isSegment(b)) {
+    return intersectSegmentCircle(b, a);
   }
   if (isLine(a) && isCircle(b)) {
     return intersectLineCircle(a, b);
@@ -494,5 +599,5 @@ export function intersect(a: unknown, b: unknown): Point2 | Point2[] {
   if (isCircle(a) && isCircle(b)) {
     return intersectCircles(a, b);
   }
-  throw new Error('Intersection: supported for lines and circles only');
+  throw new Error('Intersection: supported for lines, segments and circles');
 }

@@ -166,6 +166,13 @@ class TkzExporter {
   // -------------------------------------------------------------------------
 
   private emitObject(object: GeoObject): void {
+    // A nonexistent object — a missing intersection point, or something
+    // that depends on one — has nothing to export: tkz-euclide cannot
+    // define a point that does not exist, so it is skipped with a comment.
+    if (object.value === null) {
+      this.comment(`${object.definition} — does not exist`);
+      return;
+    }
     switch (object.kind) {
       case 'point':
         this.emitPoint(object);

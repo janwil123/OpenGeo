@@ -30,10 +30,14 @@ sidebar, both driven by the headless [kernel](../kernel) and
   tools never pan: dragging with one simply cancels the click, so the view
   can't shift under a jittery click. (`Esc` returns to the select tool.)
 - **Drag points** — grab a point and move it; the kernel recomputes every
-  dependent object in topological order, live. Only **free points** can be
-  dragged (the grab magnet ignores dependent points); dependent points show
-  a `dependent` badge in the sidebar and are fixed by their definition —
-  edit their definition (✎) to change them.
+  dependent object in topological order, live. **Free points** move freely;
+  **points attached to a line, segment or circle** (the point tool's
+  attachment) slide along their object towards the pointer — a segment
+  clamps the slide to its endpoints, so the point stays on it. Other
+  dependent points are fixed by their definition (the grab magnet ignores
+  them); they show a `dependent` badge in the sidebar — edit their
+  definition (✎) to change them. Attached points show an `on <object>`
+  badge.
 - **Click to select** — objects highlight on the canvas and in the sidebar;
   fat invisible hit areas make thin strokes easy to grab
 - **Cursor readout** — world coordinates under the pointer
@@ -53,6 +57,10 @@ sidebar, both driven by the headless [kernel](../kernel) and
 - Editable point coordinates (alternative to dragging); dependent points
   show a `dependent` badge instead — they are fixed by their definition
 - **Cascade delete** — removing an object removes its dependents too
+- **Nonexistent intersection points** — a missing intersection (a line
+  outside a circle, parallel lines, a segment missing its circle) is listed
+  dimmed with a *does not exist* note; the point reappears with a value as
+  soon as the geometry intersects again
 - Inline errors for invalid definitions (unknown symbols, cycles, …)
 
 ### File operations (header)

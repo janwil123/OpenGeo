@@ -114,6 +114,11 @@ function renderObject(
 ): Primitive[] {
   const value = object.value;
 
+  // A nonexistent object — a missing intersection point, or something that
+  // depends on one — draws nothing. It stays recorded in the kernel and
+  // reappears on the canvas as soon as its geometry intersects again.
+  if (value === null) return [];
+
   if (isPoint(value)) {
     const screen = worldToScreen(value, vp, size);
     const offset = object.labelOffset;
@@ -159,6 +164,9 @@ function renderObject(
   }
 
   if (object.kind === 'function') {
+    // A function that depends on an object that does not exist (yet) plots
+    // nothing — its expression cannot be evaluated against a missing value.
+    if (object.deps.some((dep) => byLabel.get(dep)?.value === null)) return [];
     return sampleFunction(object, vp, size, options);
   }
 

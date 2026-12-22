@@ -20,7 +20,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Kernel } from './kernel.js';
 import { loadConstruction, serializeConstruction } from './serialize.js';
 import type { Circle2, Line2, Point2 } from './types.js';
-import { isPoint } from './geometry.js';
+import { isLine, isPoint } from './geometry.js';
 
 function asPoint(value: unknown): Point2 {
   if (!isPoint(value)) throw new Error('expected a point');
@@ -629,13 +629,30 @@ describe('Kernel', () => {
       expect(kernel.listObjects()).toHaveLength(8);
     });
 
-    it('throws when the objects do not intersect', () => {
+    it('records nonexistent points when the objects do not intersect', () => {
       kernel.define('P9 = Point(0, 9)');
       kernel.define('Q9 = Point(5, 9)');
       kernel.define('L2 = Line(P9, Q9)');
-      expect(() => kernel.define('Intersection(L2, c)')).toThrow(
-        /do not intersect/i,
-      );
+      // No throw: both candidates are recorded as nonexistent points —
+      // nothing is drawn for them, and they come to life when the geometry
+      // intersects (the GeoGebra behaviour).
+      const before = kernel.listObjects().length;
+      const first = kernel.define('Intersection(L2, c)');
+      expect(kernel.listObjects()).toHaveLength(before + 2);
+      expect(first.kind).toBe('point');
+      expect(first.value).toBeNull();
+      const second = kernel.listObjects()[kernel.listObjects().length - 1];
+      expect(second.value).toBeNull();
+      expect(second.definition).toBe(`${second.label} = Intersection(L2, c)[2]`);
+      // One undo step removes both candidates.
+      kernel.undo();
+      expect(kernel.listObjects()).toHaveLength(before);
+      // Moving the line into the circle brings them to life.
+      kernel.redo();
+      expect(kernel.getObject(first.label).value).toBeNull();
+      kernel.movePoint('P9', 0, 1);
+      expect(isPoint(kernel.getObject(first.label).value)).toBe(true);
+      expect(isPoint(kernel.getObject(second.label).value)).toBe(true);
     });
 
     it('supports the indexed form as an ordinary, reactive definition', () => {
@@ -686,6 +703,315 @@ describe('Kernel', () => {
       expect(() => kernel.update('A', 'Intersection(L, c)')).toThrow(
         /new points/i,
       );
+    });
+  });
+
+  describe('nonexistent intersection points', () => {
+    beforeEach(() => {
+      kernel.define('O = Point(0, 0)');
+      kernel.define('R = Point(3, 0)');
+      kernel.define('c = Circle(O, R)');
+      kernel.define('A = Point(-5, 0)');
+      kernel.define('B = Point(5, 0)');
+      kernel.define('L = Line(A, B)');
+    });
+
+    it('disappears when the line moves out of the circle and reappears when it moves back', () => {
+      kernel.define('F = Intersection(L, c)[1]');
+      kernel.define('G = Intersection(L, c)[2]');
+      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+
+      // Drag the line up, out of the circle: the points become nonexistent.
+      // The move must not throw — the old behaviour (mathjs "index out of
+      // range" from the empty intersection list) broke the drag entirely.
+      kernel.movePoint('A', -5, 5);
+      kernel.movePoint('B', 5, 5);
+      expect(kernel.getObject('F').value).toBeNull();
+      expect(kernel.getObject('G').value).toBeNull();
+
+      // …and back down into the circle: the points reappear.
+      kernel.movePoint('A', -5, 0);
+      kernel.movePoint('B', 5, 0);
+      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+    });
+
+    it('keeps the second candidate nonexistent while the line is tangent', () => {
+      // The line y = 3 is tangent to the circle (radius 3) at (0, 3).
+      kernel.define('T1 = Point(-2, 3)');
+      kernel.define('T2 = Point(2, 3)');
+      kernel.define('Lt = Line(T1, T2)');
+      kernel.define('F = Intersection(Lt, c)[1]');
+      kernel.define('G = Intersection(Lt, c)[2]');
+      expect(asPoint(kernel.getObject('F').value).y).toBeCloseTo(3);
+      expect(kernel.getObject('G').value).toBeNull();
+      // Move the line down into a secant: both points appear.
+      kernel.movePoint('T1', -2, 0);
+      kernel.movePoint('T2', 2, 0);
+      expect(isPoint(kernel.getObject('G').value)).toBe(true);
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+    });
+
+    it('makes a line∩line point nonexistent when the lines turn parallel, and back', () => {
+      // Ml: y = x + 1 meets L (y = 0) at (−1, 0).
+      kernel.define('M1 = Point(0, 1)');
+      kernel.define('M2 = Point(2, 3)');
+      kernel.define('Ml = Line(M1, M2)');
+      kernel.define('X = Intersection(L, Ml)');
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: -1, y: 0 });
+      // Turn Ml parallel to L: X becomes nonexistent — no error, no blocking.
+      kernel.movePoint('M2', 2, 1);
+      expect(kernel.getObject('X').value).toBeNull();
+      // Turn it back: X reappears at its old place.
+      kernel.movePoint('M2', 2, 3);
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: -1, y: 0 });
+    });
+
+    it('propagates nonexistence to dependent objects, and back', () => {
+      kernel.define('F = Intersection(L, c)[1]');
+      kernel.define('Mid = Midpoint(F, B)');
+      expect(isPoint(kernel.getObject('Mid').value)).toBe(true);
+      // Move the line out of the circle: F — and with it Mid — become
+      // nonexistent (recomputation skips them; nothing throws).
+      kernel.movePoint('A', -5, 5);
+      kernel.movePoint('B', 5, 5);
+      expect(kernel.getObject('F').value).toBeNull();
+      expect(kernel.getObject('Mid').value).toBeNull();
+      // …and back in: both recompute to life.
+      kernel.movePoint('A', -5, 0);
+      kernel.movePoint('B', 5, 0);
+      expect(isPoint(kernel.getObject('Mid').value)).toBe(true);
+    });
+
+    it('defines objects on a nonexistent point as nonexistent, with the kind from the definition', () => {
+      kernel.define('P9 = Point(0, 9)');
+      kernel.define('Q9 = Point(5, 9)');
+      kernel.define('L2 = Line(P9, Q9)');
+      kernel.define('F = Intersection(L2, c)[1]');
+      expect(kernel.getObject('F').value).toBeNull();
+
+      // The kind follows from the definition's head; the value is nonexistent.
+      const mid = kernel.define('Mid = Midpoint(F, B)');
+      expect(mid.kind).toBe('point');
+      expect(mid.value).toBeNull();
+      const l3 = kernel.define('L3 = Line(F, B)');
+      expect(l3.kind).toBe('line');
+      expect(l3.value).toBeNull();
+      // An expression without a vocabulary head cannot be planned — it throws.
+      expect(() => kernel.define('Q = 2 * F.x + 1')).toThrow(/does not exist/i);
+
+      // When the intersection appears, the dependents spring to life.
+      kernel.movePoint('P9', 0, 1);
+      expect(isPoint(kernel.getObject('F').value)).toBe(true);
+      expect(isPoint(kernel.getObject('Mid').value)).toBe(true);
+      expect(isLine(kernel.getObject('L3').value)).toBe(true);
+    });
+
+    it('keeps functions over a nonexistent point definable (they are lazy)', () => {
+      kernel.define('P9 = Point(0, 9)');
+      kernel.define('Q9 = Point(5, 9)');
+      kernel.define('L2 = Line(P9, Q9)');
+      kernel.define('F = Intersection(L2, c)[1]');
+      const f = kernel.define('f(x) = x^2 + F.x');
+      expect(f.kind).toBe('function');
+      // Once F exists, the function evaluates against its current value.
+      kernel.movePoint('P9', 0, 1);
+      expect(kernel.evalFunction('f', 2)).toBeCloseTo(
+        4 + asPoint(kernel.getObject('F').value).x,
+      );
+    });
+
+    it('redefining an intersection onto a missing one makes the point nonexistent', () => {
+      kernel.define('F = Intersection(L, c)[1]');
+      kernel.define('Mid = Midpoint(F, B)');
+      kernel.define('P9 = Point(0, 9)');
+      kernel.define('Q9 = Point(5, 9)');
+      kernel.define('L2 = Line(P9, Q9)');
+      kernel.update('F', 'F = Intersection(L2, c)[1]');
+      expect(kernel.getObject('F').value).toBeNull();
+      // The dependent went nonexistent with its source.
+      expect(kernel.getObject('Mid').value).toBeNull();
+    });
+
+    it('intersects a segment with a circle: only the part on the segment counts', () => {
+      // The segment runs from inside to outside the circle (radius 3).
+      kernel.define('S1 = Point(1, 0)');
+      kernel.define('S2 = Point(5, 0)');
+      kernel.define('s = Segment(S1, S2)');
+      kernel.define('F = Intersection(s, c)[1]');
+      kernel.define('G = Intersection(s, c)[2]');
+      // The supporting line y = 0 meets the circle at (±3, 0); only (3, 0)
+      // lies on the segment — the segment acts as a line, filtered to itself.
+      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(kernel.getObject('G').value).toBeNull();
+      // Extend the segment over the whole circle: both points appear.
+      kernel.movePoint('S1', -5, 0);
+      expect(isPoint(kernel.getObject('G').value)).toBe(true);
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+    });
+
+    it('intersects a segment with a line: the meeting point must lie on the segment', () => {
+      kernel.define('S1 = Point(0, 0)');
+      kernel.define('S2 = Point(4, 0)');
+      kernel.define('s = Segment(S1, S2)');
+      kernel.define('V1 = Point(2, -3)');
+      kernel.define('V2 = Point(2, 3)');
+      kernel.define('Vl = Line(V1, V2)'); // x = 2 — meets the segment at (2, 0)
+      kernel.define('X = Intersection(s, Vl)');
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      // Move the line past the segment's end: X becomes nonexistent.
+      kernel.movePoint('V1', 6, -3);
+      kernel.movePoint('V2', 6, 3);
+      expect(kernel.getObject('X').value).toBeNull();
+      // …and back onto the segment: X reappears.
+      kernel.movePoint('V1', 2, -3);
+      kernel.movePoint('V2', 2, 3);
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+    });
+
+    it('replays nonexistent points through serialization', () => {
+      kernel.define('P9 = Point(0, 9)');
+      kernel.define('Q9 = Point(5, 9)');
+      kernel.define('L2 = Line(P9, Q9)');
+      kernel.define('F = Intersection(L2, c)[1]');
+      kernel.define('G = Intersection(L2, c)[2]');
+      expect(kernel.getObject('F').value).toBeNull();
+
+      const reloaded = new Kernel();
+      loadConstruction(reloaded, serializeConstruction(kernel));
+      expect(reloaded.getObject('F').value).toBeNull();
+      expect(reloaded.getObject('G').value).toBeNull();
+      expect(reloaded.getObject('F').definition).toBe('F = Intersection(L2, c)[1]');
+
+      // The reloaded construction is reactive too: moving the line into the
+      // circle brings the points to life.
+      reloaded.movePoint('P9', 0, 1);
+      expect(isPoint(reloaded.getObject('F').value)).toBe(true);
+      expect(isPoint(reloaded.getObject('G').value)).toBe(true);
+    });
+  });
+
+  describe('attached points (moving along a line, segment or circle)', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('L = Line(A, B)');
+    });
+
+    it('slides a point along a line and rewrites its definition', () => {
+      kernel.define('P = Foot(L, 1, 5)');
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 1, y: 0 });
+      kernel.moveAttachedPoint('P', 3, 7);
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(kernel.getObject('P').definition).toBe('P = Foot(L, 3, 7)');
+      expect(kernel.getObject('P').rhs).toBe('Foot(L, 3, 7)');
+      // Still reactive: moving A tilts the line, and P stays on it.
+      kernel.movePoint('A', 0, 2);
+      const moved = asPoint(kernel.getObject('P').value);
+      const line = kernel.getObject('L').value as Line2;
+      expect(line.a * moved.x + line.b * moved.y).toBeCloseTo(line.c);
+    });
+
+    it('keeps a point on its segment: the slide is clamped to the endpoints', () => {
+      kernel.define('s = Segment(A, B)');
+      kernel.define('P = Foot(s, 2, 3)');
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      // Dragging far beyond the right endpoint keeps the point on the
+      // segment — it cannot be moved outside of it.
+      kernel.moveAttachedPoint('P', 100, 50);
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 4, y: 0 });
+      // …and beyond the left endpoint.
+      kernel.moveAttachedPoint('P', -100, -50);
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 0, y: 0 });
+      // Back inside, it slides freely again.
+      kernel.moveAttachedPoint('P', 1.5, 0.25);
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 1.5, y: 0 });
+    });
+
+    it('slides a point around a circle', () => {
+      kernel.define('c = Circle(A, 2)');
+      kernel.define('P = Foot(c, 5, 0)');
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      kernel.moveAttachedPoint('P', 0, 5);
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 0, y: 2 });
+      // The point stays on the circle at every position.
+      kernel.moveAttachedPoint('P', -3, 4);
+      const p = asPoint(kernel.getObject('P').value);
+      expect(Math.hypot(p.x, p.y)).toBeCloseTo(2);
+    });
+
+    it('recomputes downstream objects; a drag undoes as one step', () => {
+      kernel.define('P = Foot(L, 1, 5)');
+      kernel.define('M = Midpoint(P, B)');
+      kernel.beginTransaction();
+      kernel.moveAttachedPoint('P', 3, 7);
+      kernel.endTransaction();
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 3.5, y: 0 });
+      kernel.undo();
+      expect(asPoint(kernel.getObject('P').value)).toEqual({ kind: 'point', x: 1, y: 0 });
+      expect(asPoint(kernel.getObject('M').value)).toEqual({ kind: 'point', x: 2.5, y: 0 });
+    });
+
+    it('moves a point the point tool attached (bare, auto-labelled Foot)', () => {
+      // The canvas point tool defines bare Foot(...) expressions.
+      const p = kernel.define('Foot(L, 2, 5)');
+      expect(p.kind).toBe('point');
+      expect(kernel.canMoveAlong(p)).toBe(true);
+      kernel.moveAttachedPoint(p.label, 3.5, 0.5);
+      expect(asPoint(kernel.getObject(p.label).value)).toEqual({
+        kind: 'point',
+        x: 3.5,
+        y: 0,
+      });
+    });
+
+    it('refuses to move points that are not attached', () => {
+      kernel.define('M = Midpoint(A, B)');
+      kernel.define('Q = Point(1, 1)');
+      kernel.define('r = 2');
+      kernel.define('R = Foot(L, r, 3)'); // anchor references an object
+      expect(kernel.canMoveAlong(kernel.getObject('M'))).toBe(false);
+      expect(kernel.canMoveAlong(kernel.getObject('Q'))).toBe(false);
+      expect(kernel.canMoveAlong(kernel.getObject('R'))).toBe(false);
+      expect(() => kernel.moveAttachedPoint('M', 1, 1)).toThrow(/attached/i);
+      expect(() => kernel.moveAttachedPoint('Q', 1, 1)).toThrow(/attached/i);
+      expect(() => kernel.moveAttachedPoint('R', 1, 1)).toThrow(/attached/i);
+      // The object-reference anchor is edited through update, not dragged.
+      expect(kernel.getObject('R').deps).toEqual(['L', 'r']);
+    });
+
+    it('refuses to move when the object no longer exists as geometry', () => {
+      // The line's defining point is a nonexistent intersection, so the
+      // line — and with it the attached point — goes nonexistent.
+      kernel.define('c = Circle(A, 3)');
+      kernel.define('P9 = Point(0, 9)');
+      kernel.define('Q9 = Point(5, 9)');
+      kernel.define('L2 = Line(P9, Q9)');
+      kernel.define('F = Intersection(L2, c)[1]'); // nonexistent: y = 9 misses c
+      kernel.define('L3 = Line(A, F)'); // depends on F → nonexistent
+      kernel.define('P = Foot(L3, 1, 5)'); // depends on L3 → nonexistent
+      expect(kernel.getObject('P').value).toBeNull();
+      expect(kernel.canMoveAlong(kernel.getObject('P'))).toBe(false);
+      expect(() => kernel.moveAttachedPoint('P', 1, 1)).toThrow(/no longer exists/i);
+      // When the intersection appears, the chain comes back to life — and
+      // the point can be moved along its (new) line again.
+      kernel.movePoint('P9', 0, 1);
+      expect(isLine(kernel.getObject('L3').value)).toBe(true);
+      expect(kernel.canMoveAlong(kernel.getObject('P'))).toBe(true);
+      kernel.moveAttachedPoint('P', 1, 1);
+      const moved = asPoint(kernel.getObject('P').value);
+      const line = kernel.getObject('L3').value as Line2;
+      expect(line.a * moved.x + line.b * moved.y).toBeCloseTo(line.c);
+    });
+
+    it('replays the moved position through serialization', () => {
+      kernel.define('P = Foot(L, 1, 5)');
+      kernel.moveAttachedPoint('P', 3, 7);
+      const reloaded = new Kernel();
+      loadConstruction(reloaded, serializeConstruction(kernel));
+      expect(asPoint(reloaded.getObject('P').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(reloaded.getObject('P').definition).toBe('P = Foot(L, 3, 7)');
     });
   });
 

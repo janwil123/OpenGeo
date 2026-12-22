@@ -30,6 +30,8 @@ import {
 import {
   circumcircle,
   formatDisplay,
+  intersectLines,
+  lineThrough,
   type Circle2,
   type GeoObject,
   type Line2,
@@ -39,12 +41,14 @@ import {
 } from 'kernel';
 import {
   buildGrid,
+  clipLineToBounds,
   fitToObjects,
   gridSnapStep,
   panBy,
   renderObjects,
   screenToWorld,
   snapToStep,
+  worldBounds,
   worldToScreen,
   zoomAt,
   type Primitive,
@@ -166,8 +170,8 @@ const TOOLS: ToolDef[] = [
         {dot(12, 12, 3.2)}
       </ToolIcon>
     ),
-    title: 'Point — click to place a point; on a line or circle it attaches to it (two crossing lines: their intersection)',
-    hint: 'Point: click to place — on a line or circle it attaches (two lines: intersection)',
+    title: 'Point — click to place a point; on a line, segment or circle it attaches to it (two crossing lines: their intersection)',
+    hint: 'Point: click to place — on a line, segment or circle it attaches (two lines: intersection)',
   },
   {
     id: 'line',
@@ -227,8 +231,8 @@ const TOOLS: ToolDef[] = [
         {dot(12, 12, 2.4)}
       </ToolIcon>
     ),
-    title: 'Intersection — click two lines or circles',
-    hint: 'Intersection: click two lines or circles',
+    title: 'Intersection — click two lines, segments or circles',
+    hint: 'Intersection: click two lines, segments or circles',
   },
   {
     id: 'midpoint',
@@ -357,6 +361,8 @@ type DragState = {
   startViewport: Viewport;
   /** Label offset when a label drag started (mode 'label'). */
   startOffset?: { dx: number; dy: number };
+  /** True when the dragged point is attached to an object and slides along it. */
+  attached?: boolean;
   moved: boolean;
 };
 
@@ -383,8 +389,8 @@ function safeGetObject(idOrLabel: string): GeoObject | null {
   }
 }
 
-function isLineOrCircle(kind: ObjectKind): boolean {
-  return kind === 'line' || kind === 'circle';
+function isIntersectable(kind: ObjectKind): boolean {
+  return kind === 'line' || kind === 'segment' || kind === 'circle';
 }
 
 function isLineKind(kind: ObjectKind): boolean {
@@ -571,11 +577,14 @@ export function Canvas({
     [version, viewport, size],
   );
 
-  // Ids of free (independently movable) points; dependent points are fixed.
-  const freePointIds = useMemo(() => {
+  // Ids of points the select tool can grab: free points, and points
+  // attached to an object (slid along it with moveAttachedPoint). Other
+  // dependent points are fixed by their definition and never grabbed.
+  const movablePointIds = useMemo(() => {
     const ids = new Set<string>();
     for (const object of kernel.listObjects()) {
-      if (object.kind === 'point' && object.deps.length === 0) ids.add(object.id);
+      if (object.kind !== 'point') continue;
+      if (object.deps.length === 0 || kernel.canMoveAlong(object)) ids.add(object.id);
     }
     return ids;
   }, [version]);
@@ -592,6 +601,9 @@ export function Canvas({
     let bestDist = SNAP_RADIUS_PX;
     for (const object of kernel.listObjects()) {
       if (object.kind === 'point') {
+        // A nonexistent point (its intersection is empty) is not on the
+        // canvas: nothing to snap to.
+        if (object.value === null) continue;
         const s = worldToScreen(object.value as Point2, viewport, size);
         const d = Math.hypot(s.x - screen.x, s.y - screen.y);
         if (d <= bestDist) {
@@ -599,6 +611,7 @@ export function Canvas({
           bestRef = object.label;
         }
       } else if (object.kind === 'points') {
+        if (!Array.isArray(object.value)) continue;
         const points = object.value as Point2[];
         for (let i = 0; i < points.length; i++) {
           const s = worldToScreen(points[i], viewport, size);
@@ -631,6 +644,7 @@ export function Canvas({
     let bestDist = maxDist;
     for (const object of kernel.listObjects()) {
       let distance = Infinity;
+      if (object.value === null) continue; // nonexistent: not on the canvas
       if (object.kind === 'line') {
         if (!kinds.includes('line')) continue;
         const l = object.value as Line2;
@@ -720,19 +734,40 @@ export function Canvas({
           // that stays on the line when the line moves.
           const nearby = linesWithin(screen, SNAP_RADIUS_PX);
           if (nearby.length >= 2) {
-            try {
-              kernel.define(`Intersection(${nearby[0].label}, ${nearby[1].label})`);
+            // Two *crossing* lines: the point becomes their intersection.
+            // Parallel lines have no intersection — the kernel would record
+            // a nonexistent point — so they fall through to the attachment
+            // below, which uses the closest line.
+            const [first, second] = nearby;
+            const crossing =
+              first.value !== null &&
+              second.value !== null &&
+              intersectLines(first.value as Line2, second.value as Line2) !== null;
+            if (crossing) {
+              kernel.define(`Intersection(${first.label}, ${second.label})`);
               return;
-            } catch {
-              // The two nearest lines are parallel: fall back to
-              // attaching to the closest one.
             }
           }
-          if (nearby.length === 1) {
+          if (nearby.length >= 1) {
+            // A line under the click — or several parallel ones (no
+            // intersection to attach to): the point becomes the foot of
+            // the perpendicular from the click position, on the closest
+            // line (nearby is sorted by distance).
             const world = gridSnapWorld(screenToWorld(screen, viewport, size));
             const x = snapToGrid ? world.x : Math.round(world.x * 100) / 100;
             const y = snapToGrid ? world.y : Math.round(world.y * 100) / 100;
             kernel.define(`Foot(${nearby[0].label}, ${x}, ${y})`);
+            return;
+          }
+          // A segment attaches like a line, but the point stays on the
+          // segment: Foot clamps the projection to the endpoints, and
+          // dragging it slides it within the segment.
+          const segment = nearestLineWithin(screen, SNAP_RADIUS_PX, ['segment']);
+          if (segment) {
+            const world = gridSnapWorld(screenToWorld(screen, viewport, size));
+            const x = snapToGrid ? world.x : Math.round(world.x * 100) / 100;
+            const y = snapToGrid ? world.y : Math.round(world.y * 100) / 100;
+            kernel.define(`Foot(${segment.label}, ${x}, ${y})`);
             return;
           }
           // No line under the click: a circle gets an attached point too
@@ -882,8 +917,8 @@ export function Canvas({
             return;
           }
           if (!pending || pending.kind !== 'object') {
-            if (!isLineOrCircle(object.kind)) {
-              setHintError('Intersection: pick lines or circles');
+            if (!isIntersectable(object.kind)) {
+              setHintError('Intersection: pick lines, segments or circles');
               return;
             }
             setPending({ kind: 'object', id: object.id });
@@ -899,8 +934,12 @@ export function Canvas({
             setHintError('Pick two different objects');
             return;
           }
-          if (!isLineOrCircle(first.kind) || !isLineOrCircle(object.kind)) {
-            setHintError('Intersection: pick lines or circles');
+          if (!isIntersectable(first.kind) || !isIntersectable(object.kind)) {
+            setHintError('Intersection: pick lines, segments or circles');
+            return;
+          }
+          if (first.kind === 'segment' && object.kind === 'segment') {
+            setHintError('Intersection: two segments are not supported');
             return;
           }
           kernel.define(`Intersection(${first.label}, ${object.label})`);
@@ -1002,10 +1041,11 @@ export function Canvas({
   };
 
   /** Nearest point within `radius` px of `screen` — the drag magnet.
-   * By default only *free* points qualify; dependent points are fixed by
-   * their definition and never grabbed (but can still be targeted by the
-   * context menu, e.g. for renaming). */
-  const nearestPointWithin = (screen: ScreenPoint, radius: number, freeOnly = true): GeoObject | null => {
+   * By default only *movable* points qualify: free points and points
+   * attached to an object (slid along it with moveAttachedPoint). Other
+   * dependent points are fixed by their definition and never grabbed (but
+   * can still be targeted by the context menu, e.g. for renaming). */
+  const nearestPointWithin = (screen: ScreenPoint, radius: number, movableOnly = true): GeoObject | null => {
     let best: GeoObject | null = null;
     let bestDist = radius;
     for (const object of kernel.listObjects()) {
@@ -1013,7 +1053,10 @@ export function Canvas({
       // Hidden points are not part of the canvas: no dragging, no snapping,
       // no right-click target — they are managed from the algebra pane.
       if (object.hidden) continue;
-      if (freeOnly && object.deps.length > 0) continue;
+      // Nonexistent points (their intersection is empty) are not on the
+      // canvas either — same rules as hidden points.
+      if (object.value === null) continue;
+      if (movableOnly && object.deps.length > 0 && !kernel.canMoveAlong(object)) continue;
       const s = worldToScreen(object.value as Point2, viewport, size);
       const d = Math.hypot(s.x - screen.x, s.y - screen.y);
       if (d <= bestDist) {
@@ -1043,6 +1086,7 @@ export function Canvas({
     let bestDist = radius / viewport.scale;
     for (const object of kernel.listObjects()) {
       if (object.kind !== 'circle') continue;
+      if (object.value === null) continue;
       const c = object.value as Circle2;
       const distance = Math.abs(Math.hypot(world.x - c.center.x, world.y - c.center.y) - c.radius);
       if (distance <= bestDist) {
@@ -1064,6 +1108,7 @@ export function Canvas({
     const found: { object: GeoObject; distance: number }[] = [];
     for (const object of kernel.listObjects()) {
       if (object.kind !== 'line') continue;
+      if (object.value === null) continue; // nonexistent: not on the canvas
       const l = object.value as Line2;
       const norm = Math.hypot(l.a, l.b);
       if (norm === 0) continue;
@@ -1152,13 +1197,21 @@ export function Canvas({
     const nearPoint = nearestPointWithin(point, POINT_GRAB_RADIUS_PX);
     const resolvedId = nearPoint ? nearPoint.id : objectId;
     const object = resolvedId ? safeGetObject(resolvedId) : null;
-    if (object && object.kind === 'point' && object.deps.length === 0) {
-      // Dragging a point moves it (and recomputes its dependents).
+    const attached =
+      object !== null && object.kind === 'point' && object.deps.length > 0;
+    if (
+      object &&
+      object.kind === 'point' &&
+      (object.deps.length === 0 || kernel.canMoveAlong(object))
+    ) {
+      // Dragging a point moves it (and recomputes its dependents); an
+      // attached point slides along the object it is attached to.
       // The whole drag is one undo step (transaction).
       kernel.beginTransaction();
       dragRef.current = {
         mode: 'point',
         objectId: object.id,
+        attached,
         startScreen: point,
         startViewport: viewport,
         moved: false,
@@ -1235,7 +1288,13 @@ export function Canvas({
 
     if (drag.mode === 'point' && drag.objectId) {
       const world = screenToWorld(point, viewport, size);
-      kernel.movePoint(drag.objectId, world.x, world.y);
+      if (drag.attached) {
+        // An attached point slides along its object (a segment clamps the
+        // slide to its endpoints).
+        kernel.moveAttachedPoint(drag.objectId, world.x, world.y);
+      } else {
+        kernel.movePoint(drag.objectId, world.x, world.y);
+      }
       drag.moved = true;
       return;
     }
@@ -1385,10 +1444,29 @@ export function Canvas({
     };
   })();
 
-  const showRubberBand =
-    (tool === 'line' || tool === 'segment' || tool === 'midpoint') &&
-    pendingPointScreen !== null &&
-    cursorScreen !== null;
+  // Rubber band preview: the segment and midpoint tools preview the
+  // segment from the last placed point to the cursor; the line tool
+  // previews the full (infinite) line through them, clipped to the
+  // viewport — so the preview looks like the line it will create.
+  const rubberBand = (() => {
+    if (pendingPointScreen === null || cursorScreen === null) return null;
+    if (tool === 'segment' || tool === 'midpoint') {
+      return { a: pendingPointScreen, b: cursorScreen };
+    }
+    if (tool !== 'line') return null;
+    const first = screenToWorld(pendingPointScreen, viewport, size);
+    const second = screenToWorld(cursorScreen, viewport, size);
+    if (first.x === second.x && first.y === second.y) return null; // no direction yet
+    const clipped = clipLineToBounds(
+      lineThrough(first, second),
+      worldBounds(viewport, size),
+    );
+    if (!clipped) return null;
+    return {
+      a: worldToScreen(clipped[0], viewport, size),
+      b: worldToScreen(clipped[1], viewport, size),
+    };
+  })();
 
   return (
     <div className="canvas-panel" ref={containerRef}>
@@ -1475,8 +1553,8 @@ export function Canvas({
             className={[
               'object',
               `kind-${renderedObject.kind}`,
-              renderedObject.kind === 'point' && freePointIds.has(renderedObject.id)
-                ? 'free-point'
+              renderedObject.kind === 'point' && movablePointIds.has(renderedObject.id)
+                ? 'movable-point'
                 : '',
               renderedObject.id === selectedId ? 'selected' : '',
               renderedObject.id === hoveredId ? 'hovered' : '',
@@ -1494,13 +1572,13 @@ export function Canvas({
         ))}
 
         {/* Tool previews (rubber band / circle radius) */}
-        {showRubberBand && pendingPointScreen && cursorScreen && (
+        {rubberBand && (
           <line
             className="tool-preview"
-            x1={pendingPointScreen.x}
-            y1={pendingPointScreen.y}
-            x2={cursorScreen.x}
-            y2={cursorScreen.y}
+            x1={rubberBand.a.x}
+            y1={rubberBand.a.y}
+            x2={rubberBand.b.x}
+            y2={rubberBand.b.y}
           />
         )}
         {tool === 'circle' && pendingPointScreen && cursorScreen && (

@@ -301,3 +301,50 @@ describe('toTkzEuclid', () => {
     expect(exportTkz(() => {})).toContain('\\begin{tikzpicture}');
   });
 });
+describe('toTkzEuclid — nonexistent objects', () => {
+  // A line at y = 9 misses the circle of radius 3: its intersection points
+  // are recorded as nonexistent and cannot be exported to tkz-euclide.
+  function setupMissing(kernel: Kernel): void {
+    kernel.define('O = Point(0, 0)');
+    kernel.define('R = Point(3, 0)');
+    kernel.define('c = Circle(O, R)');
+    kernel.define('A = Point(-5, 9)');
+    kernel.define('B = Point(5, 9)');
+    kernel.define('L = Line(A, B)');
+  }
+
+  it('comments on a point whose intersection does not exist', () => {
+    const tex = exportTkz((k) => {
+      setupMissing(k);
+      k.define('F = Intersection(L, c)[1]');
+    });
+    expect(tex).toContain('F = Intersection(L, c)[1] — does not exist');
+    // The point is not defined or drawn anywhere in the picture.
+    expect(tex).not.toContain('{F}');
+    // The rest of the construction still exports.
+    expect(tex).toContain('\\tkzDrawCircle(O,R)');
+  });
+
+  it('comments on objects that depend on a nonexistent point', () => {
+    const tex = exportTkz((k) => {
+      setupMissing(k);
+      k.define('F = Intersection(L, c)[1]');
+      k.define('M = Midpoint(F, B)');
+    });
+    expect(tex).toContain('does not exist');
+    expect(tex).not.toContain('{M}');
+  });
+
+  it('exports the point again once the geometry intersects', () => {
+    const tex = exportTkz((k) => {
+      setupMissing(k);
+      k.define('F = Intersection(L, c)[1]');
+      // Move the line down into the circle: the intersection exists now.
+      k.movePoint('A', -5, 0);
+      k.movePoint('B', 5, 0);
+    });
+    expect(tex).not.toContain('does not exist');
+    expect(tex).toContain('\\tkzInterLC');
+    expect(tex).toContain('{F}');
+  });
+});

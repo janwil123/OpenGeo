@@ -37,37 +37,56 @@ Canvas knowledge** — see [docs/architecture.md](../../docs/architecture.md).
 | Bare expression | `Point(3, 4)` | object with an auto label — capitals for points (`A`, `B`, …), lowercase for curves (`a`, `b`, …), Greek letters for angles (`α`, `β`, …) |
 | Number | `r = 2.5` | number object |
 
+Labels start with a letter (Latin or Greek — `α`, `θ`, … are valid) or an
+underscore, then letters, digits or underscores. The geometry function names
+below are reserved and cannot be used as labels; auto-labels skip the
+letters most easily confused with built-ins and conventions — `I`, `O` for
+points, `i`, `o` for curves.
+
 **Geometry vocabulary** (on top of everything mathjs provides):
 `Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
 `Angle`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`.
 
-- `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`)
+- `Point(x, y)` — a point with finite coordinates
+- `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`);
+  the two points must be distinct
+- `Segment(p1, p2)` — the segment between two points (a zero-length
+  segment is allowed, but has no direction: it contributes nothing to
+  `Parallel`/`Perpendicular`/`Intersection`)
 - `Circle(center, radius | pointOnCircle)` — or `Circle(p1, p2, p3)` for the
   circle through three points (circumcircle; collinear points are rejected)
 - `Midpoint(p1, p2)` — or `Midpoint(segment)` for a segment's midpoint, so
   it follows the segment's endpoints
 - `Distance(p1, p2)` — point↔point; `Distance(point, line)` — perpendicular
   distance; `Distance(segment)` — the segment's length
+- `Slope(p1, p2)` — the slope of the line through two points, as a number;
+  `Infinity` for a vertical line
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
   degrees, in [0, 180]
-- `Intersection` — line∩line → point; line∩circle / circle∩circle → a point
-  list. A bare `Intersection(a, b)` definition with a point-list result
-  creates **one point object per point**, named independently (the first
-  takes the explicit or auto label, the rest get auto labels); each is
-  defined as `Intersection(a, b)[n]`, so the points can be referenced, moved
-  and deleted on their own. The indexed form `Intersection(a, b)[1]` is an
-  ordinary definition selecting a single point. An intersection that does
-  not exist throws. Point lists are ordered by the polar angle on the
-  circle they lie on (counterclockwise from the positive x-direction; for
-  circle∩circle the first circle's angle), so the naming is stable and
-  meaningful — the tkz-euclide export maps each point to
-  `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
-- `Foot(line | circle, x, y)` — the point on the object closest to `(x, y)`:
-  for a line, the foot of the perpendicular (the projection); for a circle,
-  the radial projection from the center. It depends on the object and the
-  (fixed) coordinates only, so it stays on the line/circle when that object
-  moves — the canvas point tool uses it to attach a point to a clicked line
-  or circle (two crossing lines under the click become their intersection)
+- `Intersection` — line∩line → point; line∩circle / circle∩circle /
+  segment∩circle → a point list; segment∩line → point. A bare
+  `Intersection(a, b)` definition with a point-list result creates **one
+  point object per candidate point** (two for pairs involving a circle),
+  named independently (the first takes the explicit or auto label, the rest
+  get auto labels); each is defined as `Intersection(a, b)[n]`, so the
+  points can be referenced, moved and deleted on their own. The indexed form
+  `Intersection(a, b)[1]` is an ordinary definition selecting a single
+  point. Point lists are ordered by the polar angle on the circle they lie
+  on (counterclockwise from the positive x-direction; for circle∩circle the
+  first circle's angle), so the naming is stable and meaningful — the
+  tkz-euclide export maps each point to
+  `\tkzGetFirstPoint`/`\tkzGetSecondPoint`. A segment acts as a line: the
+  meeting is computed on its supporting line, but only the points that lie
+  *on the segment* are returned (see *Nonexistent intersection points* below).
+- `Foot(line | segment | circle, x, y)` — the point on the object closest
+  to `(x, y)`: for a line, the foot of the perpendicular (the projection);
+  for a segment, the projection clamped to the endpoints (the point never
+  leaves the segment); for a circle, the radial projection from the center.
+  It depends on the object and the (fixed) coordinates only, so it stays on
+  the object when that object moves — the canvas point tool uses it to
+  attach a point to a clicked line, segment or circle (two crossing lines
+  under the click become their intersection). Attached points can be slid
+  along their object with `kernel.moveAttachedPoint` (see below).
 - `Parallel` / `Perpendicular` — (line or segment, point) in either order;
   a segment contributes the direction of its supporting line
 - A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*
@@ -112,6 +131,8 @@ kernel.define('L = Line(A, B)');
 kernel.define('f(x) = x^2');
 
 kernel.movePoint('A', 1, 1);        // free points only; L (and anything else) recomputes
+kernel.canMoveAlong(kernel.getObject('P')); // true for an attached `Foot(...)` point
+kernel.moveAttachedPoint('P', 3, 7); // slides an attached point along its object
 kernel.isDependent(kernel.getObject('M')); // true for `M = Midpoint(A, B)`
 kernel.update('B', 'B = Point(2, 6)');
 kernel.evalFunction('f', 3);        // 9
@@ -148,6 +169,56 @@ measurement mark disappears together with the geometry it measures.
 `kernel.removeObject(idOrLabel)` deletes an object *and everything that
 depends on it* — the whole cascade is one undo step. In the UI: right-click
 → **Delete**, or the ✕ on the algebra-pane row.
+
+### Nonexistent intersection points
+
+Intersections are *dynamic*: the geometry they are defined on can move
+through configurations where the objects do not meet, and the construction
+must survive that. Following GeoGebra, an intersection that does not exist
+is **recorded as a nonexistent point** (`value: null`) rather than rejected:
+
+- **Defining** `Intersection(a, b)` on objects that do not meet (a line
+  outside a circle, parallel lines, a segment missing its circle) creates
+  its candidate points anyway — nothing is drawn for them, and they appear
+  as soon as the geometry intersects again.
+- **Moving** the geometry out of intersection makes the points disappear
+  from the canvas (`value: null`); moving it back brings them to life at
+  their new positions. Recomputation never throws over a missing
+  intersection, so dragging a point is never blocked.
+- **Both candidates of a circle pair always exist** as objects: a tangent
+  configuration has one real point and one nonexistent candidate, so the
+  second point is there when the line becomes a secant.
+- **Nonexistence propagates**: an object that depends on a nonexistent
+  point (a midpoint of it, a line through it, …) is itself nonexistent —
+  without evaluating or erroring — and recomputes to life when the point
+  does. Defining a new object on a nonexistent point is allowed too: its
+  kind follows from the definition's head (`Midpoint(…)` → point,
+  `Line(…)` → line, …) and it starts nonexistent. Definitions without a
+  vocabulary head (`2 * F.x + 1`) cannot be planned and throw.
+- **Functions are lazy** and stay definable over nonexistent points; the
+  renderer plots nothing for a function whose dependency is missing.
+- Nonexistent points are not drawn, not pickable, not draggable and not
+  snap targets; the algebra pane lists them dimmed with a *does not exist*
+  note. They serialize as their indexed definition (`F =
+  Intersection(L, c)[1]`) and replay as nonexistent until the geometry
+  intersects.
+
+### Moving points along their object
+
+A point attached to a line, segment or circle (`Foot(object, x, y)` with
+numeric anchors — the shape the canvas point tool creates) can be **slid
+along its object**: `kernel.moveAttachedPoint(idOrLabel, x, y)` moves the
+anchor to `(x, y)` and recomputes the point as the point of the object
+closest to them — on a segment the projection is clamped to the endpoints,
+so the point never leaves it; on a circle it travels around the circle.
+The stored definition is rewritten with the new anchor (the position
+survives save/load), everything downstream recomputes, and the UI wraps a
+drag in a transaction, so a whole slide undoes as one step.
+
+`kernel.canMoveAlong(object)` tells whether a point is attached and can be
+slid. Points with object-reference anchors (`Foot(L, r, 3)` with number
+objects `r`) keep their definition-driven semantics and are edited through
+`update` instead; other dependent points remain fixed by their definition.
 
 ### History (undo/redo)
 

@@ -46,6 +46,7 @@ import {
   type CasPlaceholder,
 } from './cas.js';
 import { DependencyGraph, type GraphSnapshot } from './graph.js';
+import { formatNumber } from './format.js';
 import {
   assertValidLabel,
   evaluateExpression,
@@ -54,23 +55,31 @@ import {
   parseDefinition,
   type ParsedDefinition,
 } from './parser.js';
-import { isCircle, isLine, isPoint, isSegment } from './geometry.js';
-import type { CasMetadata, FunctionValue, GeoObject, ObjectKind, ObjectValue } from './types.js';
+import { foot, isCircle, isLine, isPoint, isSegment } from './geometry.js';
+import type {
+  CasMetadata,
+  FunctionValue,
+  GeoObject,
+  ObjectKind,
+  ObjectValue,
+  Point2,
+} from './types.js';
 
-/** Letters used for auto-generated point labels (E, I, O skipped: reserved/ambiguous). */
+/** Letters used for auto-generated point labels (I and O skipped: confusable). */
 const AUTO_LABEL_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('');
 
 /**
  * Letters used for auto-generated curve labels (lines, segments, circles):
- * lowercase, with the same E/I/O skips (e = Euler's number, i = imaginary
- * unit, o = origin) plus the general convention that curves get small
- * letters while points get capital ones.
+ * lowercase, with the same skips (i, o) plus the general convention that
+ * curves get small letters while points get capital ones. Note that `e`
+ * (Euler's number in mathjs) is *not* skipped: a bare curve auto-labelled
+ * `e` shadows the constant inside expressions that reference it.
  */
 const AUTO_LABEL_CURVE_LETTERS = 'abcdefghjklmnpqrstuvwxyz'.split('');
 
 /**
  * Letters used for angle auto labels: Greek, skipping the Latin-confusable
- * ι/υ/ο and the reserved constant π (same spirit as the E/I/O skips above).
+ * ι/υ/ο and the reserved constant π (same spirit as the i/o skips above).
  */
 const AUTO_LABEL_GREEK_LETTERS = 'αβγδεζηθκλμνξρστφχψω'.split('');
 
@@ -96,6 +105,63 @@ const MEASUREMENT_PATTERN = /^\s*(Distance|Angle)\s*\([^()]*\)\s*$/;
  */
 const INTERSECTION_PATTERN = /^\s*Intersection\s*\([^()]*\)\s*$/;
 
+/**
+ * An indexed intersection definition — `Intersection(a, b)[n]`, the whole
+ * definition. The kernel evaluates it specially (see
+ * {@link Kernel.evalIndexedIntersection}): a missing intersection point
+ * yields a *nonexistent* point (`value: null`) instead of mathjs's
+ * "index out of range" error, so a construction survives the geometry
+ * moving through non-intersecting configurations.
+ */
+const INDEXED_INTERSECTION_PATTERN = /^\s*Intersection\s*\(([\s\S]+)\)\s*\[\s*(\d+)\s*\]\s*$/;
+
+/**
+ * The kind a definition produces, inferred from its head. Used when a
+ * definition cannot be evaluated because a dependency does not exist (yet):
+ * the object is created *nonexistent* with this kind and springs to life
+ * when the dependency does. Vocabulary heads only — anything else throws,
+ * because its kind is unknown without evaluating it.
+ */
+const RHS_HEAD_KINDS: ReadonlyArray<readonly [RegExp, ObjectKind]> = [
+  [/^Point\s*\(/, 'point'],
+  [/^Midpoint\s*\(/, 'point'],
+  [/^Foot\s*\(/, 'point'],
+  [/^Line\s*\(/, 'line'],
+  [/^Parallel\s*\(/, 'line'],
+  [/^Perpendicular\s*\(/, 'line'],
+  [/^Segment\s*\(/, 'segment'],
+  [/^Circle\s*\(/, 'circle'],
+  [/^Distance\s*\(/, 'number'],
+  [/^Slope\s*\(/, 'number'],
+  [/^Angle\s*\(/, 'number'],
+];
+
+/**
+ * A `Foot(object, x, y)` definition with plain numeric anchor coordinates —
+ * the shape the canvas point tool creates when it attaches a point to a
+ * line, segment or circle. Only such points can be slid along their object
+ * ({@link Kernel.moveAttachedPoint}): anchors that are expressions or
+ * object references keep their definition-driven semantics and are edited
+ * through {@link Kernel.update} instead.
+ */
+const FOOT_PATTERN = /^Foot\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)$/;
+
+/** A plain numeric literal (the anchor coordinates of an attached point). */
+const NUMBER_TEXT_PATTERN = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/**
+ * The attachment target of a `Foot(object, x, y)` definition with numeric
+ * anchors — the object's label — or null when the rhs is not such a
+ * definition (other heads, non-numeric anchors, nested expressions).
+ */
+function attachedFootTarget(rhs: string): string | null {
+  const match = FOOT_PATTERN.exec(rhs.trim());
+  if (!match) return null;
+  if (!NUMBER_TEXT_PATTERN.test(match[2].trim())) return null;
+  if (!NUMBER_TEXT_PATTERN.test(match[3].trim())) return null;
+  return match[1].trim();
+}
+
 /** Maximum number of undo steps kept. */
 const MAX_HISTORY = 100;
 
@@ -111,7 +177,8 @@ interface KernelSnapshot {
 
 interface ObjectPlan {
   kind: ObjectKind;
-  value: ObjectValue;
+  /** The computed value — `null` for a nonexistent object (missing intersection). */
+  value: ObjectValue | null;
   deps: string[];
   cas?: CasMetadata;
   measurement?: 'length' | 'angle';
@@ -260,10 +327,12 @@ export class Kernel {
    * gets an auto label).
    *
    * A bare `Intersection(a, b)` whose result is a point list (line∩circle,
-   * circle∩circle) creates one point object per intersection point, named
-   * independently (the first takes the explicit or auto label, the rest get
-   * auto labels); the method returns the first created object. An
-   * intersection that does not exist throws.
+   * circle∩circle, segment∩circle) creates one point object per *candidate*
+   * intersection point (two for pairs involving a circle), named
+   * independently. A candidate whose intersection does not exist right now
+   * (or ever, until the geometry moves) is created as a *nonexistent*
+   * point: recorded, recomputed like any other object, drawn nowhere — and
+   * appearing as soon as the objects meet (see the kernel README).
    */
   define(input: string): GeoObject {
     const parsed = parseDefinition(input);
@@ -306,12 +375,17 @@ export class Kernel {
   /**
    * Define the point objects of a bare `Intersection(a, b)` definition.
    * Returns the created objects when the intersection yields a point list
-   * (line∩circle, circle∩circle) — one object per point, each defined as
-   * `Intersection(a, b)[n]` so the stored definitions replay through the
-   * ordinary single-object path — or null when the intersection is a single
-   * point (line∩line), which the caller handles normally. Throws when the
-   * objects do not intersect: an intersection that does not exist defines
-   * nothing.
+   * (line∩circle, circle∩circle, segment∩circle) — one object per candidate
+   * point, each defined as `Intersection(a, b)[n]` so the stored
+   * definitions replay through the ordinary single-object path — or null
+   * when the intersection is a single point (line∩line, segment∩line),
+   * which the caller handles normally.
+   *
+   * Both candidates are created even when the objects do not meet right
+   * now (or meet in a single point): a candidate without an intersection
+   * is recorded as a *nonexistent* point and appears as soon as the
+   * geometry intersects again. The same holds when a dependency does not
+   * exist yet — every candidate is then nonexistent from the start.
    */
   private defineIntersectionPoints(
     parsed: ParsedDefinition,
@@ -319,38 +393,53 @@ export class Kernel {
   ): GeoObject[] | null {
     const deps = this.extractDeps(parsed.rhs, firstLabel, parsed.variable);
     this.validateSymbols(parsed.rhs, firstLabel, parsed.variable);
-    const result = this.evaluateRhs(parsed.rhs, deps);
-    if (!Array.isArray(result)) return null; // line∩line: a single point
-    if (result.length === 0) {
-      throw new Error('Intersection: the objects do not intersect');
+    const kinds = deps.map((dep) => this.getObject(dep).kind);
+    intersectionCandidateCount(kinds); // validates the pair (throws if unsupported)
+
+    // The points to record: the current intersection points, or — when a
+    // dependency does not exist (yet) — nothing at all, so every candidate
+    // is recorded nonexistent.
+    let points: (Point2 | null)[];
+    if (deps.some((dep) => this.isNullValued(dep))) {
+      if (kinds.filter((kind) => kind === 'circle').length === 0) {
+        // Single-point pair (line∩line, segment∩line): the ordinary
+        // single-object path handles it — planObject stores a definition
+        // with a nonexistent dependency as a nonexistent point.
+        return null;
+      }
+      points = [null, null];
+    } else {
+      const result = this.evaluateRhs(parsed.rhs, deps);
+      if (!Array.isArray(result)) {
+        // Single point (line∩line, segment∩line) — or nothing — goes
+        // through the ordinary single-object path.
+        return null;
+      }
+      points = [result[0] ?? null, result[1] ?? null];
     }
 
     // One mutation (one undo step) for all created points.
     this.recordMutation();
     const created: GeoObject[] = [];
     let label = firstLabel;
-    for (let i = 0; i < result.length; i++) {
+    for (let i = 0; i < points.length; i++) {
       // The first point is registered before the next auto label is drawn,
       // so the labels cannot collide.
       if (i > 0) label = this.nextAutoLabel(`${parsed.rhs}[${i + 1}]`);
       const rhs = `${parsed.rhs}[${i + 1}]`;
-      const plan = this.planObject(
-        { kind: 'expression', label: null, rhs, variable: null },
-        label,
-      );
       const object: GeoObject = {
         id: `obj_${this.nextId++}`,
         label,
-        kind: plan.kind,
+        kind: 'point',
         definition: `${label} = ${rhs}`,
         rhs,
-        deps: plan.deps,
-        value: plan.value,
+        deps: [...deps],
+        value: points[i] ?? null,
       };
       this.objects.set(object.id, object);
       this.byLabel.set(label, object.id);
       this.graph.addNode(object.id);
-      for (const dep of plan.deps) {
+      for (const dep of deps) {
         this.graph.addDependency(object.id, this.byLabel.get(dep)!);
       }
       created.push(object);
@@ -432,7 +521,9 @@ export class Kernel {
    * Move a **free** point (the interaction-layer primitive from the
    * architecture doc): recomputes every downstream object in topological
    * order. Dependent points are fixed by their definition and cannot be
-   * moved — use {@link Kernel.update} to redefine them instead.
+   * moved — use {@link Kernel.update} to redefine them instead, or
+   * {@link Kernel.moveAttachedPoint} to slide a point that is attached to
+   * a line, segment or circle along it.
    */
   movePoint(idOrLabel: string, x: number, y: number): void {
     const object = this.getObject(idOrLabel);
@@ -450,6 +541,80 @@ export class Kernel {
     }
     this.recordMutation();
     object.value = { kind: 'point', x, y };
+    this.recomputeDownstream(object.id);
+    this.notify();
+  }
+
+  /**
+   * True if the object is an *attached* point — defined as
+   * `Foot(object, x, y)` with numeric anchors on a line, segment or
+   * circle that currently exists — and can therefore be slid along its
+   * object with {@link Kernel.moveAttachedPoint}. Every other dependent
+   * point is fixed by its definition.
+   */
+  canMoveAlong(object: GeoObject): boolean {
+    if (object.kind !== 'point') return false;
+    const target = attachedFootTarget(object.rhs);
+    if (target === null) return false;
+    const id = this.byLabel.get(target);
+    if (id === undefined) return false;
+    const targetObject = this.objects.get(id);
+    if (!targetObject || targetObject.value === null) return false;
+    return (
+      targetObject.kind === 'line' ||
+      targetObject.kind === 'segment' ||
+      targetObject.kind === 'circle'
+    );
+  }
+
+  /**
+   * Move an *attached* point — one defined as `Foot(object, x, y)` — along
+   * the object it is attached to: the anchor becomes `(x, y)` and the
+   * point slides to the point of the object closest to them. For a
+   * segment the projection is clamped to the endpoints, so the point
+   * never leaves the segment; for a circle it travels around the circle
+   * towards the anchor.
+   *
+   * The stored definition is rewritten with the new anchor (so the
+   * position survives save/load), and everything downstream recomputes.
+   * The UI wraps a drag in a transaction, making the whole slide a single
+   * undo step. Throws for points that are not attached (see
+   * {@link Kernel.canMoveAlong}), for non-point objects, and for
+   * non-finite coordinates.
+   */
+  moveAttachedPoint(idOrLabel: string, x: number, y: number): void {
+    const object = this.getObject(idOrLabel);
+    if (object.kind !== 'point') {
+      throw new Error(`Cannot move "${object.label}": it is a ${object.kind}, not a point`);
+    }
+    const target = attachedFootTarget(object.rhs);
+    if (target === null) {
+      throw new Error(
+        `Cannot move "${object.label}" along an object: only points attached to a line, ` +
+          `segment or circle (Foot(...)) can be slid along it — edit its definition instead`,
+      );
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new Error('Coordinates must be finite numbers');
+    }
+    const targetObject = this.getObject(target);
+    if (
+      targetObject.value === null ||
+      (targetObject.kind !== 'line' &&
+        targetObject.kind !== 'segment' &&
+        targetObject.kind !== 'circle')
+    ) {
+      throw new Error(
+        `Cannot move "${object.label}": its object "${target}" no longer exists as a line, segment or circle`,
+      );
+    }
+    this.recordMutation();
+    const rhs = `Foot(${target}, ${formatNumber(x)}, ${formatNumber(y)})`;
+    // The definition carries the old rhs verbatim (it is the user's input,
+    // with or without a label); swap the rhs for the new anchor.
+    object.definition = object.definition.split(object.rhs).join(rhs);
+    object.rhs = rhs;
+    object.value = foot(targetObject.value, x, y);
     this.recomputeDownstream(object.id);
     this.notify();
   }
@@ -571,22 +736,48 @@ export class Kernel {
       };
     }
 
+    // An indexed intersection (`Intersection(a, b)[n]`) is a point that
+    // exists exactly while its intersection point exists. Evaluated
+    // specially: a missing index yields a nonexistent point instead of
+    // mathjs's "index out of range" error, so dragging the geometry
+    // through a non-intersecting configuration never breaks the kernel.
+    const indexed = INDEXED_INTERSECTION_PATTERN.exec(parsed.rhs);
+    if (indexed) {
+      const value = deps.some((dep) => this.isNullValued(dep))
+        ? null
+        : this.evalIndexedIntersection(indexed[1], Number(indexed[2]), deps);
+      return { kind: 'point', value, deps };
+    }
+
+    // A dependency that does not exist (yet): the new object cannot be
+    // evaluated. Its kind follows from the definition's head, and it is
+    // created nonexistent — recomputation brings it to life when the
+    // dependency does.
+    const missingDep = deps.find((dep) => this.isNullValued(dep));
+    if (missingDep !== undefined) {
+      return {
+        kind: kindForRhsHead(parsed.rhs, missingDep),
+        value: null,
+        deps,
+        measurement: measurementKind(parsed.rhs, 'number'),
+      };
+    }
+
     const value = this.evaluateRhs(parsed.rhs, deps);
+    if (value === null) {
+      // A bare Intersection whose result is nothing at all (parallel
+      // lines): the object exists, but has no value until they meet.
+      return { kind: 'point', value: null, deps };
+    }
     const kind = inferKind(value);
     // A bare measurement call (`Distance(...)` / `Angle(...)`) marks the
     // number object as a measurement, so the renderer can draw its mark.
     // The measured geometry is recovered from `deps` at render time.
-    const measurementMatch =
-      kind === 'number' ? MEASUREMENT_PATTERN.exec(parsed.rhs) : null;
     return {
       kind,
       value,
       deps,
-      measurement: measurementMatch
-        ? measurementMatch[1] === 'Angle'
-          ? 'angle'
-          : 'length'
-        : undefined,
+      measurement: measurementKind(parsed.rhs, kind),
     };
   }
 
@@ -726,8 +917,33 @@ export class Kernel {
   // Evaluation
   // -------------------------------------------------------------------------
 
-  private evaluateRhs(rhs: string, deps: string[]): ObjectValue {
-    return evaluateExpression(rhs, this.buildScope(deps)) as ObjectValue;
+  private evaluateRhs(rhs: string, deps: string[]): ObjectValue | null {
+    const indexed = INDEXED_INTERSECTION_PATTERN.exec(rhs);
+    if (indexed) {
+      return this.evalIndexedIntersection(indexed[1], Number(indexed[2]), deps);
+    }
+    return evaluateExpression(rhs, this.buildScope(deps)) as ObjectValue | null;
+  }
+
+  /**
+   * The n-th (1-based) point of `Intersection(args)` — or `null` when it
+   * does not exist (the objects do not meet, or meet in fewer points).
+   * The inner intersection is evaluated through mathjs like any other
+   * expression; only the indexing is intercepted, because mathjs turns a
+   * missing index into an "index out of range" error instead of a value.
+   */
+  private evalIndexedIntersection(
+    argsSource: string,
+    index: number,
+    deps: string[],
+  ): Point2 | null {
+    const result = evaluateExpression(`Intersection(${argsSource})`, this.buildScope(deps));
+    if (Array.isArray(result)) {
+      const point = result[index - 1];
+      return isPoint(point) ? point : null;
+    }
+    if (isPoint(result)) return index === 1 ? result : null;
+    return null; // parallel lines, a miss, or nothing
   }
 
   private buildScope(deps: string[]): Record<string, unknown> {
@@ -783,8 +999,23 @@ export class Kernel {
     for (const id of this.graph.downstreamOf(rootId)) {
       const object = this.objects.get(id);
       if (!object || object.kind === 'function') continue; // functions are lazy
+      // Nonexistence propagates: an object that depends on something that
+      // does not exist (a missing intersection point) does not exist
+      // either — without evaluating, and without erroring. It springs back
+      // to life when the dependency does (topological order guarantees the
+      // dependencies are already up to date here).
+      if (object.deps.some((dep) => this.isNullValued(dep))) {
+        object.value = null;
+        continue;
+      }
       object.value = this.evaluateRhs(object.rhs, object.deps);
     }
+  }
+
+  /** True if the object behind `label` exists but currently has no value. */
+  private isNullValued(label: string): boolean {
+    const id = this.byLabel.get(label);
+    return id !== undefined && this.objects.get(id)?.value === null;
   }
 
   // -------------------------------------------------------------------------
@@ -960,4 +1191,53 @@ function inferKind(value: unknown): ObjectKind {
   if (typeof value === 'number') return 'number';
   if (Array.isArray(value) && value.every(isPoint)) return 'points';
   throw new Error(`Unsupported result type in definition: ${String(value)}`);
+}
+
+/**
+ * The number of candidate intersection points a bare `Intersection(a, b)`
+ * definition creates: two for pairs involving a circle (line∩circle,
+ * circle∩circle, segment∩circle — a line or segment can miss a circle
+ * entirely), one for line∩line and segment∩line. Throws for unsupported
+ * combinations (two segments, non-geometry arguments).
+ */
+function intersectionCandidateCount(kinds: ObjectKind[]): number {
+  const isCurve = (kind: ObjectKind): boolean =>
+    kind === 'line' || kind === 'segment' || kind === 'circle';
+  if (kinds.length !== 2 || !kinds.every(isCurve)) {
+    throw new Error('Intersection: supported for lines, segments and circles');
+  }
+  if (kinds[0] === 'segment' && kinds[1] === 'segment') {
+    throw new Error('Intersection: two segments are not supported');
+  }
+  return kinds.includes('circle') ? 2 : 1;
+}
+
+/**
+ * The kind a definition produces, inferred from its head — used when the
+ * definition cannot be evaluated because a dependency does not exist (yet).
+ * Throws when the head is not a vocabulary call whose result kind is known
+ * without evaluating it.
+ */
+function kindForRhsHead(rhs: string, missingDep: string): ObjectKind {
+  // A bare `Intersection(a, b)` is a point (a list result is split into
+  // point objects before planning ever sees it).
+  if (INTERSECTION_PATTERN.test(rhs)) return 'point';
+  for (const [pattern, kind] of RHS_HEAD_KINDS) {
+    if (pattern.test(rhs)) return kind;
+  }
+  throw new Error(
+    `Cannot define "${rhs}" while "${missingDep}" does not exist — ` +
+      `the definition can only be evaluated once the intersection appears`,
+  );
+}
+
+/**
+ * The measurement kind a bare `Distance(...)` / `Angle(...)` definition
+ * marks (see {@link MEASUREMENT_PATTERN}), if any — restricted to number
+ * objects, so a non-number kind never picks up a measurement mark.
+ */
+function measurementKind(rhs: string, kind: ObjectKind): 'length' | 'angle' | undefined {
+  if (kind !== 'number') return undefined;
+  const match = MEASUREMENT_PATTERN.exec(rhs);
+  return match ? (match[1] === 'Angle' ? 'angle' : 'length') : undefined;
 }

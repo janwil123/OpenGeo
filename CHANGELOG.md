@@ -5,6 +5,67 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Points attached to an object can be moved along it.** A point placed
+  on a line, segment or circle (the point tool's `Foot(...)` attachment)
+  can be dragged: it slides along the object towards the pointer, staying
+  on it — for a segment the slide is clamped to the endpoints, so the
+  point never leaves the segment; on a circle it travels around the circle.
+  The point's definition is rewritten with the new anchor (the position
+  survives save/load), dependents recompute, and a whole drag undoes as
+  one step. New kernel API: `moveAttachedPoint(idOrLabel, x, y)` and
+  `canMoveAlong(object)`; points whose anchor references other objects,
+  and other dependent points, stay fixed by their definition.
+- The point tool attaches points to **segments** as well: `Foot(segment,
+  x, y)` projects onto the segment with the projection clamped to its
+  endpoints (new segment support in `Foot`).
+- A segment can be intersected with a circle and with a line: the segment
+  acts as a line — the meeting is computed on its supporting line — but
+  only the points that lie *on the segment* count as existing; the others
+  stay nonexistent until the segment is extended over them. The canvas
+  intersection tool accepts segments (two segments are still rejected).
+
+### Changed
+
+- The **line tool's rubber-band preview** shows the full line through the
+  first point and the cursor, clipped to the viewport — the preview looks
+  like the line it will create. The segment and midpoint tools keep their
+  segment preview.
+- **Intersections are dynamic; intersection points can be nonexistent.**
+  Following GeoGebra, an intersection that does not exist is recorded as a
+  *nonexistent* point (`value: null`) instead of being rejected:
+  - `Intersection(a, b)` on objects that do not meet (a line outside a
+    circle, parallel lines, a segment missing its circle) creates its
+    candidate points anyway — nothing is drawn for them, and they appear
+    as soon as the geometry intersects again. Both candidates of a circle
+    pair always exist as objects, so a point is there when a tangent
+    configuration becomes a secant.
+  - Moving the geometry out of intersection makes the points disappear
+    from the canvas; moving it back brings them to life at their new
+    positions.
+  - Nonexistence propagates to dependent objects (a midpoint of a missing
+    point is missing too) and recomputes to life when the point does.
+    New definitions on a nonexistent point are allowed: their kind follows
+    from the definition's head and they start nonexistent. Functions are
+    lazy and stay definable; the renderer plots nothing for a function
+    whose dependency is missing.
+  - Nonexistent points are not drawn, pickable, draggable or snap targets;
+    the algebra pane lists them dimmed with a *does not exist* note. They
+    serialize as their indexed definition and replay as nonexistent until
+    the geometry intersects. The tkz-euclide export skips them with a
+    comment.
+
+### Fixed
+
+- Dragging a point is no longer blocked when a downstream intersection
+  becomes empty: the kernel used to throw ("Index out of range" from the
+  empty intersection list, "the lines are parallel") mid-recompute,
+  leaving the dragged point moved but its dependents stale and the view
+  un-notified.
+
 ## [0.1.4] - 2026-12-20
 
 ### Added

@@ -116,8 +116,16 @@ export interface GeoObject {
   rhs: string;
   /** Labels of objects referenced by `rhs` (dependency edges). */
   deps: string[];
-  /** The computed value. */
-  value: ObjectValue;
+  /**
+   * The computed value — or `null` when the object does not currently
+   * exist. Only intersection points can be nonexistent: a point defined as
+   * `Intersection(a, b)[n]` has no value while the objects do not meet
+   * (parallel lines, a line outside a circle, a segment missing its
+   * circle, …). The object is recorded and keeps recomputing, so the point
+   * appears again as soon as the geometry intersects; nonexistence also
+   * propagates to everything that depends on it (see the kernel README).
+   */
+  value: ObjectValue | null;
   /** CAS metadata (only for objects created by CAS commands). */
   cas?: CasMetadata;
   /**

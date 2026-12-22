@@ -45,6 +45,13 @@ describe('formatMeasurement', () => {
   it('passes non-finite values through', () => {
     expect(formatMeasurement(measurement(Infinity, 'length'))).toBe('Infinity');
   });
+
+  it('renders a nonexistent measurement as an em dash', () => {
+    // A measurement whose geometry does not exist (a missing intersection)
+    // has no value — the UI shows an em dash instead of "null".
+    const missing: GeoObject = { ...measurement(0, 'length'), value: null };
+    expect(formatMeasurement(missing)).toBe('—');
+  });
 });
 
 describe('formatDisplay', () => {

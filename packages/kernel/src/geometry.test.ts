@@ -27,6 +27,8 @@ import {
   intersectCircles,
   intersectLineCircle,
   intersectLines,
+  intersectSegmentCircle,
+  intersectSegmentLine,
   isCircle,
   isLine,
   isPoint,
@@ -236,8 +238,37 @@ describe('foot', () => {
     const degenerate: Line2 = { kind: 'line', a: 0, b: 0, c: 0 };
     expect(() => foot(degenerate, 1, 2)).toThrow(/degenerate/i);
     expect(() => foot({ kind: 'line', a: 0, b: 1, c: 0 } as never, 1, '2' as never)).toThrow(
-      /line or circle and two numbers/i,
+      /line, segment or circle and two numbers/i,
     );
+  });
+
+  it('projects onto a segment, clamped to its endpoints', () => {
+    const s = segment(
+      { kind: 'point', x: 0, y: 0 },
+      { kind: 'point', x: 4, y: 0 },
+    );
+    // Above the middle: straight down onto the segment.
+    expect(foot(s, 2, 5)).toEqual({ kind: 'point', x: 2, y: 0 });
+    // Beyond the right endpoint: clamped to it — the foot never leaves
+    // the segment.
+    expect(foot(s, 7, 3)).toEqual({ kind: 'point', x: 4, y: 0 });
+    // Beyond the left endpoint: clamped to it.
+    expect(foot(s, -3, 3)).toEqual({ kind: 'point', x: 0, y: 0 });
+  });
+
+  it('projects onto a diagonal segment (clamped at B)', () => {
+    // Segment (0, 0) → (2, 2) along y = x.
+    const diag = segment(A, B);
+    // (1, 0) projects to (0.5, 0.5) — inside the segment.
+    const inside = foot(diag, 1, 0);
+    expect(inside.x).toBeCloseTo(0.5);
+    expect(inside.y).toBeCloseTo(0.5);
+    // (5, 0) projects to (2.5, 2.5) — beyond B, clamped to it.
+    expect(foot(diag, 5, 0)).toEqual(B);
+  });
+
+  it('returns the single point of a degenerate segment', () => {
+    expect(foot(segment(A, A), 3, 4)).toEqual(A);
   });
 
   it('projects a point onto a circle (radial projection)', () => {
@@ -403,10 +434,12 @@ describe('intersect (dispatch)', () => {
     expect(isPoint(result)).toBe(true);
   });
 
-  it('throws for parallel lines', () => {
+  it('returns null for parallel lines', () => {
     const l1: Line2 = { kind: 'line', a: 1, b: 0, c: 0 };
     const l2: Line2 = { kind: 'line', a: 1, b: 0, c: 3 };
-    expect(() => intersect(l1, l2)).toThrow(/parallel/i);
+    // Parallel lines do not meet — null, not an error: intersections are
+    // dynamic, and the kernel records the point as nonexistent.
+    expect(intersect(l1, l2)).toBeNull();
   });
 
   it('returns arrays for line-circle in either order', () => {
@@ -423,6 +456,96 @@ describe('intersect (dispatch)', () => {
   });
 
   it('rejects unsupported kinds', () => {
-    expect(() => intersect(segment(A, B), segment(A, B))).toThrow(/lines and circles/i);
+    expect(() => intersect(segment(A, B), segment(A, B))).toThrow(
+      /lines, segments and circles/i,
+    );
+  });
+});
+
+describe('intersectSegmentLine', () => {
+  // Segment (0, 0) → (4, 0) along the x-axis.
+  const s = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 0, y: 0 }, p2: { kind: 'point' as const, x: 4, y: 0 } };
+
+  it('finds the point where the line meets the segment', () => {
+    const vertical: Line2 = { kind: 'line', a: 1, b: 0, c: 2 }; // x = 2, inside the segment
+    const p = intersectSegmentLine(s, vertical);
+    expect(p).not.toBeNull();
+    expect(p!.x).toBeCloseTo(2);
+    expect(p!.y).toBeCloseTo(0);
+  });
+
+  it('returns null when the meeting point lies outside the segment', () => {
+    const l: Line2 = { kind: 'line', a: 1, b: 0, c: 6 }; // x = 6 — beyond (4, 0)
+    expect(intersectSegmentLine(s, l)).toBeNull();
+  });
+
+  it('returns null for parallel lines', () => {
+    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 3 }; // y = 3 — parallel to the segment
+    expect(intersectSegmentLine(s, l)).toBeNull();
+  });
+
+  it('includes the endpoints', () => {
+    const atEnd: Line2 = { kind: 'line', a: 1, b: 0, c: 4 }; // x = 4 — through (4, 0)
+    expect(intersectSegmentLine(s, atEnd)).not.toBeNull();
+  });
+
+  it('returns null for a degenerate segment', () => {
+    const degenerate = { kind: 'segment' as const, p1: A, p2: A };
+    const l: Line2 = { kind: 'line', a: 1, b: 0, c: 0 };
+    expect(intersectSegmentLine(degenerate, l)).toBeNull();
+  });
+
+  it('is dispatched through intersect in either argument order', () => {
+    const l: Line2 = { kind: 'line', a: 1, b: 0, c: 2 };
+    expect(intersect(s, l)).not.toBeNull();
+    expect(intersect(l, s)).not.toBeNull();
+  });
+});
+
+describe('intersectSegmentCircle', () => {
+  // Unit circle at the origin; the segment (0.5, 0) → (2, 0) starts inside
+  // the circle and ends outside it.
+  const c: Circle2 = { kind: 'circle', center: A, radius: 1 };
+  const s = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 0.5, y: 0 }, p2: { kind: 'point' as const, x: 2, y: 0 } };
+
+  it('finds only the meeting points that lie on the segment', () => {
+    // y = 0 meets the circle at (±1, 0); the segment starts at x = 0.5, so
+    // only (1, 0) counts.
+    const pts = intersectSegmentCircle(s, c);
+    expect(pts).toHaveLength(1);
+    expect(pts[0].x).toBeCloseTo(1);
+    expect(pts[0].y).toBeCloseTo(0);
+  });
+
+  it('finds both points for a chord fully inside the segment', () => {
+    const wide = { kind: 'segment' as const, p1: { kind: 'point' as const, x: -2, y: 0 }, p2: { kind: 'point' as const, x: 2, y: 0 } };
+    const pts = intersectSegmentCircle(wide, c);
+    expect(pts).toHaveLength(2);
+    // Angle order on the circle: (1, 0) at 0° before (−1, 0) at 180°.
+    expect(pts[0].x).toBeCloseTo(1);
+    expect(pts[1].x).toBeCloseTo(-1);
+  });
+
+  it('finds nothing when the supporting line misses the circle', () => {
+    const high = { kind: 'segment' as const, p1: { kind: 'point' as const, x: -2, y: 5 }, p2: { kind: 'point' as const, x: 2, y: 5 } };
+    expect(intersectSegmentCircle(high, c)).toHaveLength(0);
+  });
+
+  it('finds the tangent point', () => {
+    const tangent = { kind: 'segment' as const, p1: { kind: 'point' as const, x: -2, y: 1 }, p2: { kind: 'point' as const, x: 2, y: 1 } };
+    const pts = intersectSegmentCircle(tangent, c);
+    expect(pts).toHaveLength(1);
+    expect(pts[0].x).toBeCloseTo(0);
+    expect(pts[0].y).toBeCloseTo(1);
+  });
+
+  it('returns nothing for a degenerate segment', () => {
+    const degenerate = { kind: 'segment' as const, p1: A, p2: A };
+    expect(intersectSegmentCircle(degenerate, c)).toHaveLength(0);
+  });
+
+  it('is dispatched through intersect in either argument order', () => {
+    expect(intersect(s, c)).toHaveLength(1);
+    expect(intersect(c, s)).toHaveLength(1);
   });
 });

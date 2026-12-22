@@ -120,6 +120,8 @@ const MEASUREMENT_DECIMALS = 2;
  * of decimals — measurement values are read at a glance.
  */
 export function formatMeasurement(object: GeoObject): string {
+  // A nonexistent measurement (its geometry does not exist) has no value.
+  if (object.value === null) return '—';
   let value: string;
   if (typeof object.value !== 'number' || !Number.isFinite(object.value)) {
     value = String(object.value);

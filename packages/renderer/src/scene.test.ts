@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GeoObject } from 'kernel';
 import { clipLineToBounds, renderObjects, type Primitive } from './scene.js';
 import type { Size, Viewport } from './viewport.js';
@@ -418,5 +418,39 @@ describe('renderObjects — hidden objects', () => {
     expect(rendered).toHaveLength(1);
     expect(rendered[0].id).toBe(d.id);
     expect(rendered[0].primitives).toHaveLength(0);
+  });
+});
+
+describe('renderObjects — nonexistent objects', () => {
+  it('draws nothing for a point whose intersection does not exist', () => {
+    const rendered = renderObjects([object('point', null)], VP, SIZE);
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0].primitives).toHaveLength(0);
+  });
+
+  it('draws nothing for a propagated nonexistent object (line, segment, circle)', () => {
+    const rendered = renderObjects(
+      [object('line', null), object('segment', null), object('circle', null)],
+      VP,
+      SIZE,
+    );
+    for (const r of rendered) {
+      expect(r.primitives).toHaveLength(0);
+    }
+  });
+
+  it('plots nothing for a function that depends on a nonexistent point', () => {
+    const missing = object('point', null);
+    const fn = object('function', {
+      kind: 'function',
+      variable: 'x',
+      expression: 'x^2',
+    });
+    fn.deps = [missing.label];
+    const evalFunction = vi.fn(() => 1);
+    const rendered = renderObjects([missing, fn], VP, SIZE, { evalFunction });
+    expect(rendered[1].primitives).toHaveLength(0);
+    // The function is never sampled while its dependency is missing.
+    expect(evalFunction).not.toHaveBeenCalled();
   });
 });

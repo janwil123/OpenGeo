@@ -212,8 +212,9 @@ body {
 
 /* Objects */
 
-/* Only free points can be grabbed; dependent points are fixed by definition. */
-.object.free-point {
+/* Free points and points attached to an object can be grabbed; other
+   dependent points are fixed by definition. */
+.object.movable-point {
   cursor: grab;
 }
 
@@ -768,6 +769,18 @@ body {
 
 .object-row.hidden-object {
   opacity: 0.5;
+}
+
+/* Nonexistent objects (a missing intersection point, or something that
+   depends on one): recorded, recomputed, but currently valueless — dimmed
+   like hidden objects, with an italic "does not exist" value. */
+.object-row.nonexistent {
+  opacity: 0.55;
+}
+
+.nonexistent-value {
+  font-style: italic;
+  color: var(--muted);
 }
 
 .row-error {

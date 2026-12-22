@@ -133,7 +133,7 @@ function ObjectRow({
 
   return (
     <div
-      className={`object-row${selected ? ' selected' : ''}${object.hidden ? ' hidden-object' : ''}`}
+      className={`object-row${selected ? ' selected' : ''}${object.hidden ? ' hidden-object' : ''}${object.value === null ? ' nonexistent' : ''}`}
       onClick={onSelect}
       title={object.deps.length > 0 ? `depends on: ${object.deps.join(', ')}` : undefined}
     >
@@ -167,7 +167,14 @@ function ObjectRow({
       ) : (
         <>
           <span className="value">
-            {object.measurement ? (
+            {object.value === null ? (
+              <span
+                className="nonexistent-value"
+                title="Does not exist — the intersection is empty; the point reappears when the geometry intersects again"
+              >
+                does not exist
+              </span>
+            ) : object.measurement ? (
               formatMeasurement(object)
             ) : Array.isArray(object.value) ? (
               object.value.length === 0 ? (
@@ -187,7 +194,7 @@ function ObjectRow({
           </span>
           <span className="definition">
             <code>{object.definition}</code>
-            {segmentLength && (
+            {segmentLength && segmentLength.value !== null && (
               <span className="segment-length" title={`Length of ${object.label}`}>
                 |{segmentEndpointLabel(object)}| = {formatMeasurement(segmentLength)}
               </span>
@@ -257,9 +264,35 @@ function EyeIcon({ hidden }: { hidden: boolean }) {
 
 /** Editable coordinates for a *free* point; dependent points show a badge. */
 function PointControls({ object }: { object: GeoObject }) {
-  const point = object.value as Point2;
+  const point = object.value as Point2 | null;
+
+  if (point === null) {
+    // A nonexistent point (its intersection is empty) has no coordinates —
+    // it reappears with values when the geometry intersects again.
+    return (
+      <span
+        className="dependent-badge"
+        title="Does not exist — the intersection is empty; the point reappears when the geometry intersects again"
+      >
+        does not exist
+      </span>
+    );
+  }
 
   if (object.deps.length > 0) {
+    if (kernel.canMoveAlong(object)) {
+      // Attached to a line, segment or circle: dragging it on the canvas
+      // slides it along the object (a segment clamps the slide to its
+      // endpoints).
+      return (
+        <span
+          className="dependent-badge"
+          title={`Attached to ${object.deps.join(', ')} — drag it on the canvas to move it along the object`}
+        >
+          on {object.deps.join(', ')}
+        </span>
+      );
+    }
     return (
       <span
         className="dependent-badge"
