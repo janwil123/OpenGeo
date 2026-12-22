@@ -12,14 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Arithmetic on lengths — pipe notation.** `|AB|` is a segment's length:
   two point labels expand to `Distance(A, B)`, a single label to
   `Distance(s)` (e.g. a segment). Usable anywhere an expression is
-  accepted — `x = |AB| / |BC|`, `f(t) = |AB| * t`, `kernel.evaluate('|AB|')`
-  — with full reactivity (move a point, the number follows) and save/load;
-  definitions keep the notation you typed.
-- **Definition input in the algebra pane.** The input at the bottom of the
-  sidebar creates objects: type any definition the kernel accepts —
-  points, lines, numbers, functions, CAS commands, bare expressions — and
-  press Enter (previously only the canvas tools could create objects).
-  Errors show inline until the next successful definition.
+  accepted — `x = |AB| / |BC|` in the input bar, `f(t) = |AB| * t`,
+  `kernel.evaluate('|AB|')` — with full reactivity (move a point, the
+  number follows) and save/load; definitions keep the notation you typed.
 
 ### Changed
 

@@ -155,7 +155,7 @@ function App() {
         <input
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Try:  A = Point(1, 2)   ·   f(x) = x^2   ·   g(x) = Derivative(f)   ·   L = Line(A, B)   ·   c = Circle(A, 5)"
+          placeholder="Try:  A = Point(1, 2)   ·   f(x) = x^2   ·   g(x) = Derivative(f)   ·   L = Line(A, B)   ·   c = Circle(A, 5)   ·   x = |AB| / |BC|"
           spellCheck={false}
           autoComplete="off"
         />

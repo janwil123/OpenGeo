@@ -13,8 +13,7 @@ language; drag them around and watch every dependent construction follow.
   `M = Midpoint(A, B)`, plus a geometry vocabulary (`Line`, `Segment`,
   `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Distance`,
   `Rotate`, `Slider`, …); `|AB|` is pipe shorthand for a length, so
-  `x = |AB| / |BC|` just works. Type definitions in the algebra pane's
-  input.
+  `x = |AB| / |BC|` just works. Type any definition in the input bar.
 - **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor`, kept reactive through placeholder substitution.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,

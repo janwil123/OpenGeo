@@ -97,6 +97,5 @@
       tool with an angle popover accepting numbers, slider references and
       expressions; LaTeX-style Greek names (`\alpha` → α) resolve in inputs
 - [x] Arithmetic on numbers: `|AB|` pipe shorthand for lengths
-      (`|AB|` → `Distance(A, B)`, `|s|` → `Distance(s)`) in any
-      definition, and a definition input at the bottom of the algebra pane
-      — type `x = |AB| / |BC|` and press Enter
+      (`|AB|` → `Distance(A, B)`, `|s|` → `Distance(s)`) in any definition
+      — `x = |AB| / |BC|` in the input bar

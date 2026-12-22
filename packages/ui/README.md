@@ -1,8 +1,8 @@
 # OpenGeo — UI
 
-The web interface (React + Vite): an interactive 2D canvas plus an algebra
-sidebar, both driven by the headless [kernel](../kernel) and
-[renderer](../renderer) packages.
+The web interface (React + Vite): an interactive 2D canvas, an algebra
+sidebar and an input bar for definitions, all driven by the headless
+[kernel](../kernel) and [renderer](../renderer) packages.
 
 ## Features
 
@@ -60,12 +60,6 @@ sidebar, both driven by the headless [kernel](../kernel) and
 - **Cursor readout** — world coordinates under the pointer
 
 ### Algebra sidebar
-- **Define objects** — the input at the bottom of the sidebar: type any
-  definition and press Enter. `A = Point(1, 2)`, `f(x) = x^2`,
-  `L = Line(A, B)`, `M = Midpoint(A, B)`, `c = Circle(A, 5)`, bare
-  expressions (auto-labeled), numbers — plus the full geometry vocabulary.
-  `|AB|` is the pipe shorthand for a segment's length, so arithmetic reads
-  naturally: `x = |AB| / |BC|` (errors show inline until fixed)
 - **CAS commands**: `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor` — derivatives/integrals plot automatically and stay
   reactive when the underlying objects move
@@ -82,6 +76,15 @@ sidebar, both driven by the headless [kernel](../kernel) and
   dimmed with a *does not exist* note; the point reappears with a value as
   soon as the geometry intersects again
 - Inline errors for invalid definitions (unknown symbols, cycles, …)
+
+### Input bar
+- **Define objects** — the input line below the canvas: type any definition
+  and press Enter (or click **Add**). `A = Point(1, 2)`, `f(x) = x^2`,
+  `L = Line(A, B)`, `M = Midpoint(A, B)`, `c = Circle(A, 5)`, bare
+  expressions (auto-labeled), numbers — plus the full geometry vocabulary.
+  `|AB|` is the pipe shorthand for a segment's length, so arithmetic reads
+  naturally: `x = |AB| / |BC|`. Errors show just above the bar until the
+  next successful definition.
 
 ### File operations (header)
 - **Save** (💾) — downloads the construction in the native `.geo` format: one

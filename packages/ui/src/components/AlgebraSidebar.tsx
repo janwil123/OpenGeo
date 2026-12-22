@@ -73,51 +73,7 @@ export function AlgebraSidebar({
           ))}
         </section>
       )}
-      {open && <DefinitionForm />}
     </aside>
-  );
-}
-
-/**
- * The definition input: type any definition — `x = |AB| / |BC|`,
- * `r = 2.5`, `f(x) = x^2`, a bare expression — and press Enter to create
- * the object (`|AB|` is the pipe shorthand for a segment's length).
- * Errors show inline until the next successful definition.
- */
-function DefinitionForm() {
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = value.trim();
-    if (trimmed.length === 0) return;
-    try {
-      kernel.define(trimmed);
-      setValue('');
-      setError(null);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
-
-  return (
-    <form className="define-form" onSubmit={submit}>
-      <input
-        className="define-input"
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-          if (error) setError(null);
-        }}
-        placeholder="Define:  x = |AB| / |BC|"
-        spellCheck={false}
-        autoComplete="off"
-        aria-label="Define a new object"
-        title="Type any definition and press Enter — |AB| is a segment's length"
-      />
-      {error && <span className="row-error">{error}</span>}
-    </form>
   );
 }
 
