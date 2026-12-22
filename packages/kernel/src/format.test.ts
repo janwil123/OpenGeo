@@ -55,9 +55,11 @@ describe('formatMeasurement', () => {
 });
 
 describe('formatDisplay', () => {
-  it('keeps six decimals for coordinates', () => {
-    expect(formatDisplay(1 / 3)).toBe('0.333333');
+  it('keeps two decimals, trimming trailing zeros', () => {
+    expect(formatDisplay(1 / 3)).toBe('0.33');
+    expect(formatDisplay(0.1234)).toBe('0.12');
     expect(formatDisplay(2)).toBe('2');
+    expect(formatDisplay(2.5)).toBe('2.5');
   });
 });
 

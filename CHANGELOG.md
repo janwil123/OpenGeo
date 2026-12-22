@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   press Enter (previously only the canvas tools could create objects).
   Errors show inline until the next successful definition.
 
+### Changed
+
+- Numbers shown on screen are rounded to two decimals — coordinates, line
+  equations, radii, computed values and the slider widgets. Full precision
+  stays internal: serialization, the kernel and the tkz-euclide export keep
+  every significant digit.
+
 ## [0.1.6] - 2026-12-22
 
 ### Added

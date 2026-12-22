@@ -34,10 +34,11 @@ export function formatNumber(value: number): string {
 
 /**
  * Decimal places kept when a number is shown to the user (coordinates,
- * radii, …). Full `formatNumber` precision (12 significant digits) is meant
- * for serialization round-trips, not for reading.
+ * radii, computed values, …). Two decimals keep the readouts scannable;
+ * full `formatNumber` precision (12 significant digits) is meant for
+ * serialization round-trips and exports — never for reading.
  */
-const DISPLAY_DECIMALS = 6;
+const DISPLAY_DECIMALS = 2;
 
 /**
  * Format a number for human display: rounded to a fixed number of decimal
@@ -110,7 +111,7 @@ export function formatValue(value: unknown, label?: string): string {
 /**
  * Decimal places kept when a measurement (length/angle) is shown to the
  * user. Lengths and angles are read at a glance, so two decimals suffice —
- * full display precision (see `formatDisplay`) is meant for coordinates.
+ * the same precision as any other displayed number (see `formatDisplay`).
  */
 const MEASUREMENT_DECIMALS = 2;
 
