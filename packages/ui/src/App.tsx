@@ -21,6 +21,7 @@ import { loadConstruction, serializeConstruction } from 'kernel';
 import { toTkzEuclid } from 'renderer';
 import { AlgebraSidebar } from './components/AlgebraSidebar';
 import { Canvas } from './components/Canvas';
+import { SettingsMenu } from './components/SettingsMenu';
 import { getKernelVersion, kernel, subscribeKernel } from './kernelStore';
 import { APP_VERSION } from 'virtual:app-version';
 import './App.css';
@@ -32,6 +33,7 @@ function App() {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Clear the selection if the selected object was removed (e.g. cascade delete).
@@ -110,6 +112,20 @@ function App() {
             </h1>
           </div>
           <div className="file-actions">
+            <div className="settings-menu-container">
+              <button
+                type="button"
+                className="settings-button"
+                onClick={() => setShowSettingsMenu(!showSettingsMenu)}
+                title="Settings"
+                aria-label="Open settings menu"
+              >
+                ⚙️
+              </button>
+              {showSettingsMenu && (
+                <SettingsMenu onClose={() => setShowSettingsMenu(false)} />
+              )}
+            </div>
             <button
               type="button"
               onClick={handleSave}

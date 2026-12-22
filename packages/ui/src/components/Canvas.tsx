@@ -57,6 +57,7 @@ import {
   type Viewport,
 } from 'renderer';
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
+import { settingsStore } from '../settingsStore';
 import { RotateDraft } from './RotateDraft';
 import { SliderDraft, SliderOverlay } from './SliderControls';
 import { TextDraft, TextOverlay } from './TextControls';
@@ -169,6 +170,7 @@ const TOOLS: ToolDef[] = [
     title: 'Select / Move — drag points, drag empty space to pan',
     hint: '',
   },
+  // Point group: point, midpoint, intersection, rotate
   {
     id: 'point',
     icon: (
@@ -178,6 +180,64 @@ const TOOLS: ToolDef[] = [
     ),
     title: 'Point — click to place a point; on a line, segment or circle it attaches to it (two crossing lines: their intersection)',
     hint: 'Point: click to place — on a line, segment or circle it attaches (two lines: intersection)',
+  },
+  {
+    id: 'midpoint',
+    icon: (
+      <ToolIcon>
+        <line x1="4" y1="16.5" x2="20" y2="7.5" {...ICON_STROKE} />
+        {dot(4, 16.5, 1.7)}
+        {dot(20, 7.5, 1.7)}
+        {dot(12, 12, 2.4)}
+      </ToolIcon>
+    ),
+    title: 'Midpoint — click two points, or click a segment',
+    hint: 'Midpoint: click two points, or click a segment',
+  },
+  {
+    id: 'intersection',
+    icon: (
+      <ToolIcon>
+        <line x1="3" y1="19.5" x2="21" y2="4.5" {...ICON_STROKE} />
+        <line x1="3" y1="4.5" x2="21" y2="19.5" {...ICON_STROKE} />
+        {dot(12, 12, 2.4)}
+      </ToolIcon>
+    ),
+    title: 'Intersection — click two lines, segments or circles',
+    hint: 'Intersection: click two lines, segments or circles',
+  },
+  {
+    id: 'rotate',
+    icon: (
+      <ToolIcon>
+        {/* The point (bottom left) rotates around the center to the top
+            right, along the dashed arc. */}
+        <path
+          d="M 6.7 17.3 A 7.5 7.5 0 0 1 17.3 6.7"
+          {...ICON_STROKE}
+          strokeWidth="1.4"
+          strokeDasharray="2.5 2.5"
+        />
+        <circle cx="12" cy="12" r="1.7" {...ICON_STROKE} strokeWidth="1.4" />
+        <circle cx="6.7" cy="17.3" r="1.9" fill="currentColor" stroke="none" />
+        <circle cx="17.3" cy="6.7" r="1.9" fill="currentColor" stroke="none" />
+      </ToolIcon>
+    ),
+    title: 'Rotate — click the point to rotate, then the center; enter the angle (degrees, a slider, or an expression)',
+    hint: 'Rotate: click the point, then the center of rotation — then the angle',
+  },
+  // Line group: segment, line, parallel, perpendicular
+  {
+    id: 'segment',
+    icon: (
+      <ToolIcon>
+        <line x1="5" y1="17" x2="19" y2="7" {...ICON_STROKE} />
+        {dot(5, 17, 2.3)}
+        {dot(19, 7, 2.3)}
+      </ToolIcon>
+    ),
+    title: 'Segment — click two endpoints',
+    hint: 'Segment: click two endpoints',
   },
   {
     id: 'line',
@@ -192,17 +252,29 @@ const TOOLS: ToolDef[] = [
     hint: 'Line: click two points',
   },
   {
-    id: 'segment',
+    id: 'parallel',
     icon: (
       <ToolIcon>
-        <line x1="5" y1="17" x2="19" y2="7" {...ICON_STROKE} />
-        {dot(5, 17, 2.3)}
-        {dot(19, 7, 2.3)}
+        <line x1="3" y1="9.5" x2="21" y2="3.5" {...ICON_STROKE} />
+        <line x1="3" y1="16.5" x2="21" y2="10.5" {...ICON_STROKE} />
       </ToolIcon>
     ),
-    title: 'Segment — click two endpoints',
-    hint: 'Segment: click two endpoints',
+    title: 'Parallel — click a line or segment, then a point',
+    hint: 'Parallel: click a line or segment, then a point',
   },
+  {
+    id: 'perpendicular',
+    icon: (
+      <ToolIcon>
+        <line x1="3" y1="17" x2="21" y2="17" {...ICON_STROKE} />
+        <line x1="12" y1="21" x2="12" y2="3" {...ICON_STROKE} />
+        <path d="M12 14 L15 14 L15 17" {...ICON_STROKE} strokeWidth="1.4" />
+      </ToolIcon>
+    ),
+    title: 'Perpendicular — click a line or segment, then a point',
+    hint: 'Perpendicular: click a line or segment, then a point',
+  },
+  // Circle group: circle, circle3
   {
     id: 'circle',
     icon: (
@@ -228,31 +300,33 @@ const TOOLS: ToolDef[] = [
     title: 'Circle through three points — click three points',
     hint: 'Circle through three points: click three points',
   },
+  // Text and parametric group: text, slider
   {
-    id: 'intersection',
+    id: 'text',
     icon: (
       <ToolIcon>
-        <line x1="3" y1="19.5" x2="21" y2="4.5" {...ICON_STROKE} />
-        <line x1="3" y1="4.5" x2="21" y2="19.5" {...ICON_STROKE} />
-        {dot(12, 12, 2.4)}
+        {/* A formula box: rounded rectangle with a fraction bar. */}
+        <rect x="3.5" y="6.5" width="17" height="11" rx="2.5" {...ICON_STROKE} />
+        <line x1="7.5" y1="12" x2="16.5" y2="12" {...ICON_STROKE} strokeWidth="1.4" />
+        <circle cx="12" cy="9.4" r="0.9" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="14.6" r="0.9" fill="currentColor" stroke="none" />
       </ToolIcon>
     ),
-    title: 'Intersection — click two lines, segments or circles',
-    hint: 'Intersection: click two lines, segments or circles',
+    title: 'Text — click the canvas to place a formula box (LaTeX-style: \\frac{|AB|}{|CD|}); shows the live value',
+    hint: 'Text: click the canvas to place a formula box — LaTeX-style input, live value',
   },
   {
-    id: 'midpoint',
+    id: 'slider',
     icon: (
       <ToolIcon>
-        <line x1="4" y1="16.5" x2="20" y2="7.5" {...ICON_STROKE} />
-        {dot(4, 16.5, 1.7)}
-        {dot(20, 7.5, 1.7)}
-        {dot(12, 12, 2.4)}
+        <line x1="4" y1="12" x2="20" y2="12" {...ICON_STROKE} />
+        <circle cx="14.5" cy="12" r="3.4" fill="var(--surface)" stroke="currentColor" strokeWidth="1.8" />
       </ToolIcon>
     ),
-    title: 'Midpoint — click two points, or click a segment',
-    hint: 'Midpoint: click two points, or click a segment',
+    title: 'Slider — declare a number slider on the canvas (limits, step, start value)',
+    hint: 'Slider: click the canvas to declare a slider — name, limits, step, start value',
   },
+  // Measure group: length, angle
   {
     id: 'length',
     icon: (
@@ -280,74 +354,6 @@ const TOOLS: ToolDef[] = [
     title: 'Angle — measure ∠ABC: click A, then the vertex B, then C',
     hint: 'Angle: click A, B, C in order — the vertex in the middle',
   },
-  {
-    id: 'parallel',
-    icon: (
-      <ToolIcon>
-        <line x1="3" y1="9.5" x2="21" y2="3.5" {...ICON_STROKE} />
-        <line x1="3" y1="16.5" x2="21" y2="10.5" {...ICON_STROKE} />
-      </ToolIcon>
-    ),
-    title: 'Parallel — click a line or segment, then a point',
-    hint: 'Parallel: click a line or segment, then a point',
-  },
-  {
-    id: 'perpendicular',
-    icon: (
-      <ToolIcon>
-        <line x1="3" y1="17" x2="21" y2="17" {...ICON_STROKE} />
-        <line x1="12" y1="21" x2="12" y2="3" {...ICON_STROKE} />
-        <path d="M12 14 L15 14 L15 17" {...ICON_STROKE} strokeWidth="1.4" />
-      </ToolIcon>
-    ),
-    title: 'Perpendicular — click a line or segment, then a point',
-    hint: 'Perpendicular: click a line or segment, then a point',
-  },
-  {
-    id: 'rotate',
-    icon: (
-      <ToolIcon>
-        {/* The point (bottom left) rotates around the center to the top
-            right, along the dashed arc. */}
-        <path
-          d="M 6.7 17.3 A 7.5 7.5 0 0 1 17.3 6.7"
-          {...ICON_STROKE}
-          strokeWidth="1.4"
-          strokeDasharray="2.5 2.5"
-        />
-        <circle cx="12" cy="12" r="1.7" {...ICON_STROKE} strokeWidth="1.4" />
-        <circle cx="6.7" cy="17.3" r="1.9" fill="currentColor" stroke="none" />
-        <circle cx="17.3" cy="6.7" r="1.9" fill="currentColor" stroke="none" />
-      </ToolIcon>
-    ),
-    title: 'Rotate — click the point to rotate, then the center; enter the angle (degrees, a slider, or an expression)',
-    hint: 'Rotate: click the point, then the center of rotation — then the angle',
-  },
-  {
-    id: 'slider',
-    icon: (
-      <ToolIcon>
-        <line x1="4" y1="12" x2="20" y2="12" {...ICON_STROKE} />
-        <circle cx="14.5" cy="12" r="3.4" fill="var(--surface)" stroke="currentColor" strokeWidth="1.8" />
-      </ToolIcon>
-    ),
-    title: 'Slider — declare a number slider on the canvas (limits, step, start value)',
-    hint: 'Slider: click the canvas to declare a slider — name, limits, step, start value',
-  },
-  {
-    id: 'text',
-    icon: (
-      <ToolIcon>
-        {/* A formula box: rounded rectangle with a fraction bar. */}
-        <rect x="3.5" y="6.5" width="17" height="11" rx="2.5" {...ICON_STROKE} />
-        <line x1="7.5" y1="12" x2="16.5" y2="12" {...ICON_STROKE} strokeWidth="1.4" />
-        <circle cx="12" cy="9.4" r="0.9" fill="currentColor" stroke="none" />
-        <circle cx="12" cy="14.6" r="0.9" fill="currentColor" stroke="none" />
-      </ToolIcon>
-    ),
-    title: 'Text — click the canvas to place a formula box (LaTeX-style: \\frac{|AB|}{|CD|}); shows the live value',
-    hint: 'Text: click the canvas to place a formula box — LaTeX-style input, live value',
-  },
 ];
 
 function hintFor(tool: ToolId): string {
@@ -366,9 +372,16 @@ function defFor(id: ToolId): ToolDef {
  * flyout extending to the right.
  */
 const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
-  // The group's first tool is the default shown on the main button.
-  { id: 'lines', tools: ['segment', 'line'] },
+  // Point creation tools (including rotate)
+  { id: 'points', tools: ['point', 'midpoint', 'intersection', 'rotate'] },
+  // Line construction tools
+  { id: 'lines', tools: ['segment', 'line', 'parallel', 'perpendicular'] },
+  // Circle tools
   { id: 'circles', tools: ['circle', 'circle3'] },
+  // Text and parametric tools
+  { id: 'textparam', tools: ['text', 'slider'] },
+  // Measurement tools
+  { id: 'measure', tools: ['length', 'angle'] },
 ];
 
 /**
@@ -638,12 +651,14 @@ export function Canvas({
 
   // Scene (re)rendering: the version counter is the kernel-change signal.
   const grid = useMemo(() => buildGrid(viewport, size), [viewport, size]);
+  const settings = settingsStore.getSettings();
   const rendered = useMemo(
     () =>
       renderObjects(kernel.listObjects(), viewport, size, {
         evalFunction: (object, x) => kernel.evalFunction(object.id, x) as number,
+        measurementPrecision: settings.displayPrecision,
       }),
-    [version, viewport, size],
+    [version, viewport, size, settings.displayPrecision],
   );
 
   // Ids of points the select tool can grab: free points, and points

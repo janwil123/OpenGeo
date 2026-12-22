@@ -30,7 +30,8 @@
  */
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { formatDisplay, type GeoObject } from 'kernel';
+import { type GeoObject } from 'kernel';
+import { formatDisplay } from '../format';
 import { kernel } from '../kernelStore';
 import { resolveLatexGreeks } from '../latex';
 

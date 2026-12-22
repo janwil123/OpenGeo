@@ -17,7 +17,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { formatMeasurement, formatValue, segmentEndpointLabel, type GeoObject, type Point2 } from 'kernel';
+import { segmentEndpointLabel, type GeoObject, type Point2 } from 'kernel';
+import { formatMeasurement, formatValue } from '../format';
 import { kernel } from '../kernelStore';
 
 export function AlgebraSidebar({

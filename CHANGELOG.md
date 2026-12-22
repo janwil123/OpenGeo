@@ -5,6 +5,40 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8] - 2026-12-22
+
+### Added
+
+- **Settings menu with display precision control.** Click the gear icon
+  (⚙️) in the top-right corner to open a dropdown menu where you can select
+  the display precision (0–5 decimal places) for all numeric values shown
+  in the application. The setting persists across sessions (stored in
+  localStorage). Display precision affects:
+  - Coordinates and values in the algebra sidebar
+  - Length and angle measurements on the canvas
+  - Slider values
+  - Formula box live values
+  New files: `packages/ui/src/settingsStore.ts` (settings state management
+  with localStorage persistence), `packages/ui/src/format.ts` (UI-level
+  formatting wrappers), `packages/ui/src/components/SettingsMenu.tsx`
+  (dropdown menu component). Kernel formatting functions now accept an
+  optional `decimals` parameter (default: 2) for backward compatibility.
+
+### Changed
+
+- **Toolbar reorganized into logical groups.** The left toolbox now has 6
+  main items instead of 12+ individual tools, making it more compact and
+  fitting better on smaller screens:
+  - **Select** (standalone)
+  - **Point group**: Point, Midpoint, Intersection, Rotate
+  - **Line group**: Segment, Line, Parallel, Perpendicular
+  - **Circle group**: Circle, Circle-through-3-points
+  - **Text/Parametric group**: Text, Slider
+  - **Measure group**: Length, Angle
+  Groups expand on hover to reveal additional tools. The active tool is
+  shown on the group button when collapsed. Flyout width increased to
+  accommodate up to 4 items without partial display.
+
 ## [0.1.7] - 2026-12-22
 
 ### Added

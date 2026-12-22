@@ -105,3 +105,14 @@
       value; double-click to edit, drag to move (one undo step);
       `kernel.defineText` / `setTextAnchor`, serialized with the
       construction, skipped by the tkz export
+- [x] Settings menu with display precision control: gear icon (⚙️) in the
+      top-right corner opens a dropdown to select 0–5 decimal places for
+      all numeric displays (algebra sidebar, canvas measurements, sliders,
+      formula boxes); persists in localStorage; kernel formatting functions
+      accept optional `decimals` parameter (default: 2)
+- [x] Toolbar reorganized into logical groups: 6 main items instead of 12+
+      tools — Select, Point group (point, midpoint, intersection, rotate),
+      Line group (segment, line, parallel, perpendicular), Circle group
+      (circle, circle-through-3), Text/Parametric group (text, slider),
+      Measure group (length, angle); groups expand on hover, active tool
+      shown on collapsed button

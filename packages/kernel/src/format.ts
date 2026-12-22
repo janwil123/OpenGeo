@@ -38,25 +38,28 @@ export function formatNumber(value: number): string {
  * full `formatNumber` precision (12 significant digits) is meant for
  * serialization round-trips and exports — never for reading.
  */
-const DISPLAY_DECIMALS = 2;
+const DEFAULT_DISPLAY_DECIMALS = 2;
 
 /**
  * Format a number for human display: rounded to a fixed number of decimal
  * places with trailing zeros trimmed. Used for anything the user reads on
  * screen (unlike `formatNumber`, which preserves serialization precision).
+ * 
+ * @param value - The number to format
+ * @param decimals - Number of decimal places (defaults to 2)
  */
-export function formatDisplay(value: number): string {
+export function formatDisplay(value: number, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
   if (!Number.isFinite(value)) return String(value);
-  return String(parseFloat(value.toFixed(DISPLAY_DECIMALS)));
+  return String(parseFloat(value.toFixed(decimals)));
 }
 
-function formatPoint(p: Point2): string {
-  return `(${formatDisplay(p.x)}, ${formatDisplay(p.y)})`;
+function formatPoint(p: Point2, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
+  return `(${formatDisplay(p.x, decimals)}, ${formatDisplay(p.y, decimals)})`;
 }
 
-function formatCoefficient(coefficient: number, variable: string, isFirst: boolean): string {
+function formatCoefficient(coefficient: number, variable: string, isFirst: boolean, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
   const abs = Math.abs(coefficient);
-  const magnitude = equals(abs, 1) ? '' : formatDisplay(abs);
+  const magnitude = equals(abs, 1) ? '' : formatDisplay(abs, decimals);
   let sign: string;
   if (isFirst) {
     sign = coefficient < 0 ? '-' : '';
@@ -67,35 +70,39 @@ function formatCoefficient(coefficient: number, variable: string, isFirst: boole
 }
 
 /** Render a line as `a·x + b·y = c`, omitting zero terms. */
-export function formatLine(l: Line2): string {
+export function formatLine(l: Line2, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
   const terms: string[] = [];
-  if (!equals(l.a, 0)) terms.push(formatCoefficient(l.a, 'x', terms.length === 0));
-  if (!equals(l.b, 0)) terms.push(formatCoefficient(l.b, 'y', terms.length === 0));
+  if (!equals(l.a, 0)) terms.push(formatCoefficient(l.a, 'x', terms.length === 0, decimals));
+  if (!equals(l.b, 0)) terms.push(formatCoefficient(l.b, 'y', terms.length === 0, decimals));
   const left = terms.length > 0 ? terms.join(' ') : '0';
-  return `${left} = ${formatDisplay(l.c)}`;
+  return `${left} = ${formatDisplay(l.c, decimals)}`;
 }
 
-function formatSegment(s: Segment2): string {
-  return `Segment(${formatPoint(s.p1)}, ${formatPoint(s.p2)})`;
+function formatSegment(s: Segment2, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
+  return `Segment(${formatPoint(s.p1, decimals)}, ${formatPoint(s.p2, decimals)})`;
 }
 
-function formatCircle(c: Circle2): string {
-  return `Circle(${formatPoint(c.center)}, r = ${formatDisplay(c.radius)})`;
+function formatCircle(c: Circle2, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
+  return `Circle(${formatPoint(c.center, decimals)}, r = ${formatDisplay(c.radius, decimals)})`;
 }
 
 /**
  * Render any kernel object value. `label` is used for function objects
  * (e.g. `f(x) = x^2`).
+ * 
+ * @param value - The value to format
+ * @param label - Optional label for function objects
+ * @param decimals - Number of decimal places (defaults to 2)
  */
-export function formatValue(value: unknown, label?: string): string {
-  if (isPoint(value)) return formatPoint(value);
-  if (isLine(value)) return formatLine(value);
-  if (isSegment(value)) return formatSegment(value);
-  if (isCircle(value)) return formatCircle(value);
-  if (typeof value === 'number') return formatDisplay(value);
+export function formatValue(value: unknown, label?: string, decimals: number = DEFAULT_DISPLAY_DECIMALS): string {
+  if (isPoint(value)) return formatPoint(value, decimals);
+  if (isLine(value)) return formatLine(value, decimals);
+  if (isSegment(value)) return formatSegment(value, decimals);
+  if (isCircle(value)) return formatCircle(value, decimals);
+  if (typeof value === 'number') return formatDisplay(value, decimals);
   if (Array.isArray(value) && value.every(isPoint)) {
     if (value.length === 0) return '∅';
-    return `{${value.map(formatPoint).join(', ')}}`;
+    return `{${value.map((p) => formatPoint(p, decimals)).join(', ')}}`;
   }
   if (
     typeof value === 'object' &&
@@ -113,21 +120,24 @@ export function formatValue(value: unknown, label?: string): string {
  * user. Lengths and angles are read at a glance, so two decimals suffice —
  * the same precision as any other displayed number (see `formatDisplay`).
  */
-const MEASUREMENT_DECIMALS = 2;
+const DEFAULT_MEASUREMENT_DECIMALS = 2;
 
 /**
  * Render a measurement object's value for display: a plain number for
  * lengths, a degree-signed number for angles (`45°`), rounded to a couple
  * of decimals — measurement values are read at a glance.
+ * 
+ * @param object - The measurement object to format
+ * @param decimals - Number of decimal places (defaults to 2)
  */
-export function formatMeasurement(object: GeoObject): string {
+export function formatMeasurement(object: GeoObject, decimals: number = DEFAULT_MEASUREMENT_DECIMALS): string {
   // A nonexistent measurement (its geometry does not exist) has no value.
   if (object.value === null) return '—';
   let value: string;
   if (typeof object.value !== 'number' || !Number.isFinite(object.value)) {
     value = String(object.value);
   } else {
-    value = String(parseFloat(object.value.toFixed(MEASUREMENT_DECIMALS)));
+    value = String(parseFloat(object.value.toFixed(decimals)));
   }
   return object.measurement === 'angle' ? `${value}°` : value;
 }

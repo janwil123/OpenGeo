@@ -56,6 +56,8 @@ export type Primitive =
 export interface RenderOptions {
   /** Evaluates a function object at `x` (wired to the kernel by the UI). */
   evalFunction?: (object: GeoObject, x: number) => number;
+  /** Number of decimal places for measurement values (lengths and angles). Defaults to 2. */
+  measurementPrecision?: number;
 }
 
 export interface RenderedObject {
@@ -196,7 +198,7 @@ function renderObject(
     // The mark disappears together with the geometry it measures: hiding
     // the measured object (or one of its points) hides the mark.
     if (object.deps.some((dep) => byLabel.get(dep)?.hidden)) return [];
-    return measurementPrimitives(object, vp, size, byLabel);
+    return measurementPrimitives(object, vp, size, byLabel, options);
   }
 
   // Numbers and anything else have no visual representation.
@@ -218,10 +220,11 @@ function measurementPrimitives(
   vp: Viewport,
   size: Size,
   byLabel: Map<string, GeoObject>,
+  options: RenderOptions,
 ): Primitive[] {
   return object.measurement === 'angle'
-    ? angleMark(object, vp, size, byLabel)
-    : lengthMark(object, vp, size, byLabel);
+    ? angleMark(object, vp, size, byLabel, options)
+    : lengthMark(object, vp, size, byLabel, options);
 }
 
 /** Length mark: the value at the midpoint of the measured segment. */
@@ -230,6 +233,7 @@ function lengthMark(
   vp: Viewport,
   size: Size,
   byLabel: Map<string, GeoObject>,
+  options: RenderOptions,
 ): Primitive[] {
   let a: Point2 | null = null;
   let b: Point2 | null = null;
@@ -279,7 +283,7 @@ function lengthMark(
         x: (sa.x + sb.x) / 2 + nx * LENGTH_LABEL_OFFSET_PX + (userOffset?.dx ?? 0),
         y: (sa.y + sb.y) / 2 + ny * LENGTH_LABEL_OFFSET_PX + (userOffset?.dy ?? 0),
       },
-      text: `|${targetLabel}| = ${formatMeasurement(object)}`,
+      text: `|${targetLabel}| = ${formatMeasurement(object, options.measurementPrecision)}`,
       // Centered on the mark position, so the label sits symmetrically
       // over the segment's midpoint.
       anchor: 'middle',
@@ -293,6 +297,7 @@ function angleMark(
   vp: Viewport,
   size: Size,
   byLabel: Map<string, GeoObject>,
+  options: RenderOptions,
 ): Primitive[] {
   // deps are [arm, vertex, arm] — the definition order of `Angle(A, B, C)`.
   if (object.deps.length !== 3) return [];
@@ -332,7 +337,7 @@ function angleMark(
         x: vv.x + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.cos(midAngle) + (userOffset?.dx ?? 0),
         y: vv.y + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.sin(midAngle) + (userOffset?.dy ?? 0),
       },
-      text: formatMeasurement(object),
+      text: formatMeasurement(object, options.measurementPrecision),
       // Centered on the mark position along the angle bisector.
       anchor: 'middle',
     },

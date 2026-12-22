@@ -57,6 +57,14 @@ body {
   gap: 0.5rem;
   flex-shrink: 0;
   padding-top: 0.15rem;
+  align-items: flex-start;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding-top: 0.15rem;
 }
 
 .file-actions button {
@@ -68,6 +76,30 @@ body {
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
+}
+
+.settings-button {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.settings-button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: rotate(45deg);
 }
 
 .file-actions button:hover {
@@ -385,7 +417,7 @@ body {
 
 .tool-group:hover .tool-group-sub,
 .tool-group:focus-within .tool-group-sub {
-  max-width: 76px;
+  max-width: 140px;
   margin-left: 4px;
   opacity: 1;
 }

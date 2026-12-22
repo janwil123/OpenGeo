@@ -33,7 +33,8 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { expressionToLatex } from 'renderer';
 import { worldToScreen, type Size, type Viewport } from 'renderer';
-import { formatDisplay, type GeoObject } from 'kernel';
+import { type GeoObject } from 'kernel';
+import { formatDisplay } from '../format';
 import { kernel } from '../kernelStore';
 import { latexToExpression } from '../latex';
 
