@@ -8,10 +8,27 @@ sidebar, both driven by the headless [kernel](../kernel) and
 
 ### Canvas
 - **Construction tools** (left toolbar): point, line, segment, circle,
-  intersection, midpoint, parallel, perpendicular — clicks on the canvas are
-  translated into kernel constructions, with point snapping (including
-  intersection results), rubber-band previews, and an instruction/hint bar.
-  `Esc` cancels and returns to the select tool.
+  intersection, midpoint, parallel, perpendicular, rotate, slider — clicks
+  on the canvas are translated into kernel constructions, with point
+  snapping (including intersection results), rubber-band previews, and an
+  instruction/hint bar. `Esc` cancels and returns to the select tool.
+- **Rotate** — click the point to rotate, then the center of rotation, and
+  enter the angle in a popover: a number in degrees, or any expression — a
+  slider reference (`α`, or write `\alpha`), arithmetic (`2 * β + 10`) — so
+  the rotation can be parametric. The rotated point follows the point, the
+  center, and the angle live: drag a slider behind the angle and the point
+  turns.
+- **Sliders** — the slider tool declares a number slider on the canvas: a
+  popover asks for the name (type it, pick a Greek letter from the menu, or
+  write `\alpha`), the limits and step (preset menus — 0…180, 0…360,
+  −10…10, −1…1; steps 0.1…15 — or your own numbers) and a start value. The
+  sliders appear as a box of widgets at the top-right of the canvas (label,
+  track, current value); the box is **draggable** — grab its grip handle and
+  move it anywhere on the canvas. Drag a slider and everything that depends
+  on the number follows live — the picture changes with the slider. A whole
+  drag undoes as one step; the algebra pane lists the slider with a typed
+  value input (typed values are clamped to the limits and snapped to the
+  step). Hidden sliders leave the canvas like hidden objects.
 - **Grid snap mode** (▦ toggle, bottom of the tool toolbar): when on, new
   mouse-created points snap to the drawn grid lines while the grid
   is finer than a unit, and to integer coordinates otherwise (a ghost ring

@@ -29,7 +29,9 @@
  * Two details make the round trip faithful:
  * - Free points are serialized from their *current* coordinates (dragging
  *   updates the value but not the stored definition), with an explicit
- *   `Label = Point(x, y)` so auto-labels survive.
+ *   `Label = Point(x, y)` so auto-labels survive. Sliders are serialized
+ *   from their *current* value the same way (`Label = Slider(v, min, max,
+ *   step)`), so a dragged slider survives save/load.
  * - Everything else (dependent points, lines, circles, functions, CAS
  *   objects, numbers) is written as its stored definition; replaying in
  *   creation order re-derives the same auto-labels and recomputes the same
@@ -78,14 +80,20 @@ export function serializeConstruction(kernel: Kernel): string {
 /**
  * The definition line for one object. Free points use their current
  * coordinates (an explicit assignment, so the label is preserved even for
- * auto-labeled bare expressions); everything else keeps its stored
- * definition, which replay re-executes against the already-recreated
- * dependencies.
+ * auto-labeled bare expressions); sliders use their current value (the
+ * dragged position survives save/load, like a free point's); everything
+ * else keeps its stored definition, which replay re-executes against the
+ * already-recreated dependencies.
  */
 function definitionFor(object: GeoObject): string {
   if (object.kind === 'point' && object.deps.length === 0) {
     const p = object.value as Point2;
     return `${object.label} = Point(${formatNumber(p.x)}, ${formatNumber(p.y)})`;
+  }
+  if (object.slider) {
+    const { min, max, step } = object.slider;
+    const value = object.value as number;
+    return `${object.label} = Slider(${formatNumber(value)}, ${formatNumber(min)}, ${formatNumber(max)}, ${formatNumber(step)})`;
   }
   // Definitions never contain newlines in practice; collapse whitespace
   // defensively so one object always occupies exactly one line.

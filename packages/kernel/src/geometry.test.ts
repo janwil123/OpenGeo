@@ -38,6 +38,7 @@ import {
   parallel,
   perpendicular,
   point,
+  rotate,
   segment,
   slope,
 } from './geometry.js';
@@ -547,5 +548,49 @@ describe('intersectSegmentCircle', () => {
   it('is dispatched through intersect in either argument order', () => {
     expect(intersect(s, c)).toHaveLength(1);
     expect(intersect(c, s)).toHaveLength(1);
+  });
+});
+
+describe('rotate', () => {
+  const O: Point2 = { kind: 'point', x: 0, y: 0 };
+
+  it('rotates counterclockwise around the origin', () => {
+    // (1, 0) by 90° → (0, 1).
+    const p = rotate({ kind: 'point', x: 1, y: 0 }, O, 90);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.y).toBeCloseTo(1);
+  });
+
+  it('rotates around an arbitrary center', () => {
+    // (2, 0) by 180° around (1, 0) → (0, 0).
+    const p = rotate({ kind: 'point', x: 2, y: 0 }, { kind: 'point', x: 1, y: 0 }, 180);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.y).toBeCloseTo(0);
+  });
+
+  it('keeps the distance to the center', () => {
+    const center: Point2 = { kind: 'point', x: 3, y: -2 };
+    const p: Point2 = { kind: 'point', x: 5, y: 1 };
+    const q = rotate(p, center, 37);
+    expect(distance(q, center)).toBeCloseTo(distance(p, center));
+  });
+
+  it('handles negative angles and angles beyond a full turn', () => {
+    // −90° is the same as 270°.
+    const neg = rotate({ kind: 'point', x: 1, y: 0 }, O, -90);
+    expect(neg.x).toBeCloseTo(0);
+    expect(neg.y).toBeCloseTo(-1);
+    // 370° is 10°.
+    const wrap = rotate({ kind: 'point', x: 1, y: 0 }, O, 370);
+    expect(wrap.x).toBeCloseTo(Math.cos((10 * Math.PI) / 180));
+    expect(wrap.y).toBeCloseTo(Math.sin((10 * Math.PI) / 180));
+  });
+
+  it('rejects non-point arguments and a non-numeric angle', () => {
+    const p: Point2 = { kind: 'point', x: 1, y: 0 };
+    expect(() => rotate('p' as never, O, 90)).toThrow(/expected a point/i);
+    expect(() => rotate(p, 5 as never, 90)).toThrow(/expected a point/i);
+    expect(() => rotate(p, O, '90' as never)).toThrow(/degrees/i);
+    expect(() => rotate(p, O, Infinity)).toThrow(/degrees/i);
   });
 });

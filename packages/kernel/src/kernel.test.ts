@@ -1015,6 +1015,174 @@ describe('Kernel', () => {
     });
   });
 
+  describe('sliders', () => {
+    it('declares a slider: a number object with limits, free to move', () => {
+      const r = kernel.define('r = Slider(45, 0, 180, 1)');
+      expect(r.kind).toBe('number');
+      expect(r.value).toBe(45);
+      expect(r.slider).toEqual({ min: 0, max: 180, step: 1 });
+      // A slider is free: no dependencies, so recomputation never
+      // overwrites its value.
+      expect(r.deps).toEqual([]);
+      expect(kernel.isDependent(r)).toBe(false);
+    });
+
+    it('auto-labels a bare Slider declaration', () => {
+      const s = kernel.define('Slider(0.5, -1, 1, 0.5)');
+      expect(s.label).toBe('A'); // the capital pool, like other numbers
+      expect(s.value).toBe(0.5);
+      expect(s.slider).toEqual({ min: -1, max: 1, step: 0.5 });
+    });
+
+    it('rejects invalid declarations', () => {
+      expect(() => kernel.define('r = Slider(45, 180, 0, 1)')).toThrow(/smaller than max/i);
+      expect(() => kernel.define('r = Slider(45, 5, 5, 1)')).toThrow(/smaller than max/i);
+      expect(() => kernel.define('r = Slider(45, 0, 10, 0)')).toThrow(/positive/i);
+      expect(() => kernel.define('r = Slider(45, 0, 10, -1)')).toThrow(/positive/i);
+      // Wrong arity fails loudly instead of becoming a plain number.
+      expect(() => kernel.define('r = Slider(45, 0, 10)')).toThrow(/four arguments/i);
+      expect(() => kernel.define('r = Slider(45, 0, 10, 1, 2)')).toThrow(/four arguments/i);
+      // References are not literals — a slider must stay free.
+      kernel.define('A = Point(1, 1)');
+      expect(() => kernel.define('r = Slider(A, 0, 10, 1)')).toThrow(/four numbers/i);
+      expect(() => kernel.define('r = Slider(2 * A, 0, 10, 1)')).toThrow(/four numbers/i);
+    });
+
+    it('clamps the start value into the limits', () => {
+      expect(kernel.define('r = Slider(200, 0, 180, 1)').value).toBe(180);
+      expect(kernel.define('s = Slider(-50, 0, 180, 1)').value).toBe(0);
+    });
+
+    it('sets the value: clamped to the limits, snapped to the step', () => {
+      kernel.define('r = Slider(45, 0, 180, 1)');
+      kernel.setSliderValue('r', 45.6);
+      expect(kernel.getObject('r').value).toBe(46);
+      kernel.setSliderValue('r', 45.4);
+      expect(kernel.getObject('r').value).toBe(45);
+      kernel.setSliderValue('r', 500); // above the max
+      expect(kernel.getObject('r').value).toBe(180);
+      kernel.setSliderValue('r', -50); // below the min
+      expect(kernel.getObject('r').value).toBe(0);
+      // Floating-point noise from the step arithmetic is cleaned.
+      kernel.define('s = Slider(0, 0, 1, 0.1)');
+      kernel.setSliderValue('s', 0.30000000000000004);
+      expect(kernel.getObject('s').value).toBe(0.3);
+      expect(() => kernel.setSliderValue('r', NaN)).toThrow(/finite/i);
+    });
+
+    it('drives constructions: the picture changes accordingly', () => {
+      kernel.define('O = Point(0, 0)');
+      kernel.define('r = Slider(2, 0.5, 10, 0.5)');
+      kernel.define('c = Circle(O, r)');
+      expect((kernel.getObject('c').value as Circle2).radius).toBe(2);
+      kernel.setSliderValue('r', 5);
+      expect((kernel.getObject('c').value as Circle2).radius).toBe(5);
+      // Undo restores the slider — and with it the circle.
+      kernel.undo();
+      expect(kernel.getObject('r').value).toBe(2);
+      expect((kernel.getObject('c').value as Circle2).radius).toBe(2);
+    });
+
+    it('refuses to set the value of a non-slider number', () => {
+      kernel.define('x = 3');
+      expect(() => kernel.setSliderValue('x', 5)).toThrow(/not a slider/i);
+    });
+
+    it('a drag is one undo step (transaction)', () => {
+      kernel.define('r = Slider(0, 0, 10, 1)');
+      kernel.beginTransaction();
+      kernel.setSliderValue('r', 3);
+      kernel.setSliderValue('r', 7);
+      kernel.endTransaction();
+      expect(kernel.getObject('r').value).toBe(7);
+      kernel.undo();
+      expect(kernel.getObject('r').value).toBe(0);
+      kernel.redo();
+      expect(kernel.getObject('r').value).toBe(7);
+    });
+
+    it('replays through serialization from the current value', () => {
+      kernel.define('r = Slider(45, 0, 180, 0.5)');
+      // The dragged value (snapped to the step) is what gets serialized.
+      kernel.setSliderValue('r', 47.3);
+      expect(kernel.getObject('r').value).toBe(47.5);
+      const reloaded = new Kernel();
+      loadConstruction(reloaded, serializeConstruction(kernel));
+      expect(reloaded.getObject('r').value).toBe(47.5);
+      expect(reloaded.getObject('r').slider).toEqual({ min: 0, max: 180, step: 0.5 });
+      expect(reloaded.getObject('r').definition).toBe('r = Slider(47.5, 0, 180, 0.5)');
+      // A typed start value off the step grid survives as declared.
+      const typed = new Kernel();
+      typed.define('s = Slider(47.3, 0, 180, 1)');
+      expect(typed.getObject('s').value).toBe(47.3);
+    });
+
+    it('renames and hides like any other object', () => {
+      kernel.define('r = Slider(45, 0, 180, 1)');
+      kernel.rename('r', 'α');
+      expect(kernel.getObject('α').slider).toEqual({ min: 0, max: 180, step: 1 });
+      expect(kernel.getObject('α').definition).toBe('α = Slider(45, 0, 180, 1)');
+      kernel.setHidden('α', true);
+      expect(kernel.getObject('α').hidden).toBe(true);
+      // A hidden slider keeps its value, and its dependents keep updating.
+      kernel.define('y = 2 * α');
+      kernel.setSliderValue('α', 3);
+      expect(kernel.getObject('y').value).toBe(6);
+    });
+
+    it('update re-declares or removes the slider', () => {
+      kernel.define('r = Slider(45, 0, 180, 1)');
+      kernel.update('r', 'r = Slider(90, 0, 360, 5)');
+      expect(kernel.getObject('r').value).toBe(90);
+      expect(kernel.getObject('r').slider).toEqual({ min: 0, max: 360, step: 5 });
+      kernel.update('r', 'r = 7');
+      expect(kernel.getObject('r').slider).toBeUndefined();
+      expect(kernel.getObject('r').value).toBe(7);
+    });
+  });
+
+  describe('rotate', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(1, 0)');
+      kernel.define('O = Point(0, 0)');
+    });
+
+    it('rotates a point around a center, reactively', () => {
+      kernel.define('R = Rotate(A, O, 90)');
+      const r = asPoint(kernel.getObject('R').value);
+      expect(r.x).toBeCloseTo(0);
+      expect(r.y).toBeCloseTo(1);
+      // Moving the point rotates the result around the center.
+      kernel.movePoint('A', 0, 2);
+      const moved = asPoint(kernel.getObject('R').value);
+      expect(moved.x).toBeCloseTo(-2);
+      expect(moved.y).toBeCloseTo(0);
+    });
+
+    it('is parametric: a slider behind the angle turns the point live', () => {
+      kernel.define('α = Slider(0, 0, 360, 1)');
+      kernel.define('R = Rotate(A, O, α)');
+      expect(asPoint(kernel.getObject('R').value)).toEqual({ kind: 'point', x: 1, y: 0 });
+      kernel.setSliderValue('α', 90);
+      const p = asPoint(kernel.getObject('R').value);
+      expect(p.x).toBeCloseTo(0);
+      expect(p.y).toBeCloseTo(1);
+      // The angle may be any expression over numbers and sliders.
+      kernel.define('β = 2');
+      kernel.define('R2 = Rotate(A, O, α * β)');
+      kernel.setSliderValue('α', 45);
+      const p2 = asPoint(kernel.getObject('R2').value);
+      expect(p2.x).toBeCloseTo(0); // 45 * 2 = 90°
+      expect(p2.y).toBeCloseTo(1);
+    });
+
+    it('rejects invalid definitions', () => {
+      expect(() => kernel.define('R = Rotate(A, O)')).toThrow(/angle in degrees/i);
+      expect(() => kernel.define('R = Rotate(A, O, x)')).toThrow(/undefined symbol/i);
+      expect(() => kernel.define('Rotate = Point(1, 1)')).toThrow(/reserved/i);
+    });
+  });
+
   describe('queries and one-off evaluation', () => {
     it('looks objects up by label and id', () => {
       const a = kernel.define('A = Point(1, 2)');

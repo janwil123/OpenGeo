@@ -59,7 +59,7 @@ keeps all the interesting math unit-testable.
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (70: viewport, scene, tkz export)
+npm test           # vitest unit tests (88: viewport, scene, tkz export)
 npm run typecheck  # strict type-check, including tests
 ```
 

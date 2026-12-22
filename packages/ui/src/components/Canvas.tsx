@@ -57,6 +57,8 @@ import {
   type Viewport,
 } from 'renderer';
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
+import { RotateDraft } from './RotateDraft';
+import { SliderDraft, SliderOverlay } from './SliderControls';
 
 const DEFAULT_VIEWPORT: Viewport = { centerX: 0, centerY: 1, scale: 50 };
 /** Movement (px) below which a press counts as a click, not a drag. */
@@ -101,7 +103,9 @@ type ToolId =
   | 'length'
   | 'angle'
   | 'parallel'
-  | 'perpendicular';
+  | 'perpendicular'
+  | 'rotate'
+  | 'slider';
 
 /** State of a partially completed construction. */
 type Pending =
@@ -297,6 +301,37 @@ const TOOLS: ToolDef[] = [
     title: 'Perpendicular — click a line or segment, then a point',
     hint: 'Perpendicular: click a line or segment, then a point',
   },
+  {
+    id: 'rotate',
+    icon: (
+      <ToolIcon>
+        {/* The point (bottom left) rotates around the center to the top
+            right, along the dashed arc. */}
+        <path
+          d="M 6.7 17.3 A 7.5 7.5 0 0 1 17.3 6.7"
+          {...ICON_STROKE}
+          strokeWidth="1.4"
+          strokeDasharray="2.5 2.5"
+        />
+        <circle cx="12" cy="12" r="1.7" {...ICON_STROKE} strokeWidth="1.4" />
+        <circle cx="6.7" cy="17.3" r="1.9" fill="currentColor" stroke="none" />
+        <circle cx="17.3" cy="6.7" r="1.9" fill="currentColor" stroke="none" />
+      </ToolIcon>
+    ),
+    title: 'Rotate — click the point to rotate, then the center; enter the angle (degrees, a slider, or an expression)',
+    hint: 'Rotate: click the point, then the center of rotation — then the angle',
+  },
+  {
+    id: 'slider',
+    icon: (
+      <ToolIcon>
+        <line x1="4" y1="12" x2="20" y2="12" {...ICON_STROKE} />
+        <circle cx="14.5" cy="12" r="3.4" fill="var(--surface)" stroke="currentColor" strokeWidth="1.8" />
+      </ToolIcon>
+    ),
+    title: 'Slider — declare a number slider on the canvas (limits, step, start value)',
+    hint: 'Slider: click the canvas to declare a slider — name, limits, step, start value',
+  },
 ];
 
 function hintFor(tool: ToolId): string {
@@ -466,6 +501,15 @@ export function Canvas({
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
+  // The slider declaration popover (slider tool): click position, or null.
+  const [sliderDraft, setSliderDraft] = useState<{ x: number; y: number } | null>(null);
+  // The rotate angle popover (rotate tool): click position + the two picks.
+  const [rotateDraft, setRotateDraft] = useState<{
+    x: number;
+    y: number;
+    point: string;
+    center: string;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const version = useSyncExternalStore(subscribeKernel, getKernelVersion);
 
@@ -519,6 +563,8 @@ export function Canvas({
         setPending(null);
         setCursorScreen(null);
         setHintError(null);
+        setSliderDraft(null);
+        setRotateDraft(null);
         setTool('select');
         closeContextMenu();
       }
@@ -717,6 +763,8 @@ export function Canvas({
     setCursorScreen(null);
     setSnapPreviewScreen(null);
     setHintError(null);
+    setSliderDraft(null);
+    setRotateDraft(null);
   };
 
   /** Execute the active tool's action for a clean click at `screen`. */
@@ -1016,6 +1064,29 @@ export function Canvas({
             return;
           }
           setPending({ kind: 'pair', id: pick.id, ref: pick.ref, role: pick.role });
+          return;
+        }
+        case 'rotate': {
+          // While the angle popover is open it is modal: Add, Cancel or Esc.
+          if (rotateDraft) return;
+          if (!pending || pending.kind !== 'points' || pending.refs.length !== 1) {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
+            return;
+          }
+          const center = ensurePoint(screen);
+          if (center === pending.refs[0]) {
+            setHintError('Pick two different points');
+            return;
+          }
+          // Both points placed: ask for the angle.
+          setPending(null);
+          setRotateDraft({ x: screen.x, y: screen.y, point: pending.refs[0], center });
+          return;
+        }
+        case 'slider': {
+          // Open the declaration popover at the click position; the slider
+          // itself joins the canvas overlay stack once confirmed.
+          setSliderDraft({ x: screen.x, y: screen.y });
           return;
         }
         case 'select':
@@ -1719,6 +1790,21 @@ export function Canvas({
         onDelete={deleteObject}
         onClose={closeContextMenu}
       />}
+
+      {/* Slider widgets (canvas overlay) and the declaration popovers. */}
+      <SliderOverlay selectedId={selectedId} onSelect={onSelect} size={size} />
+      {sliderDraft && (
+        <SliderDraft position={sliderDraft} size={size} onDone={() => setSliderDraft(null)} />
+      )}
+      {rotateDraft && (
+        <RotateDraft
+          position={{ x: rotateDraft.x, y: rotateDraft.y }}
+          size={size}
+          point={rotateDraft.point}
+          center={rotateDraft.center}
+          onDone={() => setRotateDraft(null)}
+        />
+      )}
     </div>
   );
 }

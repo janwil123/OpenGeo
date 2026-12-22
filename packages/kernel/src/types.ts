@@ -75,6 +75,15 @@ export interface FunctionValue {
 /** The computed value of a kernel object. */
 export type ObjectValue = Geometry | FunctionValue | number | Point2[];
 
+/**
+ * The limits and step of a slider — see {@link GeoObject.slider}.
+ */
+export interface SliderLimits {
+  min: number;
+  max: number;
+  step: number;
+}
+
 export type ObjectKind =
   | 'point'
   | 'line'
@@ -153,4 +162,15 @@ export interface GeoObject {
    * directive line (see serialize.ts).
    */
   hidden?: boolean;
+  /**
+   * Slider metadata (only for number objects declared as
+   * `Slider(value, min, max, step)`). Marks the number as a user-controlled
+   * parameter: the canvas draws a slider widget for it, and
+   * `Kernel.setSliderValue` sets its value (clamped to the limits, snapped
+   * to the step). Like a free point's position, the value is set by the
+   * user, not by the definition — recomputation never overwrites it (the
+   * object has no dependencies). The declaration replays through
+   * serialization from the *current* value.
+   */
+  slider?: SliderLimits;
 }

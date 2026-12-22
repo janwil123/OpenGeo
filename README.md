@@ -11,7 +11,8 @@ language; drag them around and watch every dependent construction follow.
   recomputes everything downstream, in topological order.
 - **Algebraic input language** — `A = Point(1, 2)`, `f(x) = x^2 + A.x`,
   `M = Midpoint(A, B)`, plus a geometry vocabulary (`Line`, `Segment`,
-  `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Distance`, …).
+  `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Distance`,
+  `Rotate`, `Slider`, …).
 - **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor`, kept reactive through placeholder substitution.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
@@ -20,6 +21,10 @@ language; drag them around and watch every dependent construction follow.
   canvas (a `|AB| = …` label at the segment's endpoints, an arc with the
   degree value at the vertex); lengths live on the segment's algebra row,
   angles get Greek auto-labels (α, β, …).
+- **Parametric constructions** — `Slider(v, min, max, step)` declares a
+  user-controlled number with a draggable widget on the canvas; `Rotate(point,
+  center, degrees)` rotates a point around a center — drive the angle with a
+  slider and the whole construction follows it live.
 - **Naming & renaming** — auto-labels use capitals for points, lowercase
   for curves and Greek letters for angles; right-click any object for a
   context menu (Rename today).
@@ -40,7 +45,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 225 tests) |
+| `npm test` | Unit tests (kernel + renderer, 358 tests) |
 | `npm run typecheck` | Strict type-check across all packages |
 | `npm run build` | Production build of all packages |
 | `npm run desktop` | Electron dev mode (hot-reloading) |

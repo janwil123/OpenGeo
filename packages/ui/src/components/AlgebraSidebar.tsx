@@ -201,6 +201,7 @@ function ObjectRow({
             )}
           </span>
           {object.kind === 'point' && <PointControls object={object} />}
+          {object.slider && <SliderValueControl object={object} />}
           <button
             type="button"
             className="edit"
@@ -323,6 +324,56 @@ function PointControls({ object }: { object: GeoObject }) {
       <CoordinateInput axis="x" value={point.x} onCommit={(raw) => commit('x', raw)} />
       <CoordinateInput axis="y" value={point.y} onCommit={(raw) => commit('y', raw)} />
     </span>
+  );
+}
+
+/**
+ * The exact-value input of a slider: type a value and the kernel clamps it
+ * to the limits and snaps it to the step. The canvas slider widget is the
+ * drag interface; this is the typing interface (Enter or leaving the field
+ * commits).
+ */
+function SliderValueControl({ object }: { object: GeoObject }) {
+  const limits = object.slider;
+  const [text, setText] = useState(String(object.value));
+  const [focused, setFocused] = useState(false);
+
+  // Sync from the kernel when not being edited (e.g. after a drag).
+  useEffect(() => {
+    if (!focused) setText(String(object.value));
+  }, [object.value, focused]);
+
+  const commit = () => {
+    const value = Number(text);
+    if (!Number.isFinite(value)) return;
+    try {
+      kernel.setSliderValue(object.id, value);
+    } catch {
+      // Ignore invalid values; the kernel state stays consistent.
+    }
+  };
+
+  if (!limits) return null;
+  return (
+    <label
+      className="coord"
+      title={`Slider ${limits.min} … ${limits.max}, step ${limits.step} — typed values are clamped and snapped`}
+    >
+      <input
+        value={text}
+        inputMode="decimal"
+        spellCheck={false}
+        onChange={(event) => setText(event.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+      />
+    </label>
   );
 }
 

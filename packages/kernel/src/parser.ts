@@ -38,6 +38,7 @@ import {
   parallel,
   perpendicular,
   point,
+  rotate,
   segment,
   slope,
 } from './geometry.js';
@@ -58,7 +59,26 @@ export const GEOMETRY_FUNCTIONS = [
   'Parallel',
   'Perpendicular',
   'Intersection',
+  'Slider',
+  'Rotate',
 ] as const;
+
+/**
+ * `Slider(value, min, max, step)` evaluates to its value — the kernel
+ * attaches the limits as metadata when the definition is planned (see the
+ * kernel's `SLIDER_PATTERN`). The arity is checked here so that a
+ * mis-declared slider (`Slider(45, 0, 10)`) fails loudly instead of
+ * silently becoming a plain number.
+ */
+function sliderValue(...args: unknown[]): number {
+  if (args.length !== 4) {
+    throw new Error('Slider: expected four arguments — Slider(value, min, max, step)');
+  }
+  if (typeof args[0] !== 'number' || !Number.isFinite(args[0] as number)) {
+    throw new Error('Slider: expected a numeric value');
+  }
+  return args[0] as number;
+}
 
 math.import(
   {
@@ -74,6 +94,8 @@ math.import(
     Parallel: parallel,
     Perpendicular: perpendicular,
     Intersection: intersect,
+    Slider: sliderValue,
+    Rotate: rotate,
   },
   { override: true },
 );

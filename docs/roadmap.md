@@ -15,7 +15,7 @@
 - [x] Real-time Rendering Loop
 
 > Implementation: `packages/renderer` (headless viewport math + scene
-> translation, 41 unit tests) and `packages/ui/src/components/Canvas.tsx`
+> translation, 88 unit tests) and `packages/ui/src/components/Canvas.tsx`
 > (SVG rendering, wheel-zoom, drag-pan, point dragging, click-select).
 
 ## Phase 3: Algebra & Graphing (The "Integration") — ✅ DONE
@@ -28,7 +28,7 @@
 > through algebrite: `Derivative`, `Integral`, `Simplify`, `Expand`,
 > `Factor` — reactive via placeholder substitution (see the kernel README).
 > *Future:* Solve/Roots (algebrite's output needs more normalization),
-> sliders, LaTeX rendering (KaTeX).
+> LaTeX rendering (KaTeX).
 
 ## Additional Features (beyond the original roadmap)
 - [x] Construction tools on the canvas: point, line, segment, circle,
@@ -77,3 +77,22 @@
       snapping or marks) but keep computing — the algebra pane lists them
       dimmed with an eye toggle, and the hidden state is saved with the
       construction (`# hidden <label>` directive)
+- [x] Intersections are dynamic: a missing intersection records a nonexistent
+      point instead of failing; it appears and disappears as the geometry
+      moves together and apart, and nonexistence propagates to dependent
+      objects. Segments intersect circles and lines (on their supporting
+      line, filtered to the segment), and the intersection tool accepts
+      segments
+- [x] Points attached to a line, segment or circle slide along their object
+      when dragged, clamped to the segment; `kernel.moveAttachedPoint` /
+      `kernel.canMoveAlong`; the point tool attaches to segments too
+- [x] Sliders (parametric numbers): `Slider(value, min, max, step)` declares
+      a user-controlled number — a draggable widget on the canvas (a movable
+      box of controls) and a typed value input in the algebra pane; geometry
+      depending on a slider follows it live; `kernel.setSliderValue` clamps
+      and snaps to the step; serialization keeps the current value
+- [x] Rotated points: `Rotate(point, center, degrees)` rotates a point around
+      a center (counterclockwise positive, any finite angle), fully
+      reactive — a slider behind the angle turns the point; Rotate canvas
+      tool with an angle popover accepting numbers, slider references and
+      expressions; LaTeX-style Greek names (`\alpha` → α) resolve in inputs

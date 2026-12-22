@@ -458,6 +458,204 @@ body {
   display: none;
 }
 
+/* --- slider widgets -------------------------------------------------------- */
+
+/* The slider box: an overlay at the top-right of the canvas, below the
+canvas toolbar (which owns the very corner). The box is draggable — once
+moved, its position is set inline (left/top) and overrides this default.
+The container ignores pointer events (the canvas stays clickable around
+the controls); the handle and the rows take them. */
+.slider-stack {
+  position: absolute;
+  /* Below the canvas toolbar: top 8px + six 30px buttons, gaps and the
+     separator (see .canvas-toolbar) — keep in sync if that toolbar grows. */
+  top: 224px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+}
+
+/* Hidden while no slider exists — but still mounted, so the dragged
+   position survives removing all sliders. */
+.slider-stack.empty {
+  display: none;
+}
+
+/* The grip handle: drags the whole box around the canvas. */
+.slider-stack-handle {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  color: var(--muted);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.slider-stack-handle:active {
+  cursor: grabbing;
+}
+
+.slider-row {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  font-size: 12px;
+}
+
+.slider-row.selected {
+  border-color: var(--select);
+}
+
+.slider-label {
+  font-family: var(--mono);
+  font-weight: 600;
+  min-width: 14px;
+  text-align: center;
+}
+
+.slider-row input[type='range'] {
+  width: 150px;
+  accent-color: var(--accent);
+  cursor: grab;
+}
+
+.slider-row input[type='range']:active {
+  cursor: grabbing;
+}
+
+.slider-value {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 48px;
+  text-align: right;
+}
+
+/* Declaration popovers (slider and rotate tools): a compact card at the
+   click position — fields, preset menus, actions and an inline error. */
+.draft-popover {
+  position: absolute;
+  z-index: 20;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  font-size: 12px;
+}
+
+.draft-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.draft-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.draft-field input,
+.draft-field select {
+  padding: 3px 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  outline: none;
+}
+
+.draft-field input:focus,
+.draft-field select:focus {
+  border-color: var(--accent);
+}
+
+.draft-row {
+  display: flex;
+  gap: 6px;
+}
+
+.draft-row .draft-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The name row: the name input plus the Greek-letter picker, aligned with
+   the input (the label's caption sits above it). */
+.draft-name-row {
+  align-items: flex-end;
+}
+
+.draft-greek {
+  flex-shrink: 0;
+  padding: 3px 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  outline: none;
+}
+
+.draft-greek:focus {
+  border-color: var(--accent);
+}
+
+.draft-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.draft-actions button {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.draft-actions button:hover {
+  border-color: var(--accent);
+}
+
+.draft-add {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.draft-add:hover {
+  border-color: var(--accent);
+  color: #fff;
+}
+
 /* --- context menu (right-click on an object) ------------------------------- */
 
 .context-menu {

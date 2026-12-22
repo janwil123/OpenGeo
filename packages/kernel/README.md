@@ -45,7 +45,8 @@ points, `i`, `o` for curves.
 
 **Geometry vocabulary** (on top of everything mathjs provides):
 `Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
-`Angle`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`.
+`Angle`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`, `Slider`,
+`Rotate`.
 
 - `Point(x, y)` — a point with finite coordinates
 - `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`);
@@ -89,6 +90,21 @@ points, `i`, `o` for curves.
   along their object with `kernel.moveAttachedPoint` (see below).
 - `Parallel` / `Perpendicular` — (line or segment, point) in either order;
   a segment contributes the direction of its supporting line
+- `Slider(value, min, max, step)` — declares a **slider**: a number object
+  with a user-controlled value between `min` and `max`, in increments of
+  `step` (all four arguments are plain numeric literals — a slider is free,
+  so it must not reference other objects). See *Sliders (parametric
+  numbers)* below.
+- `Rotate(point, center, degrees)` — rotates a point around a center by an
+  angle in **degrees**, counterclockwise positive (the mathematical
+  convention; on the canvas, where the y-axis points up, positive angles
+  turn counterclockwise on screen). Any finite angle works — it is not
+  restricted to a range (370° is 10°). The result is fully reactive: moving
+  the point or the center — or a slider behind the angle (`Rotate(A, O, α)`
+  with a slider `α`) — moves the rotated point. This is the building block
+  for parametric angular constructions: attach a point to a line, rotate
+  it by the slider's angle around a point on the line, and join — the
+  rotated line follows the slider.
 - A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*
   object, reactive to the measured geometry. Segment lengths are marked as
   `|AB| = …`, referencing the segment's endpoints (the UI shows them on the
@@ -133,6 +149,7 @@ kernel.define('f(x) = x^2');
 kernel.movePoint('A', 1, 1);        // free points only; L (and anything else) recomputes
 kernel.canMoveAlong(kernel.getObject('P')); // true for an attached `Foot(...)` point
 kernel.moveAttachedPoint('P', 3, 7); // slides an attached point along its object
+kernel.setSliderValue('r', 90);     // sets a slider's value (clamped, snapped); dependents recompute
 kernel.isDependent(kernel.getObject('M')); // true for `M = Midpoint(A, B)`
 kernel.update('B', 'B = Point(2, 6)');
 kernel.evalFunction('f', 3);        // 9
@@ -220,6 +237,34 @@ slid. Points with object-reference anchors (`Foot(L, r, 3)` with number
 objects `r`) keep their definition-driven semantics and are edited through
 `update` instead; other dependent points remain fixed by their definition.
 
+### Sliders (parametric numbers)
+
+A slider is a **number object with a user-controlled value** — the entry
+point for parametric constructions: geometry that depends on the slider
+follows it live, so the picture changes as the value is dragged.
+
+```text
+r = Slider(45, 0, 180, 1)     // value 45, limits 0…180, step 1
+c = Circle(O, r)              // depends on the slider — follows it
+```
+
+- **Declaration**: `Slider(value, min, max, step)` — all four arguments are
+  plain numeric literals (a slider must stay free: no dependencies, so
+  recomputation never overwrites its value). The start value is clamped
+  into the limits; `min < max` and `step > 0` are required.
+- **Setting the value**: `kernel.setSliderValue(idOrLabel, v)` clamps `v`
+  to the limits and snaps it to the step grid (counted from `min`), then
+  recomputes everything downstream — one undo step; the UI wraps a drag in
+  a transaction, so a whole drag undoes at once. The UI offers the value as
+  a draggable slider widget on the canvas and as a typed input in the
+  algebra pane (typed values are clamped and snapped like any other).
+- **Free, like a free point**: a slider has no dependencies; its value is
+  user-controlled state, not a computed one. Rename, hide, delete, undo and
+  save/load work like for any other object — serialization writes the
+  *current* value (`r = Slider(47.5, 0, 180, 0.5)`), so a dragged slider
+  survives save/load.
+- A hidden slider keeps its value, and its dependents keep updating.
+
 ### History (undo/redo)
 
 - `kernel.undo()` / `kernel.redo()` with `canUndo()` / `canRedo()` — every
@@ -266,6 +311,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (155: math accuracy, DAG, reactivity, CAS, rename, history, save/load)
+npm test           # vitest unit tests (270: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation)
 npm run typecheck  # strict type-check, including tests
 ```

@@ -22,6 +22,7 @@ import { toTkzEuclid } from 'renderer';
 import { AlgebraSidebar } from './components/AlgebraSidebar';
 import { Canvas } from './components/Canvas';
 import { getKernelVersion, kernel, subscribeKernel } from './kernelStore';
+import { APP_VERSION } from 'virtual:app-version';
 import './App.css';
 
 function App() {
@@ -105,7 +106,7 @@ function App() {
         <div className="header-row">
           <div>
             <h1>
-              OpenGeo <span className="version">{__APP_VERSION__}</span>
+              OpenGeo <span className="version">v{APP_VERSION}</span>
             </h1>
           </div>
           <div className="file-actions">

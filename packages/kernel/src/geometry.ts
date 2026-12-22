@@ -402,6 +402,36 @@ function perpendicularThrough(l: Line2, p: Point2): Line2 {
   return { kind: 'line', a, b, c: a * p.x + b * p.y };
 }
 
+/**
+ * Rotate the point `p` around `center` by `degrees` — counterclockwise,
+ * the mathematical convention (positive angles turn from the positive
+ * x-direction towards the positive y-direction; on the canvas, where the
+ * y-axis points up, that is counterclockwise on screen).
+ *
+ * The result depends on the point, the center and the angle, so it is
+ * fully reactive: moving the point or the center — or a slider behind the
+ * angle — moves the rotated point. `degrees` is the angle in degrees (the
+ * same unit `Angle` reports); any finite number works (it is not
+ * restricted to a range — 370° is 10°).
+ */
+export function rotate(p: unknown, center: unknown, degrees: unknown): Point2 {
+  const point = expectPoint(p, 'Rotate');
+  const c = expectPoint(center, 'Rotate');
+  if (typeof degrees !== 'number' || !Number.isFinite(degrees)) {
+    throw new Error('Rotate: expected two points and an angle in degrees');
+  }
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = point.x - c.x;
+  const dy = point.y - c.y;
+  return {
+    kind: 'point',
+    x: c.x + dx * cos - dy * sin,
+    y: c.y + dx * sin + dy * cos,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Intersections
 // ---------------------------------------------------------------------------

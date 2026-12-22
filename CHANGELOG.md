@@ -5,6 +5,51 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Rotated points** — new vocabulary function `Rotate(point, center,
+  degrees)`: rotates a point around a center by an angle in degrees
+  (counterclockwise positive, any finite angle). The result is fully
+  reactive — moving the point, the center, or a slider behind the angle
+  moves the rotated point, which makes parametric angular constructions
+  possible (`Rotate(A, O, α)` with a slider `α`).
+- **Rotate tool** (toolbox): click the point to rotate, then the center of
+  rotation, and enter the angle in a popover — a number in degrees or any
+  expression (a slider reference, arithmetic). LaTeX-style names resolve to
+  Greek letters anywhere in the input (`\alpha` → α, as in the slider's
+  name field). The rotated point is auto-labelled; `Esc` cancels.
+- **Sliders — parametric numbers.** New vocabulary function
+  `Slider(value, min, max, step)` declares a number object with a
+  user-controlled value (all arguments plain literals — a slider is free,
+  without dependencies, so recomputation never overwrites it). New kernel
+  API `setSliderValue(idOrLabel, v)`: clamps to the limits, snaps to the
+  step grid, recomputes everything downstream — one undo step. Geometry
+  that depends on a slider follows it live: drag the slider, the picture
+  changes. Sliders serialize from their current value (a dragged slider
+  survives save/load), and rename/hide/delete/undo work like for any other
+  object.
+- **Slider tool** (toolbox): click the canvas to declare a slider — a
+  popover asks for the name, the limits and step (preset menus: 0…180,
+  0…360, −10…10, −1…1; steps 0.1…15 — or your own numbers) and a start
+  value (`Esc` cancels).
+- **Slider widgets on the canvas**: every slider appears as a control in a
+  box at the top-right of the canvas (label, track, current value), and the
+  box is **draggable** — grab its grip handle and move it anywhere on the
+  canvas (the position is kept for the session). Dragging a slider changes
+  its value live; a whole drag undoes as one step. The widgets are a canvas
+  overlay, so their pointer events never pan or drag the construction.
+- The algebra pane lists sliders with a **typed value input** — type an
+  exact value; it is clamped to the limits and snapped to the step.
+
+### Changed
+
+- The header's version badge is prefixed with `v` (e.g. `v0.1.6`), and the
+  app version is served by a Vite virtual module instead of a `define`
+  replacement — Vite 8 does not apply `define` to client modules in dev, so
+  the badge did not work in dev mode.
+
 ## [0.1.5] - 2026-12-22
 
 ### Added

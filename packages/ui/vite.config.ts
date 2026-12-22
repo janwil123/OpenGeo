@@ -10,15 +10,32 @@ const { version: appVersion } = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../build/package.json', import.meta.url)), 'utf8'),
 ) as { version: string }
 
+const APP_VERSION_MODULE = 'virtual:app-version'
+
+/**
+ * Serves the app version as `import { APP_VERSION } from 'virtual:app-version'`.
+ * A virtual module rather than a `define` replacement: Vite 8 does not apply
+ * `define` to client modules in dev, while a plugin's load hook is injected
+ * identically in dev and build.
+ */
+const appVersionPlugin = {
+  name: 'app-version',
+  resolveId(id: string) {
+    if (id === APP_VERSION_MODULE) return '\0app-version'
+  },
+  load(id: string) {
+    if (id === '\0app-version') {
+      return `export const APP_VERSION = ${JSON.stringify(appVersion)};`
+    }
+  },
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), appVersionPlugin],
   // Relative asset paths so the production build can be loaded from file://
   // inside the Electron shell (see build/src/main.ts).
   base: command === 'build' ? './' : '/',
-  define: {
-    __APP_VERSION__: JSON.stringify(appVersion),
-  },
   server: {
     // Listen on all interfaces so the dev server is reachable from outside
     // the container (docker), not just localhost.

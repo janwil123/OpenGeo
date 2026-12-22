@@ -63,6 +63,7 @@ import type {
   ObjectKind,
   ObjectValue,
   Point2,
+  SliderLimits,
 } from './types.js';
 
 /** Letters used for auto-generated point labels (I and O skipped: confusable). */
@@ -150,6 +151,17 @@ const FOOT_PATTERN = /^Foot\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\
 const NUMBER_TEXT_PATTERN = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
 
 /**
+ * A slider declaration — `Slider(value, min, max, step)`, the whole
+ * definition. All four arguments must be plain numeric literals: a slider
+ * is free (its value is set by dragging, not by its dependencies), so it
+ * must not reference other objects. The kernel attaches the limits as
+ * metadata; the mathjs function itself only checks arity and the value
+ * (see parser.ts).
+ */
+const SLIDER_PATTERN =
+  /^Slider\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)$/;
+
+/**
  * The attachment target of a `Foot(object, x, y)` definition with numeric
  * anchors — the object's label — or null when the rhs is not such a
  * definition (other heads, non-numeric anchors, nested expressions).
@@ -182,6 +194,8 @@ interface ObjectPlan {
   deps: string[];
   cas?: CasMetadata;
   measurement?: 'length' | 'angle';
+  /** Slider limits (only for `Slider(...)` declarations). */
+  slider?: SliderLimits;
 }
 
 export class Kernel {
@@ -359,6 +373,7 @@ export class Kernel {
     };
     if (plan.cas) object.cas = plan.cas;
     if (plan.measurement) object.measurement = plan.measurement;
+    if (plan.slider) object.slider = plan.slider;
 
     this.recordMutation();
     this.objects.set(object.id, object);
@@ -507,6 +522,11 @@ export class Kernel {
     } else {
       delete object.measurement;
     }
+    if (plan.slider) {
+      object.slider = plan.slider;
+    } else {
+      delete object.slider;
+    }
     for (const dep of plan.deps) {
       this.graph.addDependency(object.id, this.byLabel.get(dep)!);
     }
@@ -615,6 +635,37 @@ export class Kernel {
     object.definition = object.definition.split(object.rhs).join(rhs);
     object.rhs = rhs;
     object.value = foot(targetObject.value, x, y);
+    this.recomputeDownstream(object.id);
+    this.notify();
+  }
+
+  /**
+   * Set the value of a **slider** — a number object declared as
+   * `Slider(value, min, max, step)`. The value is clamped to the limits and
+   * snapped to the step grid (counted from `min`), and everything that
+   * depends on the slider recomputes — the construction follows the slider
+   * live. Like moving a free point, this is one undo step (the UI wraps a
+   * drag in a transaction); the value is user-controlled, so recomputation
+   * never overwrites it (a slider has no dependencies).
+   *
+   * Throws for objects that are not sliders and for non-finite values.
+   */
+  setSliderValue(idOrLabel: string, value: number): void {
+    const object = this.getObject(idOrLabel);
+    if (!object.slider) {
+      throw new Error(`Cannot set the value of "${object.label}": it is not a slider`);
+    }
+    if (!Number.isFinite(value)) {
+      throw new Error('Slider value must be a finite number');
+    }
+    const { min, max, step } = object.slider;
+    // Snap to the step grid (counted from min), then clamp to the limits.
+    const snapped = min + Math.round((value - min) / step) * step;
+    const clamped = Math.min(max, Math.max(min, snapped));
+    // Clean floating-point noise from the step arithmetic (0.1 × 3 …).
+    const next = parseFloat(clamped.toPrecision(12));
+    this.recordMutation();
+    object.value = next;
     this.recomputeDownstream(object.id);
     this.notify();
   }
@@ -734,6 +785,40 @@ export class Kernel {
         },
         deps,
       };
+    }
+
+    // A slider declaration (`Slider(value, min, max, step)`): a number
+    // object with a user-controlled value — the canvas draws a slider
+    // widget for it and `setSliderValue` moves it. The value is free (set
+    // by the user), so the declaration must not reference other objects:
+    // all four arguments are plain numeric literals.
+    const sliderMatch = SLIDER_PATTERN.exec(parsed.rhs);
+    if (sliderMatch) {
+      const [, valueText, minText, maxText, stepText] = sliderMatch;
+      for (const text of [valueText, minText, maxText, stepText]) {
+        if (!NUMBER_TEXT_PATTERN.test(text.trim())) {
+          throw new Error(
+            'Slider: expected four numbers — Slider(value, min, max, step), all literals',
+          );
+        }
+      }
+      const value = Number(valueText);
+      const min = Number(minText);
+      const max = Number(maxText);
+      const step = Number(stepText);
+      if (![value, min, max, step].every(Number.isFinite)) {
+        throw new Error('Slider: all arguments must be finite numbers');
+      }
+      if (min >= max) {
+        throw new Error(`Slider: min (${min}) must be smaller than max (${max})`);
+      }
+      if (step <= 0) {
+        throw new Error(`Slider: step must be positive (got ${step})`);
+      }
+      // The start value is clamped into the limits — it is typed, not
+      // dragged, so it is not snapped to the step grid.
+      const start = Math.min(max, Math.max(min, value));
+      return { kind: 'number', value: start, deps: [], slider: { min, max, step } };
     }
 
     // An indexed intersection (`Intersection(a, b)[n]`) is a point that
