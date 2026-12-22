@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "katex": "^0.19.1",
     "kernel": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

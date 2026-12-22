@@ -692,6 +692,58 @@ export class Kernel {
   }
 
   /**
+   * Create a canvas formula box: a number object — any numeric expression
+   * (`|AB| / |CD|`, `sqrt(2)`, a slider reference, …) — anchored at the
+   * given world coordinates. The UI draws the expression and its live
+   * value at the anchor; like every object it recomputes when its
+   * dependencies move. Creation is one undo step.
+   *
+   * The expression must evaluate to a number — a point, a line, … is
+   * rejected before anything is created. LaTeX-style sugar (`\frac{…}{…}`,
+   * `\sqrt{…}`) is expanded by the caller (see the UI); the kernel takes
+   * plain expressions.
+   */
+  defineText(expression: string, anchor: { x: number; y: number }): GeoObject {
+    if (!Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) {
+      throw new Error('Text anchor must be finite coordinates');
+    }
+    // Plan first so a non-number expression (a point, a line, …) fails
+    // before anything is created — a formula box shows a value.
+    const parsed = parseDefinition(expression);
+    const plan = this.planObject(parsed, parsed.label ?? this.nextAutoLabel(parsed.rhs));
+    if (plan.kind !== 'number') {
+      throw new Error(`A formula box evaluates to a number — this expression is a ${plan.kind}`);
+    }
+    this.beginTransaction();
+    try {
+      const object = this.define(expression);
+      object.textAnchor = { x: anchor.x, y: anchor.y };
+      return object;
+    } finally {
+      this.endTransaction();
+    }
+  }
+
+  /**
+   * Move a canvas formula box: set its world-coordinate anchor. Undoable
+   * like any other mutation; the UI wraps a drag in a transaction so a
+   * whole drag undoes as one step. Only number objects are formula boxes
+   * (the kind `defineText` creates).
+   */
+  setTextAnchor(idOrLabel: string, anchor: { x: number; y: number }): void {
+    const object = this.getObject(idOrLabel);
+    if (object.kind !== 'number') {
+      throw new Error(`"${object.label}" is not a formula box — a formula box is a number object`);
+    }
+    if (!Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) {
+      throw new Error('Text anchor must be finite coordinates');
+    }
+    this.recordMutation();
+    object.textAnchor = { x: anchor.x, y: anchor.y };
+    this.notify();
+  }
+
+  /**
    * Show or hide an object on the canvas. Hiding is purely visual: the
    * object keeps its value, dependent objects keep updating, and the
    * algebra pane lists it (dimmed) with a control to show it again. The

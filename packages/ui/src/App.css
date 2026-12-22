@@ -477,6 +477,48 @@ the controls); the handle and the rows take them. */
   pointer-events: none;
 }
 
+/* --- canvas formula boxes -------------------------------------------------- */
+
+.text-box {
+  position: absolute;
+  /* The anchor is the box's center. */
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  cursor: grab;
+  user-select: none;
+  white-space: nowrap;
+  z-index: 5;
+}
+
+.text-box:active {
+  cursor: grabbing;
+}
+
+.text-box.selected {
+  border-color: var(--accent);
+}
+
+.text-box-math {
+  line-height: 1;
+}
+
+.text-box-math .katex {
+  font-size: 1.05em;
+}
+
+.text-box-value {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
 /* Hidden while no slider exists — but still mounted, so the dragged
    position survives removing all sliders. */
 .slider-stack.empty {

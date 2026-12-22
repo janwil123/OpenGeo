@@ -60,3 +60,120 @@ export function resolveLatexGreeks(text: string): string {
     return greek ?? match;
   });
 }
+
+/**
+ * LaTeX sugar → kernel expression, for the formula boxes: the friendly
+ * subset `\frac{|AB|}{|CD|}`, `\sqrt{2}`, `x^{2}`, `\cdot`, `\times`,
+ * `\div` and `\left`/`\right` expands to the expression language the
+ * kernel parses (Greek names resolve first: `\alpha` → α). Anything else
+ * fails loudly — the kernel remains the single expression authority, and
+ * the box stores the expanded expression.
+ */
+export function latexToExpression(input: string): string {
+  // `\pi` is the LaTeX constant — mathjs spells it `pi` (it does not know
+  // the unicode π). Resolve it before the Greek-name pass turns it into π.
+  const pre = input.replace(/\\pi\b/gi, 'pi');
+  return stripPowerBraces(expandLatexCommands(resolveLatexGreeks(pre)));
+}
+
+/** `\commands the formula box understands (after Greek resolution). */
+const LATEX_COMMAND_ALIASES: Record<string, string> = {
+  cdot: '*',
+  times: '*',
+  div: '/',
+  left: '',
+  right: '',
+};
+
+/** Expand `\frac{a}{b}` → `a/b`, `\sqrt{a}` → `sqrt(a)` and the aliases. */
+function expandLatexCommands(text: string): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch !== '\\') {
+      out += ch;
+      i++;
+      continue;
+    }
+    const match = /^\\([a-zA-Z]+)\s*/.exec(text.slice(i));
+    if (!match) {
+      // A lone backslash: pass it through — the kernel reports it.
+      out += ch;
+      i++;
+      continue;
+    }
+    const name = match[1].toLowerCase();
+    const after = i + match[0].length;
+    if (name === 'frac' || name === 'sqrt') {
+      const first = readGroup(text, after);
+      if (!first) throw new Error(`\\${name} expects a {group}`);
+      const inner = expandLatexCommands(first.content);
+      if (inner.trim().length === 0) throw new Error(`\\${name} expects a non-empty {group}`);
+      if (name === 'sqrt') {
+        out += `sqrt(${inner})`;
+        i = first.end;
+        continue;
+      }
+      const second = readGroup(text, first.end);
+      if (!second) throw new Error('\\frac expects two {groups}');
+      const denominator = expandLatexCommands(second.content);
+      if (denominator.trim().length === 0) {
+        throw new Error('\\frac expects a non-empty {group}');
+      }
+      // Parentheses only when needed (a + or - inside) — the common
+      // `|AB|/|CD|` stays clean.
+      out += `${wrapIfComplex(inner)}/${wrapIfComplex(denominator)}`;
+      i = second.end;
+      continue;
+    }
+    const alias = LATEX_COMMAND_ALIASES[name];
+    if (alias !== undefined) {
+      out += alias;
+      i = after;
+      continue;
+    }
+    throw new Error(
+      `Unsupported LaTeX command: \\${name} — the formula box understands \\frac, \\sqrt, \\cdot, \\times, \\div, \\pi and Greek names (\\alpha, …)`,
+    );
+  }
+  return out;
+}
+
+/** Wrap in parentheses when the content holds a + or - (safe over-approximation). */
+function wrapIfComplex(content: string): string {
+  return /[+-]/.test(content) ? `(${content})` : content;
+}
+
+/** Read a `{…}` group (brace counting, so groups nest); null when absent or unbalanced. */
+function readGroup(text: string, from: number): { content: string; end: number } | null {
+  let i = from;
+  while (i < text.length && /\s/.test(text[i])) i++;
+  if (text[i] !== '{') return null;
+  let depth = 1;
+  let content = '';
+  i++;
+  while (i < text.length && depth > 0) {
+    const ch = text[i];
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) break;
+    }
+    content += ch;
+    i++;
+  }
+  if (depth !== 0) return null;
+  return { content, end: i + 1 };
+}
+
+/** `x^{2}` → `x^2`, `x^{2+1}` → `x^(2+1)`, `A_{1}` → `A_1` — mathjs has no brace syntax. */
+function stripPowerBraces(text: string): string {
+  return text.replace(/([\^_])\s*\{([^{}]*)\}/g, (_match, op: string, content: string) => {
+    const inner = content.trim();
+    // Subscripts are part of a label, not an operation.
+    if (op === '_') return `_${inner}`;
+    if (inner.length === 0) return op;
+    return inner.length === 1 ? `${op}${inner}` : `${op}(${inner})`;
+  });
+}

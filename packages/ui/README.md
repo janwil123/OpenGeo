@@ -8,7 +8,7 @@ sidebar and an input bar for definitions, all driven by the headless
 
 ### Canvas
 - **Construction tools** (left toolbar): point, line, segment, circle,
-  intersection, midpoint, parallel, perpendicular, rotate, slider — clicks
+  intersection, midpoint, parallel, perpendicular, rotate, slider, text — clicks
   on the canvas are translated into kernel constructions, with point
   snapping (including intersection results), rubber-band previews, and an
   instruction/hint bar. `Esc` cancels and returns to the select tool.
@@ -29,6 +29,15 @@ sidebar and an input bar for definitions, all driven by the headless
   drag undoes as one step; the algebra pane lists the slider with a typed
   value input (typed values are clamped to the limits and snapped to the
   step). Hidden sliders leave the canvas like hidden objects.
+- **Formula boxes** — the text tool places a draggable text box on the
+  canvas: type an expression — LaTeX-style (`\frac{|AB|}{|CD|}`,
+  `\sqrt{2}`, `x^{2}`, `\alpha`) or plain (`|AB| / |BC|`) — and the box
+  shows the rendered expression (KaTeX) **and its live value**: move a
+  point and the number follows. Boxes are anchored in world coordinates
+  (they stay on the figure when the view pans or zooms), drag to move (a
+  whole drag undoes as one step), double-click to edit, and are saved with
+  the construction. They are number objects in the algebra pane and are
+  skipped by the tkz-euclide export.
 - **Grid snap mode** (▦ toggle, bottom of the tool toolbar): when on, new
   mouse-created points snap to the drawn grid lines while the grid
   is finer than a unit, and to integer coordinates otherwise (a ghost ring

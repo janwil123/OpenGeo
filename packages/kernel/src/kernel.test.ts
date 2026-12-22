@@ -514,6 +514,70 @@ describe('Kernel', () => {
     });
   });
 
+  describe('text boxes (defineText / setTextAnchor)', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(3, 0)');
+      kernel.define('C = Point(3, 4)');
+    });
+
+    it('creates a reactive number object anchored on the canvas', () => {
+      const box = kernel.defineText('|AB| / |BC|', { x: 1, y: 2 });
+      expect(box.kind).toBe('number');
+      expect(box.value).toBe(0.75);
+      expect(box.textAnchor).toEqual({ x: 1, y: 2 });
+      expect(box.deps).toEqual(['A', 'B', 'C']);
+    });
+
+    it('recomputes when the geometry moves, keeping the anchor', () => {
+      const box = kernel.defineText('|AB|', { x: 1, y: 2 });
+      kernel.movePoint('B', 6, 0);
+      expect(kernel.getObject(box.label).value).toBe(6);
+      expect(kernel.getObject(box.label).textAnchor).toEqual({ x: 1, y: 2 });
+    });
+
+    it('rejects expressions that are not numbers, creating nothing', () => {
+      expect(() => kernel.defineText('A', { x: 0, y: 0 })).toThrow(/number/i);
+      expect(() => kernel.defineText('Line(A, B)', { x: 0, y: 0 })).toThrow(/line/i);
+      expect(kernel.listObjects()).toHaveLength(3); // only the beforeEach points
+    });
+
+    it('rejects non-finite anchors', () => {
+      expect(() => kernel.defineText('|AB|', { x: Infinity, y: 0 })).toThrow(/finite/i);
+      expect(kernel.listObjects()).toHaveLength(3);
+    });
+
+    it('moves the anchor (setTextAnchor), undoable', () => {
+      const box = kernel.defineText('|AB|', { x: 1, y: 2 });
+      kernel.setTextAnchor(box.label, { x: 5, y: 6 });
+      expect(kernel.getObject(box.label).textAnchor).toEqual({ x: 5, y: 6 });
+      kernel.undo();
+      expect(kernel.getObject(box.label).textAnchor).toEqual({ x: 1, y: 2 });
+    });
+
+    it('a whole drag undoes as one step (transaction)', () => {
+      const box = kernel.defineText('|AB|', { x: 0, y: 0 });
+      kernel.beginTransaction();
+      kernel.setTextAnchor(box.label, { x: 1, y: 1 });
+      kernel.setTextAnchor(box.label, { x: 2, y: 2 });
+      kernel.endTransaction();
+      kernel.undo();
+      expect(kernel.getObject(box.label).textAnchor).toEqual({ x: 0, y: 0 });
+    });
+
+    it('rejects setTextAnchor on a non-number object', () => {
+      expect(() => kernel.setTextAnchor('A', { x: 0, y: 0 })).toThrow(/number object/i);
+    });
+
+    it('editing the expression keeps the box (update path)', () => {
+      const box = kernel.defineText('|AB|', { x: 1, y: 1 });
+      kernel.update(box.label, '|AB| + |BC|');
+      const updated = kernel.getObject(box.label);
+      expect(updated.value).toBe(7); // |AB| = 3, |BC| = 4
+      expect(updated.textAnchor).toEqual({ x: 1, y: 1 });
+    });
+  });
+
   describe('label offsets', () => {
     beforeEach(() => {
       kernel.define('A = Point(0, 0)');

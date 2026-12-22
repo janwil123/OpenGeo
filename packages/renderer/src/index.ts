@@ -28,3 +28,4 @@
 export * from './viewport.js';
 export * from './scene.js';
 export * from './tkz.js';
+export * from './latex.js';

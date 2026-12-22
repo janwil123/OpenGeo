@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepted — `x = |AB| / |BC|` in the input bar, `f(t) = |AB| * t`,
   `kernel.evaluate('|AB|')` — with full reactivity (move a point, the
   number follows) and save/load; definitions keep the notation you typed.
+- **Formula boxes on the canvas.** The text tool places a draggable text
+  box anchored in world coordinates: type an expression — LaTeX-style
+  (`\frac{|AB|}{|CD|}`, `\sqrt{2}`, `x^{2}`, Greek names) or plain
+  (`|AB| / |BC|`) — and the box shows the rendered expression (KaTeX) and
+  its **live value**: move a point and the number follows. Double-click to
+  edit; dragging moves the box (a whole drag undoes as one step); hidden
+  boxes leave the canvas. Boxes are number objects — saved with the
+  construction, listed in the algebra pane — and are skipped by the
+  tkz-euclide export. New kernel API `defineText(expression, anchor)` /
+  `setTextAnchor(idOrLabel, anchor)`; anchors serialize as `# textAnchor`
+  directives.
 
 ### Changed
 

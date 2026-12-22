@@ -154,6 +154,28 @@ describe('serialize / load', () => {
       );
     });
 
+    it('round-trips formula boxes with their anchors', () => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(3, 4)');
+      const box = kernel.defineText('|AB|', { x: 1.5, y: -2.25 });
+      const text = serializeConstruction(kernel);
+      expect(text).toContain(`# textAnchor ${box.label} 1.5 -2.25`);
+      const loaded = new Kernel();
+      const count = loadConstruction(loaded, text);
+      expect(count).toBe(3);
+      const loadedBox = loaded.listObjects().find((o) => o.textAnchor);
+      expect(loadedBox?.label).toBe(box.label);
+      expect(loadedBox?.value).toBeCloseTo(5);
+      expect(loadedBox?.textAnchor).toEqual({ x: 1.5, y: -2.25 });
+      expect(loadedBox?.definition).toBe('|AB|');
+    });
+
+    it('rejects a # textAnchor directive for a non-number object', () => {
+      expect(() =>
+        loadConstruction(new Kernel(), 'A = Point(1, 2)\n# textAnchor A 1 2\n'),
+      ).toThrow(/number object/i);
+    });
+
     it('round-trips a mixed construction into a fresh kernel', () => {
       kernel.define('A = Point(-3, 2)');
       kernel.define('B = Point(3, 4)');

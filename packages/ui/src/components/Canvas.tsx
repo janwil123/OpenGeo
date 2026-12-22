@@ -59,6 +59,7 @@ import {
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
 import { RotateDraft } from './RotateDraft';
 import { SliderDraft, SliderOverlay } from './SliderControls';
+import { TextDraft, TextOverlay } from './TextControls';
 
 const DEFAULT_VIEWPORT: Viewport = { centerX: 0, centerY: 1, scale: 50 };
 /** Movement (px) below which a press counts as a click, not a drag. */
@@ -105,7 +106,8 @@ type ToolId =
   | 'parallel'
   | 'perpendicular'
   | 'rotate'
-  | 'slider';
+  | 'slider'
+  | 'text';
 
 /** State of a partially completed construction. */
 type Pending =
@@ -332,6 +334,20 @@ const TOOLS: ToolDef[] = [
     title: 'Slider — declare a number slider on the canvas (limits, step, start value)',
     hint: 'Slider: click the canvas to declare a slider — name, limits, step, start value',
   },
+  {
+    id: 'text',
+    icon: (
+      <ToolIcon>
+        {/* A formula box: rounded rectangle with a fraction bar. */}
+        <rect x="3.5" y="6.5" width="17" height="11" rx="2.5" {...ICON_STROKE} />
+        <line x1="7.5" y1="12" x2="16.5" y2="12" {...ICON_STROKE} strokeWidth="1.4" />
+        <circle cx="12" cy="9.4" r="0.9" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="14.6" r="0.9" fill="currentColor" stroke="none" />
+      </ToolIcon>
+    ),
+    title: 'Text — click the canvas to place a formula box (LaTeX-style: \\frac{|AB|}{|CD|}); shows the live value',
+    hint: 'Text: click the canvas to place a formula box — LaTeX-style input, live value',
+  },
 ];
 
 function hintFor(tool: ToolId): string {
@@ -510,6 +526,12 @@ export function Canvas({
     point: string;
     center: string;
   } | null>(null);
+  // The formula-box popover (text tool): click position + world anchor.
+  const [textDraft, setTextDraft] = useState<{
+    x: number;
+    y: number;
+    anchor: { x: number; y: number };
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const version = useSyncExternalStore(subscribeKernel, getKernelVersion);
 
@@ -565,6 +587,7 @@ export function Canvas({
         setHintError(null);
         setSliderDraft(null);
         setRotateDraft(null);
+        setTextDraft(null);
         setTool('select');
         closeContextMenu();
       }
@@ -1087,6 +1110,17 @@ export function Canvas({
           // Open the declaration popover at the click position; the slider
           // itself joins the canvas overlay stack once confirmed.
           setSliderDraft({ x: screen.x, y: screen.y });
+          return;
+        }
+        case 'text': {
+          // Open the formula popover at the click position; the box is
+          // anchored in world coordinates, so it stays on the figure when
+          // the view pans or zooms.
+          setTextDraft({
+            x: screen.x,
+            y: screen.y,
+            anchor: screenToWorld(screen, viewport, size),
+          });
           return;
         }
         case 'select':
@@ -1803,6 +1837,16 @@ export function Canvas({
           point={rotateDraft.point}
           center={rotateDraft.center}
           onDone={() => setRotateDraft(null)}
+        />
+      )}
+      {/* Formula boxes (canvas overlay) and the text declaration popover. */}
+      <TextOverlay viewport={viewport} size={size} selectedId={selectedId} onSelect={onSelect} />
+      {textDraft && (
+        <TextDraft
+          position={{ x: textDraft.x, y: textDraft.y }}
+          size={size}
+          anchor={textDraft.anchor}
+          onDone={() => setTextDraft(null)}
         />
       )}
     </div>

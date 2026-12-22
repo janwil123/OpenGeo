@@ -173,4 +173,13 @@ export interface GeoObject {
    * serialization from the *current* value.
    */
   slider?: SliderLimits;
+  /**
+   * World-coordinate anchor of a canvas formula box — present only on
+   * number objects created by `Kernel.defineText`. The UI draws the box
+   * (rendered expression + live value) at this position; dragging the box
+   * moves the anchor (`Kernel.setTextAnchor`). Presentation data stored on
+   * the object, like `labelOffset`; persisted as a
+   * `# textAnchor <label> <x> <y>` directive (see serialize.ts).
+   */
+  textAnchor?: { x: number; y: number };
 }

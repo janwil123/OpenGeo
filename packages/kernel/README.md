@@ -156,6 +156,8 @@ kernel.movePoint('A', 1, 1);        // free points only; L (and anything else) r
 kernel.canMoveAlong(kernel.getObject('P')); // true for an attached `Foot(...)` point
 kernel.moveAttachedPoint('P', 3, 7); // slides an attached point along its object
 kernel.setSliderValue('r', 90);     // sets a slider's value (clamped, snapped); dependents recompute
+kernel.defineText('|AB| / |CD|', { x: 1, y: 2 }); // canvas formula box (number + world anchor)
+kernel.setTextAnchor('D', { x: 3, y: 4 });        // moves a formula box
 kernel.isDependent(kernel.getObject('M')); // true for `M = Midpoint(A, B)`
 kernel.update('B', 'B = Point(2, 6)');
 kernel.evalFunction('f', 3);        // 9
@@ -272,6 +274,25 @@ c = Circle(O, r)              // depends on the slider — follows it
   survives save/load.
 - A hidden slider keeps its value, and its dependents keep updating.
 
+### Formula boxes (canvas text)
+
+`kernel.defineText(expression, anchor)` creates a **formula box**: a number
+object — any numeric expression (`|AB| / |CD|`, `sqrt(2)`, a slider
+reference, …) — anchored at world coordinates. The UI draws the expression
+(rendered with KaTeX) and its **live value** at the anchor; the box
+recomputes like any other object (move a point, the number follows).
+
+- `kernel.setTextAnchor(idOrLabel, anchor)` moves the box — undoable; the
+  UI wraps a drag in a transaction, so a whole drag undoes as one step.
+- The expression must evaluate to a **number** — a point, a line, … is
+  rejected before anything is created. LaTeX-style sugar (`\frac{…}{…}`,
+  `\sqrt{…}`, Greek names) is expanded by the UI before the kernel sees
+  it; the kernel takes plain expressions.
+- Boxes are number objects: rename, hide, delete, undo and the algebra
+  pane work like for any other number; serialization stores the anchor as
+  a `# textAnchor <label> <x> <y>` directive, so a dragged box survives
+  save/load. The tkz-euclide export skips them (like all numbers).
+
 ### History (undo/redo)
 
 - `kernel.undo()` / `kernel.redo()` with `canUndo()` / `canRedo()` — every
@@ -308,6 +329,10 @@ geometry arguments, dependency cycles, duplicate labels, …).
   <dy>` directive lines — screen-pixel offsets applied after the definition;
   `parseLabelOffsets(text)` picks them up, and any other `#` line stays a
   free comment, so hand-written and older files load unchanged.
+- Formula boxes (see *Formula boxes*) are stored with a `# textAnchor
+  <label> <x> <y>` directive line — the world coordinates of the box's
+  anchor; `parseTextAnchors(text)` picks them up, and files without them
+  load unchanged.
 - Hidden objects (see *Hiding and deleting*) are stored as `# hidden
   <label>` directive lines; `parseHidden(text)` picks them up, and files
   without them load unchanged.
@@ -318,6 +343,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (278: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation)
+npm test           # vitest unit tests (288: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
 npm run typecheck  # strict type-check, including tests
 ```

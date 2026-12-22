@@ -99,3 +99,9 @@
 - [x] Arithmetic on numbers: `|AB|` pipe shorthand for lengths
       (`|AB|` → `Distance(A, B)`, `|s|` → `Distance(s)`) in any definition
       — `x = |AB| / |BC|` in the input bar
+- [x] Formula boxes: draggable canvas text boxes anchored in world
+      coordinates — LaTeX-style input (`\frac{|AB|}{|CD|}`, `\sqrt{2}`, …)
+      expanded to the expression language, KaTeX rendering with the live
+      value; double-click to edit, drag to move (one undo step);
+      `kernel.defineText` / `setTextAnchor`, serialized with the
+      construction, skipped by the tkz export

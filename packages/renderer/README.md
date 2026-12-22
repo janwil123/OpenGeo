@@ -55,11 +55,19 @@ keeps all the interesting math unit-testable.
 - Syntax verified against the tkz-euclide v4/v5 manual and source; generated
   documents compile with pdflatex and render the intended figures.
 
+### `latex.ts` — expression → LaTeX
+- `expressionToLatex(expression)` — renders a kernel expression as a LaTeX
+  string for the UI's KaTeX formula boxes: pipe notation comes back as
+  itself (`Distance(A, B)` → `|AB|`), division becomes `\frac{}{}`, and
+  `sqrt`, `Angle` and the trig functions get their LaTeX forms. Unmapped
+  constructs fall back to the node's source text, so rendering never fails
+  on an expression the kernel accepted.
+
 ## Development
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (88: viewport, scene, tkz export)
+npm test           # vitest unit tests (95: viewport, scene, tkz export, latex)
 npm run typecheck  # strict type-check, including tests
 ```
 

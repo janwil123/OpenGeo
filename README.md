@@ -17,7 +17,8 @@ language; drag them around and watch every dependent construction follow.
 - **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor`, kept reactive through placeholder substitution.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
-  construction tools with snapping and rubber-band previews, undo/redo.
+  construction tools with snapping and rubber-band previews, formula boxes
+  with live values, undo/redo.
 - **Measurements** — length and angle tools draw reactive marks on the
   canvas (a `|AB| = …` label at the segment's endpoints, an arc with the
   degree value at the vertex); lengths live on the segment's algebra row,
@@ -46,7 +47,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 366 tests) |
+| `npm test` | Unit tests (kernel + renderer, 383 tests) |
 | `npm run typecheck` | Strict type-check across all packages |
 | `npm run build` | Production build of all packages |
 | `npm run desktop` | Electron dev mode (hot-reloading) |

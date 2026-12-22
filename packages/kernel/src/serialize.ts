@@ -39,7 +39,9 @@
  *
  * Labels the user has dragged away from their default position are stored
  * as `# labelOffset <label> <dx> <dy>` directive lines after the object's
- * definition (screen-pixel offsets); see {@link parseLabelOffsets}.
+ * definition (screen-pixel offsets); see {@link parseLabelOffsets}. Canvas
+ * formula boxes get a `# textAnchor <label> <x> <y>` directive the same way
+ * (world coordinates); see {@link parseTextAnchors}.
  */
 
 import { formatNumber } from './format.js';
@@ -57,9 +59,10 @@ const FILE_HEADER = [
  * Serialize the kernel's objects into the native construction format.
  * The result can be stored in a `.geo` file and reloaded losslessly.
  * Objects whose label the user has dragged away from its default spot get
- * a `# labelOffset …` directive line after their definition, and hidden
- * objects get a `# hidden <label>` directive (see {@link parseLabelOffsets}
- * and {@link parseHidden}).
+ * a `# labelOffset …` directive line after their definition, formula boxes
+ * get a `# textAnchor …` directive, and hidden objects get a
+ * `# hidden <label>` directive (see {@link parseLabelOffsets},
+ * {@link parseTextAnchors} and {@link parseHidden}).
  */
 export function serializeConstruction(kernel: Kernel): string {
   const lines: string[] = [];
@@ -68,6 +71,11 @@ export function serializeConstruction(kernel: Kernel): string {
     if (object.labelOffset) {
       lines.push(
         `# labelOffset ${object.label} ${formatNumber(object.labelOffset.dx)} ${formatNumber(object.labelOffset.dy)}`,
+      );
+    }
+    if (object.textAnchor) {
+      lines.push(
+        `# textAnchor ${object.label} ${formatNumber(object.textAnchor.x)} ${formatNumber(object.textAnchor.y)}`,
       );
     }
     if (object.hidden) {
@@ -143,6 +151,33 @@ export function parseLabelOffsets(text: string): LabelOffsetDirective[] {
   return directives;
 }
 
+/** Matches a text-anchor directive: `# textAnchor <label> <x> <y>`. */
+const TEXT_ANCHOR_PATTERN =
+  /^#\s*textAnchor\s+([A-Za-z_\u0391-\u03A9\u03B1-\u03C9][A-Za-z0-9_\u0391-\u03A9\u03B1-\u03C9]*)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*$/;
+
+/** A parsed `# textAnchor …` directive. */
+export interface TextAnchorDirective {
+  label: string;
+  x: number;
+  y: number;
+}
+
+/**
+ * All text-anchor directives in a construction file, in order. Like the
+ * label-offset directives, these are comment lines the loader understands;
+ * any other `#` line stays a free comment, and loaders that do not know the
+ * directive skip the line gracefully (old files load unchanged).
+ */
+export function parseTextAnchors(text: string): TextAnchorDirective[] {
+  const directives: TextAnchorDirective[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const match = TEXT_ANCHOR_PATTERN.exec(raw.trim());
+    if (!match) continue;
+    directives.push({ label: match[1], x: Number(match[2]), y: Number(match[3]) });
+  }
+  return directives;
+}
+
 /** Matches a hidden directive: `# hidden <label>`. */
 const HIDDEN_PATTERN =
   /^#\s*hidden\s+([A-Za-z_\u0391-\u03A9\u03B1-\u03C9][A-Za-z0-9_\u0391-\u03A9\u03B1-\u03C9]*)\s*$/;
@@ -172,16 +207,20 @@ export function parseHidden(text: string): string[] {
 export function loadConstruction(kernel: Kernel, text: string): number {
   const definitions = parseConstruction(text);
   const offsets = parseLabelOffsets(text);
+  const anchors = parseTextAnchors(text);
   const hidden = parseHidden(text);
 
   // Validate first (syntax, labels, geometry, dependency order, label
-  // offsets, hidden flags) without touching the target kernel.
+  // offsets, text anchors, hidden flags) without touching the target kernel.
   const scratch = new Kernel();
   for (const definition of definitions) {
     scratch.define(definition);
   }
   for (const offset of offsets) {
     scratch.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
+  }
+  for (const anchor of anchors) {
+    scratch.setTextAnchor(anchor.label, { x: anchor.x, y: anchor.y });
   }
   for (const label of hidden) {
     scratch.setHidden(label, true);
@@ -194,6 +233,9 @@ export function loadConstruction(kernel: Kernel, text: string): number {
   }
   for (const offset of offsets) {
     kernel.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
+  }
+  for (const anchor of anchors) {
+    kernel.setTextAnchor(anchor.label, { x: anchor.x, y: anchor.y });
   }
   for (const label of hidden) {
     kernel.setHidden(label, true);
