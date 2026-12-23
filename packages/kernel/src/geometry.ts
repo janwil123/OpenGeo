@@ -341,6 +341,36 @@ export function angle(p1: unknown, vertex: unknown, p2: unknown): number {
   return (Math.atan2(cross, dot) * 180) / Math.PI;
 }
 
+/**
+ * The area of a region, as a plain (unsigned) number:
+ * - `Area(circle)` — the area of a circle, π·r²
+ * - `Area(p1, p2, ..., pn)` — the area of the polygon with the given
+ *   vertices in order (at least three), via the shoelace formula. The
+ *   result is unsigned, so the vertex order (clockwise or counter-
+ *   clockwise) does not matter; self-intersecting vertex orders give the
+ *   signed-area sum, as always with the shoelace formula.
+ *
+ * The result depends on the arguments, so it is fully reactive: moving a
+ * vertex — or a circle's defining points — updates the area.
+ */
+export function area(...args: unknown[]): number {
+  if (args.length === 1 && isCircle(args[0])) {
+    return Math.PI * args[0].radius * args[0].radius;
+  }
+  if (args.length < 3 || !args.every(isPoint)) {
+    throw new Error('Area: expected a circle, or three or more points (the polygon vertices)');
+  }
+  // Shoelace formula: half the absolute sum of the cross products of
+  // consecutive vertices (the last wraps around to the first).
+  let sum = 0;
+  for (let i = 0; i < args.length; i++) {
+    const p = args[i] as Point2;
+    const q = args[(i + 1) % args.length] as Point2;
+    sum += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
 // ---------------------------------------------------------------------------
 // Transformations
 // ---------------------------------------------------------------------------

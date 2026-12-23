@@ -104,6 +104,7 @@ type ToolId =
   | 'midpoint'
   | 'length'
   | 'angle'
+  | 'area'
   | 'parallel'
   | 'perpendicular'
   | 'rotate'
@@ -354,6 +355,29 @@ const TOOLS: ToolDef[] = [
     title: 'Angle — measure ∠ABC: click A, then the vertex B, then C',
     hint: 'Angle: click A, B, C in order — the vertex in the middle',
   },
+  {
+    id: 'area',
+    icon: (
+      <ToolIcon>
+        {/* A filled triangle — the polygon area mode. */}
+        <polygon
+          points="12,4.5 4.5,18.5 19.5,18.5"
+          fill="currentColor"
+          fillOpacity="0.22"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {dot(12, 4.5, 1.9)}
+        {dot(4.5, 18.5, 1.9)}
+        {dot(19.5, 18.5, 1.9)}
+      </ToolIcon>
+    ),
+    title:
+      'Area — click a circle to measure its area, or click points to measure a polygon (click the first point again to close it)',
+    hint:
+      'Area: click a circle, or click polygon points — click the first point again to close the polygon',
+  },
 ];
 
 function hintFor(tool: ToolId): string {
@@ -381,7 +405,7 @@ const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
   // Text and parametric tools
   { id: 'textparam', tools: ['text', 'slider'] },
   // Measurement tools
-  { id: 'measure', tools: ['length', 'angle'] },
+  { id: 'measure', tools: ['length', 'angle', 'area'] },
 ];
 
 /**
@@ -398,6 +422,7 @@ const POINT_PLACING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'circle',
   'circle3',
   'angle',
+  'area',
 ]);
 
 /**
@@ -996,6 +1021,46 @@ export function Canvas({
           setCursorScreen(null);
           return;
         }
+        case 'area': {
+          if (!pending || pending.kind !== 'points') {
+            // First click: a point starts the polygon; a click on a
+            // circle measures that circle's area in one step. A point
+            // wins over a circle (a point on a circle starts the
+            // polygon mode, per the tool's contract).
+            const snapped = snapPoint(screen);
+            if (snapped) {
+              setPending({ kind: 'points', refs: [snapped] });
+              return;
+            }
+            const circle = nearestCircleWithin(screen, SNAP_RADIUS_PX);
+            if (circle) {
+              kernel.define(`Area(${circle.label})`);
+              return;
+            }
+            setHintError('Area: click a circle, or click points to build a polygon');
+            return;
+          }
+          // Polygon mode: keep clicking the polygon's vertices; clicking
+          // the first point again closes it (at least three vertices).
+          const refs = pending.refs;
+          const ref = ensurePoint(screen);
+          if (ref === refs[0]) {
+            if (refs.length < 3) {
+              setHintError('A polygon needs at least three points');
+              return;
+            }
+            kernel.define(`Area(${refs.join(', ')})`);
+            setPending(null);
+            setCursorScreen(null);
+            return;
+          }
+          if (refs.includes(ref)) {
+            setHintError('Pick different points');
+            return;
+          }
+          setPending({ kind: 'points', refs: [...refs, ref] });
+          return;
+        }
         case 'intersection': {
           const object = objectId ? safeGetObject(objectId) : null;
           if (!object) {
@@ -1364,13 +1429,17 @@ export function Canvas({
       } else {
         // Ghost marker showing where a new point would land — only for
         // tools that actually place points; tools that click existing
-        // objects would make it misleading.
+        // objects would make it misleading. The area tool is excluded:
+        // its first click picks an existing point or a circle, never
+        // places a new one.
         const landing = worldToScreen(
           gridSnapWorld(screenToWorld(point, viewport, size)),
           viewport,
           size,
         );
-        setSnapPreviewScreen(pending || !POINT_PLACING_TOOLS.has(tool) ? null : landing);
+        setSnapPreviewScreen(
+          pending || !POINT_PLACING_TOOLS.has(tool) || tool === 'area' ? null : landing,
+        );
         // A click near an existing point reuses it instead of creating a
         // new one — highlight that point so the snap is visible (only for
         // tools that use points at all).
@@ -1386,7 +1455,8 @@ export function Canvas({
             tool === 'segment' ||
             tool === 'midpoint' ||
             tool === 'circle' ||
-            tool === 'circle3')
+            tool === 'circle3' ||
+            tool === 'area')
         ) {
           setCursorScreen(landing); // rubber-band / circle preview follows the cursor
         }
@@ -1570,6 +1640,8 @@ export function Canvas({
   // viewport — so the preview looks like the line it will create.
   const rubberBand = (() => {
     if (pendingPointScreen === null || cursorScreen === null) return null;
+    // The area tool previews its polygon as a full polyline (polygonPreview
+    // below), not as a single rubber-band segment.
     if (tool === 'segment' || tool === 'midpoint') {
       return { a: pendingPointScreen, b: cursorScreen };
     }
@@ -1586,6 +1658,23 @@ export function Canvas({
       a: worldToScreen(clipped[0], viewport, size),
       b: worldToScreen(clipped[1], viewport, size),
     };
+  })();
+
+  // Dashed outline of the polygon being built (area tool, polygon mode):
+  // the placed vertices in order, plus the rubber-band edge to the cursor.
+  // A polyline — not just the last edge — so every edge between clicked
+  // points stays visible until the polygon is complete, even when some of
+  // its sides have no drawn geometry of their own.
+  const polygonPreview = (() => {
+    if (tool !== 'area' || pending?.kind !== 'points' || cursorScreen === null) return null;
+    const points: ScreenPoint[] = [];
+    for (const ref of pending.refs) {
+      const s = refScreen(ref);
+      if (s) points.push(s);
+    }
+    if (points.length === 0) return null;
+    points.push(cursorScreen);
+    return points;
   })();
 
   return (
@@ -1700,6 +1789,9 @@ export function Canvas({
             x2={rubberBand.b.x}
             y2={rubberBand.b.y}
           />
+        )}
+        {polygonPreview && (
+          <polyline className="tool-preview" points={pointsAttr(polygonPreview)} fill="none" />
         )}
         {tool === 'circle' && pendingPointScreen && cursorScreen && (
           <circle
@@ -2026,14 +2118,17 @@ function PrimitiveShape({ primitive }: { primitive: Primitive }) {
       );
     case 'polyline':
       return <polyline className="shape" points={pointsAttr(primitive.points)} fill="none" />;
+    case 'polygon':
+      // A filled area mark — the measured polygon's region.
+      return <polygon className="shape area-fill" points={pointsAttr(primitive.points)} />;
     case 'circle':
       return (
         <circle
-          className="shape"
+          className={primitive.filled ? 'shape area-fill' : 'shape'}
           cx={primitive.center.x}
           cy={primitive.center.y}
           r={primitive.radius}
-          fill="none"
+          fill={primitive.filled ? undefined : 'none'}
         />
       );
     case 'dot':
@@ -2084,7 +2179,12 @@ function hitShapes(primitives: Primitive[]) {
             strokeWidth={12}
           />
         );
+      case 'polygon':
+        // The filled region must not swallow clicks meant for the
+        // geometry below — like labels, area marks have no hit area.
+        return null;
       case 'circle':
+        if (primitive.filled) return null; // same: no hit area for the disc
         return (
           <circle
             key={`hit${i}`}

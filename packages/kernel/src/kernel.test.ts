@@ -434,6 +434,31 @@ describe('Kernel', () => {
       expect(a.deps).toEqual(['A', 'C', 'B']);
     });
 
+    it('marks a bare Area(circle) as an area measurement', () => {
+      const c = kernel.define('c = Circle(A, B)'); // radius 5
+      const a = kernel.define('Area(c)');
+      expect(a.kind).toBe('number');
+      expect(a.value).toBeCloseTo(Math.PI * 25);
+      expect(a.measurement).toBe('area');
+      expect(a.deps).toEqual(['c']);
+    });
+
+    it('marks a bare Area(points...) as an area measurement (polygon vertices)', () => {
+      // A(0,0), B(3,4), C(3,0): a right triangle with legs 3 and 4.
+      const a = kernel.define('Area(A, B, C)');
+      expect(a.kind).toBe('number');
+      expect(a.value).toBeCloseTo(6);
+      expect(a.measurement).toBe('area');
+      expect(a.deps).toEqual(['A', 'B', 'C']);
+    });
+
+    it('keeps area measurements reactive', () => {
+      const a = kernel.define('Area(A, B, C)');
+      kernel.movePoint(kernel.getObject('C').id, 3, 6);
+      // Triangle (0,0), (3,4), (3,6): base 2 on x = 3, height 3 → area 3.
+      expect(kernel.getObject(a.label).value).toBeCloseTo(3);
+    });
+
     it('does not mark composite expressions', () => {
       expect(kernel.define('2 * Distance(s)').measurement).toBeUndefined();
       expect(kernel.define('Distance(s) + 1').measurement).toBeUndefined();
@@ -455,12 +480,15 @@ describe('Kernel', () => {
     it('survives a serialization round-trip', () => {
       kernel.define('Angle(A, C, B)');
       kernel.define('Distance(s)');
+      kernel.define('Area(A, B, C)');
       const reloaded = new Kernel();
       loadConstruction(reloaded, serializeConstruction(kernel));
       const angle = reloaded.listObjects().find((o) => o.measurement === 'angle');
       const length = reloaded.listObjects().find((o) => o.measurement === 'length');
+      const area = reloaded.listObjects().find((o) => o.measurement === 'area');
       expect(angle?.value).toBeCloseTo(90);
       expect(length?.value).toBeCloseTo(5);
+      expect(area?.value).toBeCloseTo(6);
     });
   });
 

@@ -29,6 +29,7 @@
 import { create, all } from 'mathjs';
 import {
   angle,
+  area,
   circle,
   distance,
   foot,
@@ -55,6 +56,7 @@ export const GEOMETRY_FUNCTIONS = [
   'Distance',
   'Slope',
   'Angle',
+  'Area',
   'Foot',
   'Parallel',
   'Perpendicular',
@@ -90,6 +92,7 @@ math.import(
     Distance: distance,
     Slope: slope,
     Angle: angle,
+    Area: area,
     Foot: foot,
     Parallel: parallel,
     Perpendicular: perpendicular,

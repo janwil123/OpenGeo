@@ -110,6 +110,14 @@
       all numeric displays (algebra sidebar, canvas measurements, sliders,
       formula boxes); persists in localStorage; kernel formatting functions
       accept optional `decimals` parameter (default: 2)
+- [x] **Area measurements** — `Area(circle)` (π·r²) and `Area(p1, p2, ...)`
+      (the polygon's area, shoelace formula, unsigned), plus an **Area**
+      canvas tool in the Measure group with two modes: the first click on a
+      point starts a polygon (keep clicking the next vertices; clicking the
+      first point again closes it, at least three vertices), the first click
+      on a circle measures that circle's area in one step. Area objects are
+      reactive, serializable and listed in the algebra panel; the canvas
+      fills the measured region (disc / polygon) and shows the value inside
 - [x] Toolbar reorganized into logical groups: 6 main items instead of 12+
       tools — Select, Point group (point, midpoint, intersection, rotate),
       Line group (segment, line, parallel, perpendicular), Circle group

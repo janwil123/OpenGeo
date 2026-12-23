@@ -19,6 +19,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   angle,
+  area,
   circle,
   distance,
   distancePointLine,
@@ -202,6 +203,28 @@ describe('angle', () => {
   it('rejects points coinciding with the vertex', () => {
     expect(() => angle(V, V, { kind: 'point', x: 1, y: 0 })).toThrow(/vertex/i);
     expect(() => angle({ kind: 'point', x: 1, y: 0 }, V, V)).toThrow(/vertex/i);
+  });
+});
+
+describe('area', () => {
+  it('computes the area of a circle (π·r²)', () => {
+    expect(area(circle(point(0, 0), 2))).toBeCloseTo(Math.PI * 4);
+    expect(area(circle(point(1, 1), point(4, 1)))).toBeCloseTo(Math.PI * 9);
+  });
+
+  it('computes the area of a polygon (shoelace, unsigned)', () => {
+    // A 3-4-5 right triangle.
+    expect(area(A, point(3, 0), point(0, 4))).toBeCloseTo(6);
+    // The reversed vertex order gives the same (unsigned) area.
+    expect(area(A, point(0, 4), point(3, 0))).toBeCloseTo(6);
+    // A 2×3 rectangle.
+    expect(area(A, point(2, 0), point(2, 3), point(0, 3))).toBeCloseTo(6);
+  });
+
+  it('rejects fewer than three points and non-geometry arguments', () => {
+    expect(() => area(A)).toThrow(/circle|points/i);
+    expect(() => area(A, B)).toThrow(/circle|points/i);
+    expect(() => area(A, B, lineThrough(A, B))).toThrow(/circle|points/i);
   });
 });
 

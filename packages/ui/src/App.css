@@ -301,6 +301,14 @@ body {
   fill: var(--select);
 }
 
+/* Area marks: the measured region (a circle's disc or a polygon) is
+   filled with a soft accent tint instead of stroked. Placed after the
+   hover/selected rules so the fill and stroke-less shape win. */
+.object .shape.area-fill {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: none;
+}
+
 .object-label {
   font-family: system-ui, sans-serif;
   font-size: 13px;

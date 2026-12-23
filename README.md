@@ -19,10 +19,12 @@ language; drag them around and watch every dependent construction follow.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
   construction tools with snapping and rubber-band previews, formula boxes
   with live values, undo/redo.
-- **Measurements** — length and angle tools draw reactive marks on the
+- **Measurements** — length, angle and area tools draw reactive marks on the
   canvas (a `|AB| = …` label at the segment's endpoints, an arc with the
-  degree value at the vertex); lengths live on the segment's algebra row,
-  angles get Greek auto-labels (α, β, …).
+  degree value at the vertex; an area tool measures a circle in one click,
+  or a polygon by clicking its vertices and closing on the first one — the
+  region is filled and the value shown inside); lengths live on the
+  segment's algebra row, angles get Greek auto-labels (α, β, …).
 - **Parametric constructions** — `Slider(v, min, max, step)` declares a
   user-controlled number with a draggable widget on the canvas; `Rotate(point,
   center, degrees)` rotates a point around a center — drive the angle with a
@@ -47,7 +49,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 383 tests) |
+| `npm test` | Unit tests (kernel + renderer, 391 tests) |
 | `npm run typecheck` | Strict type-check across all packages |
 | `npm run build` | Production build of all packages |
 | `npm run desktop` | Electron dev mode (hot-reloading) |

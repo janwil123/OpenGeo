@@ -139,14 +139,15 @@ export interface GeoObject {
   cas?: CasMetadata;
   /**
    * Measurement metadata (only for number objects created by a bare
-   * `Distance(...)` or `Angle(...)` definition). Marks the object as a
-   * measurement so the renderer can draw its mark on the canvas; the
-   * measured geometry is taken from `deps` (length: the measured segment
-   * or the two points; angle: arm, vertex, arm — in definition order).
-   * Geometry the renderer cannot anchor (e.g. a point-line distance)
-   * simply gets no mark.
+   * `Distance(...)`, `Angle(...)` or `Area(...)` definition). Marks the
+   * object as a measurement so the renderer can draw its mark on the
+   * canvas; the measured geometry is taken from `deps` (length: the
+   * measured segment or the two points; angle: arm, vertex, arm — in
+   * definition order; area: the circle, or the polygon's vertices in
+   * order). Geometry the renderer cannot anchor (e.g. a point-line
+   * distance) simply gets no mark.
    */
-  measurement?: 'length' | 'angle';
+  measurement?: 'length' | 'angle' | 'area';
   /**
    * User-adjusted label offset in screen pixels, applied on top of the
    * label's default position — the select tool's label drag stores its

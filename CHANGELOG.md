@@ -5,6 +5,28 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9] - 2026-12-23
+
+### Added
+
+- **Area tool** (`Area`), in the Measure group next to Length and Angle,
+  with two modes chosen by the first click:
+  - **Circle mode** — click a circle and its area (π·r²) is measured in
+    one step (`Area(c)`).
+  - **Polygon mode** — click a point to start a polygon, keep clicking the
+    next vertices, and click the first point again to close it (at least
+    three vertices): `Area(A, B, C, ...)`.
+  Area objects are reactive (moving a vertex or a circle's defining points
+  updates the value), serializable with the construction, and listed in the
+  algebra panel. The canvas fills the measured region — a disc for a circle,
+  a polygon for vertices — and shows the value inside; the label can be
+  dragged like any other measurement mark. The kernel gains an `Area`
+  geometry function (shoelace formula, unsigned) and an `area` measurement
+  kind; the renderer draws the new filled primitives. While a polygon is
+  being built, its full outline — every edge between the clicked vertices
+  plus the rubber-band edge to the cursor — stays visible as a dashed
+  preview until the polygon is complete.
+
 ## [0.1.8] - 2026-12-22
 
 ### Added

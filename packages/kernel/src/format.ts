@@ -124,9 +124,9 @@ const DEFAULT_MEASUREMENT_DECIMALS = 2;
 
 /**
  * Render a measurement object's value for display: a plain number for
- * lengths, a degree-signed number for angles (`45°`), rounded to a couple
- * of decimals — measurement values are read at a glance.
- * 
+ * lengths and areas, a degree-signed number for angles (`45°`), rounded to
+ * a couple of decimals — measurement values are read at a glance.
+ *
  * @param object - The measurement object to format
  * @param decimals - Number of decimal places (defaults to 2)
  */

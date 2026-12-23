@@ -264,7 +264,11 @@ describe('renderObjects — functions', () => {
 });
 describe('renderObjects — measurement marks', () => {
   /** A measurement number object referencing `deps` (labels). */
-  function measurement(value: number, deps: string[], kind: 'length' | 'angle'): GeoObject {
+  function measurement(
+    value: number,
+    deps: string[],
+    kind: 'length' | 'angle' | 'area',
+  ): GeoObject {
     const obj = object('number', value);
     obj.deps = deps;
     obj.measurement = kind;
@@ -359,10 +363,70 @@ describe('renderObjects — measurement marks', () => {
     const p = object('point', point(0, 0));
     const l = object('line', { kind: 'line', a: 0, b: 1, c: 2 });
     const pointLine = measurement(2, [p.label, l.label], 'length');
-    const rendered = renderObjects([vertex, badAngle, badLength, p, l, pointLine], VP, SIZE);
+    // Too few deps for a polygon area.
+    const badArea = measurement(2, [p.label, p.label], 'area');
+    const rendered = renderObjects(
+      [vertex, badAngle, badLength, p, l, pointLine, badArea],
+      VP,
+      SIZE,
+    );
     expect(rendered[1].primitives).toHaveLength(0);
     expect(rendered[2].primitives).toHaveLength(0);
     expect(rendered[5].primitives).toHaveLength(0);
+    expect(rendered[6].primitives).toHaveLength(0);
+  });
+
+  it('renders a filled disc and a value label for a circle area', () => {
+    const c = object('circle', { kind: 'circle', center: point(0, 0), radius: 2 });
+    const a = measurement(Math.PI * 4, [c.label], 'area');
+    const primitives = renderObjects([c, a], VP, SIZE)[1].primitives;
+    expect(primitives).toHaveLength(2);
+    const disc = primitives[0];
+    expect(disc.type).toBe('circle');
+    if (disc.type === 'circle') {
+      // World radius 2 → screen radius 100 (scale 50).
+      expect(disc.filled).toBe(true);
+      expect(disc.radius).toBeCloseTo(100);
+      expect(disc.center.x).toBeCloseTo(200);
+      expect(disc.center.y).toBeCloseTo(200);
+    }
+    const label = primitives[1];
+    expect(label.type).toBe('label');
+    if (label.type === 'label') {
+      // The value sits at the circle's center, centered on the position.
+      expect(label.position.x).toBeCloseTo(200);
+      expect(label.position.y).toBeCloseTo(200);
+      expect(label.text).toBe(String(parseFloat((Math.PI * 4).toFixed(2))));
+      expect(label.anchor).toBe('middle');
+    }
+  });
+
+  it('renders a filled polygon and a value label at the centroid', () => {
+    const p1 = object('point', point(0, 0));
+    const p2 = object('point', point(2, 0));
+    const p3 = object('point', point(0, 2));
+    const a = measurement(2, [p1.label, p2.label, p3.label], 'area');
+    const primitives = renderObjects([p1, p2, p3, a], VP, SIZE)[3].primitives;
+    expect(primitives).toHaveLength(2);
+    const polygon = primitives[0];
+    expect(polygon.type).toBe('polygon');
+    if (polygon.type === 'polygon') {
+      // The three vertices in screen coordinates.
+      expect(polygon.points).toEqual([
+        { x: 200, y: 200 },
+        { x: 300, y: 200 },
+        { x: 200, y: 100 },
+      ]);
+    }
+    const label = primitives[1];
+    expect(label.type).toBe('label');
+    if (label.type === 'label') {
+      // Centroid (2/3, 2/3) → screen (200 + 100/3, 200 − 100/3).
+      expect(label.position.x).toBeCloseTo(200 + 100 / 3);
+      expect(label.position.y).toBeCloseTo(200 - 100 / 3);
+      expect(label.text).toBe('2');
+      expect(label.anchor).toBe('middle');
+    }
   });
 });
 

@@ -39,7 +39,21 @@ import {
 export type Primitive =
   | { type: 'segment'; a: ScreenPoint; b: ScreenPoint }
   | { type: 'polyline'; points: ScreenPoint[] }
-  | { type: 'circle'; center: ScreenPoint; radius: number }
+  | {
+      type: 'circle';
+      center: ScreenPoint;
+      radius: number;
+      /**
+       * True for area marks: the circle is drawn as a filled disc (the
+       * measured region) instead of a stroke.
+       */
+      filled?: boolean;
+    }
+  /**
+   * A filled polygon in screen coordinates — the area mark of a polygon
+   * measurement (`Area(p1, p2, ...)`): the region between its vertices.
+   */
+  | { type: 'polygon'; points: ScreenPoint[] }
   | { type: 'dot'; center: ScreenPoint; radius: number }
   | {
       type: 'label';
@@ -211,9 +225,10 @@ function renderObject(
 
 /**
  * The on-canvas mark of a measurement object: a value label next to the
- * measured segment (length) or an arc with the degree value at the vertex
- * (angle). The measured geometry is resolved from `deps`; when it cannot be
- * resolved (deps changed shape, missing objects), no mark is drawn.
+ * measured segment (length), an arc with the degree value at the vertex
+ * (angle), or a filled region with the value inside (area). The measured
+ * geometry is resolved from `deps`; when it cannot be resolved (deps
+ * changed shape, missing objects), no mark is drawn.
  */
 function measurementPrimitives(
   object: GeoObject,
@@ -222,9 +237,9 @@ function measurementPrimitives(
   byLabel: Map<string, GeoObject>,
   options: RenderOptions,
 ): Primitive[] {
-  return object.measurement === 'angle'
-    ? angleMark(object, vp, size, byLabel, options)
-    : lengthMark(object, vp, size, byLabel, options);
+  if (object.measurement === 'angle') return angleMark(object, vp, size, byLabel, options);
+  if (object.measurement === 'area') return areaMark(object, vp, size, byLabel, options);
+  return lengthMark(object, vp, size, byLabel, options);
 }
 
 /** Length mark: the value at the midpoint of the measured segment. */
@@ -286,6 +301,62 @@ function lengthMark(
       text: `|${targetLabel}| = ${formatMeasurement(object, options.measurementPrecision)}`,
       // Centered on the mark position, so the label sits symmetrically
       // over the segment's midpoint.
+      anchor: 'middle',
+    },
+  ];
+}
+
+/**
+ * Area mark: the measured region filled — a disc for a circle
+ * (`Area(c)`, value at the center), a polygon for `Area(p1, p2, ...)`
+ * (value at the centroid) — with the value label inside. Like the other
+ * marks, the user's label offset moves the label.
+ */
+function areaMark(
+  object: GeoObject,
+  vp: Viewport,
+  size: Size,
+  byLabel: Map<string, GeoObject>,
+  options: RenderOptions,
+): Primitive[] {
+  const text = formatMeasurement(object, options.measurementPrecision);
+  const userOffset = object.labelOffset;
+
+  // A single circle dep: the disc itself, value at its center.
+  if (object.deps.length === 1) {
+    const measured = byLabel.get(object.deps[0]);
+    if (!measured || !isCircle(measured.value)) return [];
+    const center = worldToScreen(measured.value.center, vp, size);
+    return [
+      { type: 'circle', center, radius: measured.value.radius * vp.scale, filled: true },
+      {
+        type: 'label',
+        position: { x: center.x + (userOffset?.dx ?? 0), y: center.y + (userOffset?.dy ?? 0) },
+        text,
+        anchor: 'middle',
+      },
+    ];
+  }
+
+  // Three or more point deps: the polygon they form, value at the centroid.
+  if (object.deps.length < 3) return [];
+  const vertices: Point2[] = [];
+  for (const dep of object.deps) {
+    const target = byLabel.get(dep);
+    if (!target || !isPoint(target.value)) return [];
+    vertices.push(target.value);
+  }
+  const centroid = vertices.reduce<Point2>(
+    (acc, v) => ({ kind: 'point', x: acc.x + v.x / vertices.length, y: acc.y + v.y / vertices.length }),
+    { kind: 'point', x: 0, y: 0 },
+  );
+  const screenCentroid = worldToScreen(centroid, vp, size);
+  return [
+    { type: 'polygon', points: vertices.map((v) => worldToScreen(v, vp, size)) },
+    {
+      type: 'label',
+      position: { x: screenCentroid.x + (userOffset?.dx ?? 0), y: screenCentroid.y + (userOffset?.dy ?? 0) },
+      text,
       anchor: 'middle',
     },
   ];

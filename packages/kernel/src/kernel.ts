@@ -92,12 +92,13 @@ const CURVE_RHS_PATTERN = /^(Line|Segment|Circle)\s*\(/;
 const ANGLE_RHS_PATTERN = /^Angle\s*\(/;
 
 /**
- * A bare measurement call — the whole definition is `Distance(...)` or
- * `Angle(...)` with simple (parenthesis-free) arguments. Marks the resulting
- * number object as a measurement for canvas rendering; composite expressions
- * (`2 * Distance(s)`, ...) stay plain numbers.
+ * A bare measurement call — the whole definition is `Distance(...)`,
+ * `Angle(...)` or `Area(...)` with simple (parenthesis-free) arguments.
+ * Marks the resulting number object as a measurement for canvas
+ * rendering; composite expressions (`2 * Distance(s)`, ...) stay plain
+ * numbers.
  */
-const MEASUREMENT_PATTERN = /^\s*(Distance|Angle)\s*\([^()]*\)\s*$/;
+const MEASUREMENT_PATTERN = /^\s*(Distance|Angle|Area)\s*\([^()]*\)\s*$/;
 
 /**
  * A bare `Intersection(a, b)` call — the whole definition. When the
@@ -136,6 +137,7 @@ const RHS_HEAD_KINDS: ReadonlyArray<readonly [RegExp, ObjectKind]> = [
   [/^Distance\s*\(/, 'number'],
   [/^Slope\s*\(/, 'number'],
   [/^Angle\s*\(/, 'number'],
+  [/^Area\s*\(/, 'number'],
 ];
 
 /**
@@ -194,7 +196,7 @@ interface ObjectPlan {
   value: ObjectValue | null;
   deps: string[];
   cas?: CasMetadata;
-  measurement?: 'length' | 'angle';
+  measurement?: 'length' | 'angle' | 'area';
   /** Slider limits (only for `Slider(...)` declarations). */
   slider?: SliderLimits;
 }
@@ -908,9 +910,10 @@ export class Kernel {
       return { kind: 'point', value: null, deps };
     }
     const kind = inferKind(value);
-    // A bare measurement call (`Distance(...)` / `Angle(...)`) marks the
-    // number object as a measurement, so the renderer can draw its mark.
-    // The measured geometry is recovered from `deps` at render time.
+    // A bare measurement call (`Distance(...)` / `Angle(...)` /
+    // `Area(...)`) marks the number object as a measurement, so the
+    // renderer can draw its mark. The measured geometry is recovered from
+    // `deps` at render time.
     return {
       kind,
       value,
@@ -1370,12 +1373,19 @@ function kindForRhsHead(rhs: string, missingDep: string): ObjectKind {
 }
 
 /**
- * The measurement kind a bare `Distance(...)` / `Angle(...)` definition
- * marks (see {@link MEASUREMENT_PATTERN}), if any — restricted to number
- * objects, so a non-number kind never picks up a measurement mark.
+ * The measurement kind a bare `Distance(...)` / `Angle(...)` /
+ * `Area(...)` definition marks (see {@link MEASUREMENT_PATTERN}), if any
+ * — restricted to number objects, so a non-number kind never picks up a
+ * measurement mark.
  */
-function measurementKind(rhs: string, kind: ObjectKind): 'length' | 'angle' | undefined {
+function measurementKind(
+  rhs: string,
+  kind: ObjectKind,
+): 'length' | 'angle' | 'area' | undefined {
   if (kind !== 'number') return undefined;
   const match = MEASUREMENT_PATTERN.exec(rhs);
-  return match ? (match[1] === 'Angle' ? 'angle' : 'length') : undefined;
+  if (!match) return undefined;
+  if (match[1] === 'Angle') return 'angle';
+  if (match[1] === 'Area') return 'area';
+  return 'length';
 }

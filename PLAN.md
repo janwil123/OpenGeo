@@ -26,7 +26,7 @@ To create a modern, web-native, and highly extensible mathematical exploration t
       KaTeX rendering, live values), **settings menu with display precision
       control** (0–5 decimal places, persists in localStorage), **toolbar
       reorganized into logical groups** (6 main items instead of 12+ tools)
-      (383 tests total: kernel + renderer)
+      (391 tests total: kernel + renderer)
 - [x] Desktop packaging: Electron shell in `build/` — AppImage + .deb for
       Linux, NSIS installer + portable exe for Windows (built natively in CI);
       `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /

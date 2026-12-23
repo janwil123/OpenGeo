@@ -45,8 +45,8 @@ points, `i`, `o` for curves.
 
 **Geometry vocabulary** (on top of everything mathjs provides):
 `Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
-`Angle`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`, `Slider`,
-`Rotate`.
+`Angle`, `Area`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`,
+`Slider`, `Rotate`.
 
 - `Point(x, y)` — a point with finite coordinates
 - `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`);
@@ -70,6 +70,10 @@ points, `i`, `o` for curves.
   `Infinity` for a vertical line
 - `Angle(p1, vertex, p2)` — the angle ∠(p1, vertex, p2) at `vertex`, in
   degrees, in [0, 180]
+- `Area(circle)` — the area of a circle, π·r²; `Area(p1, p2, ..., pn)` —
+  the area of the polygon with the given vertices in order (at least
+  three), via the shoelace formula; the result is unsigned, so the vertex
+  order does not matter
 - `Intersection` — line∩line → point; line∩circle / circle∩circle /
   segment∩circle → a point list; segment∩line → point. A bare
   `Intersection(a, b)` definition with a point-list result creates **one
@@ -111,13 +115,15 @@ points, `i`, `o` for curves.
   for parametric angular constructions: attach a point to a line, rotate
   it by the slider's angle around a point on the line, and join — the
   rotated line follows the slider.
-- A bare `Distance(...)` or `Angle(...)` definition creates a *measurement*
-  object, reactive to the measured geometry. Segment lengths are marked as
-  `|AB| = …`, referencing the segment's endpoints (the UI shows them on the
-  segment's own algebra row rather than as a separate row); angles are
-  auto-labelled with Greek letters (α, β, …) and drawn as an arc with the
-  degree value at the vertex. Measurement values are shown with two
-  decimals.
+- A bare `Distance(...)`, `Angle(...)` or `Area(...)` definition creates a
+  *measurement* object, reactive to the measured geometry. Segment lengths
+  are marked as `|AB| = …`, referencing the segment's endpoints (the UI
+  shows them on the segment's own algebra row rather than as a separate
+  row); angles are auto-labelled with Greek letters (α, β, …) and drawn as
+  an arc with the degree value at the vertex; areas are drawn as the
+  measured region filled — a disc for a circle, a polygon for
+  `Area(p1, p2, ...)` — with the value inside. Measurement values are
+  shown with two decimals.
 - References to other objects work anywhere, including dot access (`A.x`)
 
 ### CAS commands (algebrite)
