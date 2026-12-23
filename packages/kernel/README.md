@@ -75,8 +75,8 @@ points, `i`, `o` for curves.
   three), via the shoelace formula; the result is unsigned, so the vertex
   order does not matter
 - `Intersection` — line∩line → point; line∩circle / circle∩circle /
-  segment∩circle → a point list; segment∩line → point. A bare
-  `Intersection(a, b)` definition with a point-list result creates **one
+  segment∩circle → a point list; segment∩line / segment∩segment → point.
+  A bare `Intersection(a, b)` definition with a point-list result creates **one
   point object per candidate point** (two for pairs involving a circle),
   named independently (the first takes the explicit or auto label, the rest
   get auto labels); each is defined as `Intersection(a, b)[n]`, so the
@@ -88,7 +88,8 @@ points, `i`, `o` for curves.
   tkz-euclide export maps each point to
   `\tkzGetFirstPoint`/`\tkzGetSecondPoint`. A segment acts as a line: the
   meeting is computed on its supporting line, but only the points that lie
-  *on the segment* are returned (see *Nonexistent intersection points* below).
+  *on the segment* are returned — for two segments, on *both* (see
+  *Nonexistent intersection points* below).
 - `Foot(line | segment | circle, x, y)` — the point on the object closest
   to `(x, y)`: for a line, the foot of the perpendicular (the projection);
   for a segment, the projection clamped to the endpoints (the point never
@@ -210,9 +211,10 @@ must survive that. Following GeoGebra, an intersection that does not exist
 is **recorded as a nonexistent point** (`value: null`) rather than rejected:
 
 - **Defining** `Intersection(a, b)` on objects that do not meet (a line
-  outside a circle, parallel lines, a segment missing its circle) creates
-  its candidate points anyway — nothing is drawn for them, and they appear
-  as soon as the geometry intersects again.
+  outside a circle, parallel lines, a segment missing its circle, two
+  segments that do not cross) creates its candidate points anyway —
+  nothing is drawn for them, and they appear as soon as the geometry
+  intersects again.
 - **Moving** the geometry out of intersection makes the points disappear
   from the canvas (`value: null`); moving it back brings them to life at
   their new positions. Recomputation never throws over a missing

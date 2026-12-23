@@ -1012,6 +1012,49 @@ describe('Kernel', () => {
       expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: 2, y: 0 });
     });
 
+    it('intersects two segments: the meeting point must lie on both', () => {
+      kernel.define('S1 = Point(0, 0)');
+      kernel.define('S2 = Point(4, 0)');
+      kernel.define('s1 = Segment(S1, S2)');
+      kernel.define('V1 = Point(2, -3)');
+      kernel.define('V2 = Point(2, 3)');
+      kernel.define('s2 = Segment(V1, V2)'); // crosses s1 at (2, 0)
+      kernel.define('X = Intersection(s1, s2)');
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: 2, y: 0 });
+      // Move s2 past the end of s1: the segments no longer meet — X becomes
+      // nonexistent, and the drag is not blocked.
+      kernel.movePoint('V1', 6, -3);
+      kernel.movePoint('V2', 6, 3);
+      expect(kernel.getObject('X').value).toBeNull();
+      // …and back onto s1: X reappears at its new position.
+      kernel.movePoint('V1', 3, -3);
+      kernel.movePoint('V2', 3, 3);
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+    });
+
+    it('defines a segment intersection that does not exist yet — it springs to life on a move', () => {
+      // Two disjoint segments: the intersection is recorded nonexistent.
+      kernel.define('S1 = Point(0, 0)');
+      kernel.define('S2 = Point(1, 0)');
+      kernel.define('s1 = Segment(S1, S2)');
+      kernel.define('V1 = Point(5, -3)');
+      kernel.define('V2 = Point(5, 3)');
+      kernel.define('s2 = Segment(V1, V2)');
+      kernel.define('X = Intersection(s1, s2)');
+      expect(kernel.getObject('X').value).toBeNull();
+      // Dependents of a nonexistent point are nonexistent too.
+      const mid = kernel.define('Mid = Midpoint(X, S1)');
+      expect(mid.value).toBeNull();
+      // Move s2 onto s1: X — and with it Mid — springs to life.
+      kernel.movePoint('V1', 0.5, -3);
+      kernel.movePoint('V2', 0.5, 3);
+      expect(asPoint(kernel.getObject('X').value)).toEqual({ kind: 'point', x: 0.5, y: 0 });
+      expect(asPoint(kernel.getObject('Mid').value)).toEqual({ kind: 'point', x: 0.25, y: 0 });
+      // The indexed form addresses the same point.
+      kernel.define('Y = Intersection(s1, s2)[1]');
+      expect(asPoint(kernel.getObject('Y').value)).toEqual({ kind: 'point', x: 0.5, y: 0 });
+    });
+
     it('replays nonexistent points through serialization', () => {
       kernel.define('P9 = Point(0, 9)');
       kernel.define('Q9 = Point(5, 9)');

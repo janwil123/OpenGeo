@@ -612,11 +612,30 @@ export function intersectSegmentCircle(s: Segment2, c: Circle2): Point2[] {
 }
 
 /**
+ * Intersection of two segments: the point where the supporting lines meet
+ * *and* lie on both segments, or `null` when there is none — the segments
+ * are parallel (or collinear, where they would overlap along a continuum
+ * of points with no unique meeting point), or the meeting point lies off
+ * one of the segments. A degenerate (zero-length) segment has no
+ * supporting line and never intersects.
+ */
+export function intersectSegments(s1: Segment2, s2: Segment2): Point2 | null {
+  const support1 = lineFrom(s1);
+  const support2 = lineFrom(s2);
+  if (!support1 || !support2) return null;
+  const p = intersectLines(support1, support2);
+  if (!p) return null; // parallel (or collinear) supporting lines
+  return pointOnSegment(p, s1) && pointOnSegment(p, s2) ? p : null;
+}
+
+/**
  * Intersection of two geometric objects.
  *
  * - line ∩ line     → a single {@link Point2}, or `null` for parallel lines
  * - segment ∩ line  → a single {@link Point2}, or `null` when the meeting
  *   point lies outside the segment (the segment acts as a line)
+ * - segment ∩ segment → a single {@link Point2}, or `null` when the
+ *   segments do not meet (the meeting point must lie on *both*)
  * - line ∩ circle   → {@link Point2}[] (0, 1 or 2 points)
  * - segment ∩ circle → {@link Point2}[] — the points of the supporting
  *   line that lie on the segment (0, 1 or 2 points)
@@ -643,6 +662,9 @@ export function intersect(a: unknown, b: unknown): Point2 | Point2[] | null {
   }
   if (isLine(a) && isSegment(b)) {
     return intersectSegmentLine(b, a);
+  }
+  if (isSegment(a) && isSegment(b)) {
+    return intersectSegments(a, b);
   }
   if (isSegment(a) && isCircle(b)) {
     return intersectSegmentCircle(a, b);

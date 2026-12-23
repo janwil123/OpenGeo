@@ -119,11 +119,17 @@ export function TextOverlay({
   size,
   selectedId,
   onSelect,
+  onContextMenu,
 }: {
   viewport: Viewport;
   size: Size;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /**
+   * Open the object's right-click menu (rename / hide / delete) at the
+   * event's screen position — the same menu the SVG objects get.
+   */
+  onContextMenu: (objectId: string, event: { clientX: number; clientY: number }) => void;
 }) {
   const boxes = kernel.listObjects().filter(
     (object) => object.textAnchor && object.kind === 'number' && !object.hidden,
@@ -141,6 +147,7 @@ export function TextOverlay({
           size={size}
           selected={object.id === selectedId}
           onSelect={onSelect}
+          onContextMenu={onContextMenu}
           onEdit={() => setEditingId(object.id)}
         />
       ))}
@@ -163,6 +170,7 @@ function TextRow({
   size,
   selected,
   onSelect,
+  onContextMenu,
   onEdit,
 }: {
   object: GeoObject;
@@ -170,6 +178,7 @@ function TextRow({
   size: Size;
   selected: boolean;
   onSelect: (id: string | null) => void;
+  onContextMenu: (objectId: string, event: { clientX: number; clientY: number }) => void;
   onEdit: () => void;
 }) {
   const drag = useRef<{
@@ -245,6 +254,12 @@ function TextRow({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onDoubleClick={onEdit}
+      onContextMenu={(event) => {
+        // The object menu (rename / hide / delete) replaces the browser's
+        // native one — right-clicking anywhere on the box targets it.
+        event.preventDefault();
+        onContextMenu(object.id, event);
+      }}
       title={`Formula "${object.label}" — drag to move, double-click to edit`}
     >
       <span className="text-box-math" dangerouslySetInnerHTML={{ __html: html }} />

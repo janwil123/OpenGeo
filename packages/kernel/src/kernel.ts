@@ -357,8 +357,9 @@ export class Kernel {
     this.assertLabelAvailable(label);
 
     // A bare Intersection with a point-list result creates one point object
-    // per point (see defineIntersectionPoints). line∩line yields a single
-    // point and goes through the ordinary path below.
+    // per point (see defineIntersectionPoints). Single-point pairs
+    // (line∩line, segment∩line, segment∩segment) yield one point and go
+    // through the ordinary path below.
     if (INTERSECTION_PATTERN.test(parsed.rhs)) {
       const created = this.defineIntersectionPoints(parsed, label);
       if (created) return created[0];
@@ -396,8 +397,8 @@ export class Kernel {
    * (line∩circle, circle∩circle, segment∩circle) — one object per candidate
    * point, each defined as `Intersection(a, b)[n]` so the stored
    * definitions replay through the ordinary single-object path — or null
-   * when the intersection is a single point (line∩line, segment∩line),
-   * which the caller handles normally.
+   * when the intersection is a single point (line∩line, segment∩line,
+   * segment∩segment), which the caller handles normally.
    *
    * Both candidates are created even when the objects do not meet right
    * now (or meet in a single point): a candidate without an intersection
@@ -420,9 +421,9 @@ export class Kernel {
     let points: (Point2 | null)[];
     if (deps.some((dep) => this.isNullValued(dep))) {
       if (kinds.filter((kind) => kind === 'circle').length === 0) {
-        // Single-point pair (line∩line, segment∩line): the ordinary
-        // single-object path handles it — planObject stores a definition
-        // with a nonexistent dependency as a nonexistent point.
+        // Single-point pair (line∩line, segment∩line, segment∩segment): the
+        // ordinary single-object path handles it — planObject stores a
+        // definition with a nonexistent dependency as a nonexistent point.
         return null;
       }
       points = [null, null];
@@ -1338,17 +1339,14 @@ function inferKind(value: unknown): ObjectKind {
  * The number of candidate intersection points a bare `Intersection(a, b)`
  * definition creates: two for pairs involving a circle (line∩circle,
  * circle∩circle, segment∩circle — a line or segment can miss a circle
- * entirely), one for line∩line and segment∩line. Throws for unsupported
- * combinations (two segments, non-geometry arguments).
+ * entirely), one for line∩line, segment∩line and segment∩segment.
+ * Throws for unsupported combinations (non-geometry arguments).
  */
 function intersectionCandidateCount(kinds: ObjectKind[]): number {
   const isCurve = (kind: ObjectKind): boolean =>
     kind === 'line' || kind === 'segment' || kind === 'circle';
   if (kinds.length !== 2 || !kinds.every(isCurve)) {
     throw new Error('Intersection: supported for lines, segments and circles');
-  }
-  if (kinds[0] === 'segment' && kinds[1] === 'segment') {
-    throw new Error('Intersection: two segments are not supported');
   }
   return kinds.includes('circle') ? 2 : 1;
 }

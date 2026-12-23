@@ -58,11 +58,17 @@ export function SliderOverlay({
   selectedId,
   onSelect,
   size,
+  onContextMenu,
 }: {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   /** Canvas panel size (px) — keeps the dragged box inside the canvas. */
   size: { width: number; height: number };
+  /**
+   * Open the object's right-click menu (rename / hide / delete) at the
+   * event's screen position — the same menu the SVG objects get.
+   */
+  onContextMenu: (objectId: string, event: { clientX: number; clientY: number }) => void;
 }) {
   // One slider drag at a time: the transaction wrapping it starts on
   // pointerdown and ends on pointerup, so a whole slider drag undoes as
@@ -88,8 +94,10 @@ export function SliderOverlay({
 
   const sliders = sliderObjects(kernel.listObjects());
 
-  /** Grab the box by its handle: remember where, and start following. */
+  /** Grab the box by its handle: remember where, and start following.
+   * Primary button only — a right-click must not start a box drag. */
   const onBoxPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     const stack = stackRef.current;
     const panel = stack?.parentElement;
     if (!stack || !panel) return;
@@ -158,6 +166,7 @@ export function SliderOverlay({
           object={object}
           selected={object.id === selectedId}
           onSelect={onSelect}
+          onContextMenu={onContextMenu}
           onDragStart={() => {
             dragging.current = true;
             kernel.beginTransaction();
@@ -178,12 +187,14 @@ function SliderRow({
   object,
   selected,
   onSelect,
+  onContextMenu,
   onDragStart,
   onDragEnd,
 }: {
   object: GeoObject;
   selected: boolean;
   onSelect: (id: string | null) => void;
+  onContextMenu: (objectId: string, event: { clientX: number; clientY: number }) => void;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -194,6 +205,12 @@ function SliderRow({
     <div
       className={`slider-row${selected ? ' selected' : ''}`}
       onClick={() => onSelect(object.id)}
+      onContextMenu={(event) => {
+        // The object menu (rename / hide / delete) replaces the browser's
+        // native one — right-clicking anywhere on the row targets it.
+        event.preventDefault();
+        onContextMenu(object.id, event);
+      }}
       title={`Slider "${object.label}" — drag to change the value`}
     >
       <span className="slider-label">{object.label}</span>
@@ -203,7 +220,13 @@ function SliderRow({
         max={limits.max}
         step={limits.step}
         value={value}
-        onPointerDown={onDragStart}
+        onPointerDown={(event) => {
+          // Only the primary button drags the value: a right-click must
+          // not open a transaction (it opens the object's context menu,
+          // and a transaction left open would block undo/redo).
+          if (event.button !== 0) return;
+          onDragStart();
+        }}
         onPointerUp={onDragEnd}
         onPointerCancel={onDragEnd}
         onChange={(event) =>

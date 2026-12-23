@@ -30,6 +30,7 @@ import {
   intersectLines,
   intersectSegmentCircle,
   intersectSegmentLine,
+  intersectSegments,
   isCircle,
   isLine,
   isPoint,
@@ -479,10 +480,18 @@ describe('intersect (dispatch)', () => {
     expect(intersect(c1, c2)).toHaveLength(2);
   });
 
+  it('handles segment-segment', () => {
+    // s1 runs along y = 0 from x = 0 to x = 4; s2 crosses it at (2, 0).
+    const s1 = segment({ kind: 'point', x: 0, y: 0 }, { kind: 'point', x: 4, y: 0 });
+    const s2 = segment({ kind: 'point', x: 2, y: -3 }, { kind: 'point', x: 2, y: 3 });
+    const result = intersect(s1, s2);
+    expect(isPoint(result)).toBe(true);
+    expect((result as Point2).x).toBeCloseTo(2);
+    expect((result as Point2).y).toBeCloseTo(0);
+  });
+
   it('rejects unsupported kinds', () => {
-    expect(() => intersect(segment(A, B), segment(A, B))).toThrow(
-      /lines, segments and circles/i,
-    );
+    expect(() => intersect(A, B)).toThrow(/lines, segments and circles/i);
   });
 });
 
@@ -523,6 +532,55 @@ describe('intersectSegmentLine', () => {
     const l: Line2 = { kind: 'line', a: 1, b: 0, c: 2 };
     expect(intersect(s, l)).not.toBeNull();
     expect(intersect(l, s)).not.toBeNull();
+  });
+});
+
+describe('intersectSegments', () => {
+  // s1 runs along the x-axis from (0, 0) to (4, 0).
+  const s1 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 0, y: 0 }, p2: { kind: 'point' as const, x: 4, y: 0 } };
+
+  it('finds the point where the segments cross', () => {
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 2, y: -3 }, p2: { kind: 'point' as const, x: 2, y: 3 } };
+    const p = intersectSegments(s1, s2);
+    expect(p).not.toBeNull();
+    expect(p!.x).toBeCloseTo(2);
+    expect(p!.y).toBeCloseTo(0);
+  });
+
+  it('returns null when the meeting point lies outside one of the segments', () => {
+    // The supporting lines meet at (2, 0), but s2 stops short of it.
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 2, y: 1 }, p2: { kind: 'point' as const, x: 2, y: 3 } };
+    expect(intersectSegments(s1, s2)).toBeNull();
+  });
+
+  it('returns null for parallel segments', () => {
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 0, y: 1 }, p2: { kind: 'point' as const, x: 4, y: 1 } };
+    expect(intersectSegments(s1, s2)).toBeNull();
+  });
+
+  it('returns null for collinear (overlapping) segments — no unique meeting point', () => {
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 2, y: 0 }, p2: { kind: 'point' as const, x: 6, y: 0 } };
+    expect(intersectSegments(s1, s2)).toBeNull();
+  });
+
+  it('includes the endpoints', () => {
+    // s2 ends exactly on s1's endpoint (4, 0).
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 4, y: -3 }, p2: { kind: 'point' as const, x: 4, y: 3 } };
+    const p = intersectSegments(s1, s2);
+    expect(p).not.toBeNull();
+    expect(p!.x).toBeCloseTo(4);
+  });
+
+  it('returns null for a degenerate segment', () => {
+    const degenerate = { kind: 'segment' as const, p1: A, p2: A };
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 0, y: -3 }, p2: { kind: 'point' as const, x: 0, y: 3 } };
+    expect(intersectSegments(degenerate, s2)).toBeNull();
+  });
+
+  it('is dispatched through intersect in either argument order', () => {
+    const s2 = { kind: 'segment' as const, p1: { kind: 'point' as const, x: 2, y: -3 }, p2: { kind: 'point' as const, x: 2, y: 3 } };
+    expect(intersect(s1, s2)).not.toBeNull();
+    expect(intersect(s2, s1)).not.toBeNull();
   });
 });
 

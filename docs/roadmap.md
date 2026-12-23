@@ -80,9 +80,9 @@
 - [x] Intersections are dynamic: a missing intersection records a nonexistent
       point instead of failing; it appears and disappears as the geometry
       moves together and apart, and nonexistence propagates to dependent
-      objects. Segments intersect circles and lines (on their supporting
-      line, filtered to the segment), and the intersection tool accepts
-      segments
+      objects. Segments intersect circles, lines and each other (on their
+      supporting lines, filtered to the segments), and the intersection
+      tool accepts segments
 - [x] Points attached to a line, segment or circle slide along their object
       when dragged, clamped to the segment; `kernel.moveAttachedPoint` /
       `kernel.canMoveAlong`; the point tool attaches to segments too

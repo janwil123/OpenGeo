@@ -30,8 +30,9 @@ language; drag them around and watch every dependent construction follow.
   center, degrees)` rotates a point around a center — drive the angle with a
   slider and the whole construction follows it live.
 - **Naming & renaming** — auto-labels use capitals for points, lowercase
-  for curves and Greek letters for angles; right-click any object for a
-  context menu (Rename today).
+  for curves and Greek letters for angles; right-click any object —
+  formula boxes and sliders included — for a context menu (Rename,
+  Hide/Show, Delete).
 - **Save/load & export** — native line-based `.geo` format plus tkz-euclide
   (LaTeX) export.
 - **Desktop apps** — Electron shell: AppImage/.deb (Linux), NSIS + portable
@@ -49,7 +50,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 391 tests) |
+| `npm test` | Unit tests (kernel + renderer, 401 tests) |
 | `npm run typecheck` | Strict type-check across all packages |
 | `npm run build` | Production build of all packages |
 | `npm run desktop` | Electron dev mode (hot-reloading) |

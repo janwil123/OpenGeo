@@ -5,6 +5,26 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.10] - 2026-12-23
+
+### Added
+
+- **Segment∩segment intersections** — `Intersection(s1, s2)` is now
+  supported, and the intersection tool accepts two segments. Like every
+  other intersection it is dynamic: the meeting point is computed on the
+  two supporting lines and kept only while it lies on *both* segments —
+  a definition on segments that do not meet right now is recorded as a
+  nonexistent point and springs to life as soon as the geometry is moved
+  into contact (and disappears again when they move apart). Collinear
+  (overlapping) segments have no unique meeting point and report none,
+  matching the parallel-lines behaviour.
+- **Right-click menus for canvas overlays** — right-clicking a formula
+  box or a slider widget now opens the object menu (Rename / Hide / Delete)
+  instead of the browser's native one, like every SVG object. Hiding works
+  as usual (the box/widget disappears from the canvas and can be shown
+  again from the algebra pane); a right-click no longer starts a slider or
+  box drag.
+
 ## [0.1.9] - 2026-12-23
 
 ### Added

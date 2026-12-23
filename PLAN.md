@@ -25,8 +25,11 @@ To create a modern, web-native, and highly extensible mathematical exploration t
       constructions, formula boxes on the canvas (LaTeX-style input,
       KaTeX rendering, live values), **settings menu with display precision
       control** (0–5 decimal places, persists in localStorage), **toolbar
-      reorganized into logical groups** (6 main items instead of 12+ tools)
-      (391 tests total: kernel + renderer)
+      reorganized into logical groups** (6 main items instead of 12+ tools),
+      **segment∩segment intersections** (dynamic, like every other
+      intersection) and right-click menus for the canvas overlays
+      (formula boxes, sliders)
+      (401 tests total: kernel + renderer)
 - [x] Desktop packaging: Electron shell in `build/` — AppImage + .deb for
       Linux, NSIS installer + portable exe for Windows (built natively in CI);
       `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /

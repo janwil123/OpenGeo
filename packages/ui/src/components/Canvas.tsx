@@ -1089,10 +1089,6 @@ export function Canvas({
             setHintError('Intersection: pick lines, segments or circles');
             return;
           }
-          if (first.kind === 'segment' && object.kind === 'segment') {
-            setHintError('Intersection: two segments are not supported');
-            return;
-          }
           kernel.define(`Intersection(${first.label}, ${object.label})`);
           setPending(null);
           setCursorScreen(null);
@@ -1540,25 +1536,42 @@ export function Canvas({
 
   // --- context menu (right-click on an object) -----------------------------
 
-  const onContextMenu = (event: ReactMouseEvent<SVGSVGElement>) => {
-    event.preventDefault();
-    const point = screenPointOf(event);
-    const objectId =
-      findObjectId(event.target) ?? nearestPointWithin(point, POINT_GRAB_RADIUS_PX, false)?.id ?? null;
-    const object = objectId ? safeGetObject(objectId) : null;
+  /**
+   * Open the right-click menu for an object at the event's screen
+   * position. Shared by the SVG's contextmenu handler and the HTML
+   * overlays (formula boxes, sliders), whose right-clicks never reach
+   * the SVG itself.
+   */
+  const openContextMenuFor = (
+    objectId: string,
+    event: { clientX: number; clientY: number },
+  ): void => {
+    const object = safeGetObject(objectId);
     if (!object) {
       closeContextMenu();
       return;
     }
     const rect = containerRef.current?.getBoundingClientRect();
     setContextMenu({
-      x: rect ? event.clientX - rect.left : point.x,
-      y: rect ? event.clientY - rect.top : point.y,
+      x: rect ? event.clientX - rect.left : event.clientX,
+      y: rect ? event.clientY - rect.top : event.clientY,
       objectId: object.id,
     });
     setRenaming(false);
     setRenameError(null);
     onSelect(object.id);
+  };
+
+  const onContextMenu = (event: ReactMouseEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    const point = screenPointOf(event);
+    const objectId =
+      findObjectId(event.target) ?? nearestPointWithin(point, POINT_GRAB_RADIUS_PX, false)?.id ?? null;
+    if (objectId) {
+      openContextMenuFor(objectId, event);
+    } else {
+      closeContextMenu();
+    }
   };
 
   const startRename = () => {
@@ -1933,7 +1946,12 @@ export function Canvas({
       />}
 
       {/* Slider widgets (canvas overlay) and the declaration popovers. */}
-      <SliderOverlay selectedId={selectedId} onSelect={onSelect} size={size} />
+      <SliderOverlay
+        selectedId={selectedId}
+        onSelect={onSelect}
+        size={size}
+        onContextMenu={openContextMenuFor}
+      />
       {sliderDraft && (
         <SliderDraft position={sliderDraft} size={size} onDone={() => setSliderDraft(null)} />
       )}
@@ -1947,7 +1965,13 @@ export function Canvas({
         />
       )}
       {/* Formula boxes (canvas overlay) and the text declaration popover. */}
-      <TextOverlay viewport={viewport} size={size} selectedId={selectedId} onSelect={onSelect} />
+      <TextOverlay
+        viewport={viewport}
+        size={size}
+        selectedId={selectedId}
+        onSelect={onSelect}
+        onContextMenu={openContextMenuFor}
+      />
       {textDraft && (
         <TextDraft
           position={{ x: textDraft.x, y: textDraft.y }}
