@@ -101,12 +101,16 @@ type ToolId =
   | 'circle'
   | 'circle3'
   | 'intersection'
+  | 'projection'
   | 'midpoint'
+  | 'incenter'
+  | 'circumcenter'
   | 'length'
   | 'angle'
   | 'area'
   | 'parallel'
   | 'perpendicular'
+  | 'bisector'
   | 'rotate'
   | 'slider'
   | 'text';
@@ -196,6 +200,32 @@ const TOOLS: ToolDef[] = [
     hint: 'Midpoint: click two points, or click a segment',
   },
   {
+    id: 'incenter',
+    icon: (
+      <ToolIcon>
+        <path d="M12 4.5 L4.5 18.5 L19.5 18.5 Z" {...ICON_STROKE} />
+        <line x1="4.5" y1="18.5" x2="12" y2="13.6" {...ICON_STROKE} strokeWidth="1" strokeDasharray="2 1.8" />
+        <line x1="19.5" y1="18.5" x2="12" y2="13.6" {...ICON_STROKE} strokeWidth="1" strokeDasharray="2 1.8" />
+        <line x1="12" y1="4.5" x2="12" y2="13.6" {...ICON_STROKE} strokeWidth="1" strokeDasharray="2 1.8" />
+        {dot(12, 13.6, 1.9)}
+      </ToolIcon>
+    ),
+    title: 'Incenter — click three points A, B, C: the incenter of triangle ABC',
+    hint: 'Incenter: click the three vertices of the triangle',
+  },
+  {
+    id: 'circumcenter',
+    icon: (
+      <ToolIcon>
+        <circle cx="12" cy="13.3" r="8.6" {...ICON_STROKE} strokeWidth="1" strokeDasharray="2.4 2" />
+        <path d="M12 4.7 L4.6 17.6 L19.4 17.6 Z" {...ICON_STROKE} />
+        {dot(12, 13.3, 1.9)}
+      </ToolIcon>
+    ),
+    title: 'Circumcenter — click three points A, B, C: the circumcenter of triangle ABC',
+    hint: 'Circumcenter: click the three vertices of the triangle',
+  },
+  {
     id: 'intersection',
     icon: (
       <ToolIcon>
@@ -206,6 +236,27 @@ const TOOLS: ToolDef[] = [
     ),
     title: 'Intersection — click two lines, segments or circles',
     hint: 'Intersection: click two lines, segments or circles',
+  },
+  {
+    id: 'projection',
+    icon: (
+      <ToolIcon>
+        <line x1="3" y1="17.5" x2="21" y2="17.5" {...ICON_STROKE} />
+        <line
+          x1="12"
+          y1="17.5"
+          x2="12"
+          y2="6"
+          {...ICON_STROKE}
+          strokeWidth="1.4"
+          strokeDasharray="2.4 2"
+        />
+        {dot(12, 6, 2.1)}
+        {dot(12, 17.5, 1.8)}
+      </ToolIcon>
+    ),
+    title: 'Perpendicular projection — click a line or segment, then a point',
+    hint: 'Projection: click a line or segment, then a point — the foot of the perpendicular',
   },
   {
     id: 'rotate',
@@ -274,6 +325,26 @@ const TOOLS: ToolDef[] = [
     ),
     title: 'Perpendicular — click a line or segment, then a point',
     hint: 'Perpendicular: click a line or segment, then a point',
+  },
+  {
+    id: 'bisector',
+    icon: (
+      <ToolIcon>
+        <line x1="4.5" y1="19.5" x2="21" y2="19.5" {...ICON_STROKE} />
+        <line x1="4.5" y1="19.5" x2="11.5" y2="3.5" {...ICON_STROKE} />
+        <line
+          x1="4.5"
+          y1="19.5"
+          x2="16.5"
+          y2="11.5"
+          {...ICON_STROKE}
+          strokeWidth="1.4"
+          strokeDasharray="2.4 2"
+        />
+      </ToolIcon>
+    ),
+    title: 'Angle bisector — click three points A, B, C in order: the bisector of ∠ABC (vertex B)',
+    hint: 'Bisector: click A, then B (the vertex), then C — the bisector of ∠ABC',
   },
   // Circle group: circle, circle3
   {
@@ -397,9 +468,9 @@ function defFor(id: ToolId): ToolDef {
  */
 const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
   // Point creation tools (including rotate)
-  { id: 'points', tools: ['point', 'midpoint', 'intersection', 'rotate'] },
+  { id: 'points', tools: ['point', 'midpoint', 'incenter', 'circumcenter', 'intersection', 'projection', 'rotate'] },
   // Line construction tools
-  { id: 'lines', tools: ['segment', 'line', 'parallel', 'perpendicular'] },
+  { id: 'lines', tools: ['segment', 'line', 'parallel', 'perpendicular', 'bisector'] },
   // Circle tools
   { id: 'circles', tools: ['circle', 'circle3'] },
   // Text and parametric tools
@@ -419,9 +490,12 @@ const POINT_PLACING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'line',
   'segment',
   'midpoint',
+  'incenter',
+  'circumcenter',
   'circle',
   'circle3',
   'angle',
+  'bisector',
   'area',
 ]);
 
@@ -434,6 +508,7 @@ const POINT_USING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   ...POINT_PLACING_TOOLS,
   'parallel',
   'perpendicular',
+  'projection',
 ]);
 
 const GROUP_OF_TOOL = new Map<ToolId, { id: string; tools: ToolId[] }>();
@@ -934,6 +1009,32 @@ export function Canvas({
           }
           return;
         }
+        case 'incenter':
+        case 'circumcenter': {
+          // Three clicks: the triangle's vertices — for the incenter /
+          // circumcenter of triangle ABC click A, then B, then C; the
+          // click order is exactly the Incenter(...)/Circumcenter(...)
+          // argument order.
+          const command = tool === 'incenter' ? 'Incenter' : 'Circumcenter';
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
+            return;
+          }
+          const ref = ensurePoint(screen);
+          if (pending.refs.includes(ref)) {
+            setHintError('Pick three different points');
+            return;
+          }
+          const refs = [...pending.refs, ref];
+          if (refs.length < 3) {
+            setPending({ kind: 'points', refs });
+            return;
+          }
+          kernel.define(`${command}(${refs.join(', ')})`);
+          setPending(null);
+          setCursorScreen(null);
+          return;
+        }
         case 'circle': {
           if (!pending || pending.kind !== 'points') {
             setPending({ kind: 'points', refs: [ensurePoint(screen)] });
@@ -1095,8 +1196,14 @@ export function Canvas({
           return;
         }
         case 'parallel':
-        case 'perpendicular': {
-          const command = tool === 'parallel' ? 'Parallel' : 'Perpendicular';
+        case 'perpendicular':
+        case 'projection': {
+          const command =
+            tool === 'parallel'
+              ? 'Parallel'
+              : tool === 'perpendicular'
+                ? 'Perpendicular'
+                : 'Projection';
           const first = pending?.kind === 'pair' ? pending : null;
           // Resolve this click. Points are magnetic (like in the select
           // tool): a point within the snap radius wins over the object under
@@ -1163,6 +1270,30 @@ export function Canvas({
             return;
           }
           setPending({ kind: 'pair', id: pick.id, ref: pick.ref, role: pick.role });
+          return;
+        }
+        case 'bisector': {
+          // Point-point-point: for the bisector of ∠ABC click A, then B
+          // (the vertex), then C — the click order is exactly the
+          // Bisector(...) argument order (the vertex is the middle point,
+          // as in the angle measurement tool).
+          if (!pending || pending.kind !== 'points') {
+            setPending({ kind: 'points', refs: [ensurePoint(screen)] });
+            return;
+          }
+          const ref = ensurePoint(screen);
+          if (pending.refs.includes(ref)) {
+            setHintError('Pick three different points');
+            return;
+          }
+          const refs = [...pending.refs, ref];
+          if (refs.length < 3) {
+            setPending({ kind: 'points', refs });
+            return;
+          }
+          kernel.define(`Bisector(${refs.join(', ')})`);
+          setPending(null);
+          setCursorScreen(null);
           return;
         }
         case 'rotate': {

@@ -1368,6 +1368,105 @@ describe('Kernel', () => {
     });
   });
 
+  describe('bisector', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(1, 0)');
+      kernel.define('B = Point(0, 0)');
+      kernel.define('C = Point(0, 1)');
+    });
+
+    it('defines the bisector line of the angle, reactively', () => {
+      kernel.define('L = Bisector(A, B, C)');
+      const line = kernel.getObject('L');
+      expect(line.kind).toBe('line');
+      expect([...line.deps].sort()).toEqual(['A', 'B', 'C']);
+      // The bisector of the right angle ∠ABC (vertex B) is y = x: it
+      // passes through B, contains (1, 1), and has a symmetric normal.
+      const l = line.value as Line2;
+      expect(l.a * 0 + l.b * 0).toBeCloseTo(l.c);
+      expect(l.a + l.b).toBeCloseTo(0);
+      expect(l.a * 1 + l.b * 1).toBeCloseTo(l.c);
+      // Moving an arm swings the bisector: A at (-1, 0) makes the angle
+      // between (-1, 0) and (0, 1) — its bisector is y = -x (normal (1, 1)).
+      kernel.movePoint('A', -1, 0);
+      const moved = kernel.getObject('L').value as Line2;
+      expect(moved.a).toBeCloseTo(moved.b);
+    });
+
+    it('rejects invalid definitions', () => {
+      expect(() => kernel.define('L = Bisector(A, B, B)')).toThrow(/vertex/i);
+      kernel.define('D = Point(-1, 0)');
+      expect(() => kernel.define('L2 = Bisector(D, B, A)')).toThrow(/collinear/i);
+    });
+  });
+
+  describe('incenter / circumcenter', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('C = Point(0, 3)');
+    });
+
+    it('defines the triangle centers as reactive points', () => {
+      kernel.define('I = Incenter(A, B, C)');
+      kernel.define('O = Circumcenter(A, B, C)');
+      const i = asPoint(kernel.getObject('I').value);
+      const o = asPoint(kernel.getObject('O').value);
+      expect(i.x).toBeCloseTo(1); // the 3-4-5 triangle's incenter
+      expect(i.y).toBeCloseTo(1);
+      expect(o.x).toBeCloseTo(2); // the hypotenuse's midpoint
+      expect(o.y).toBeCloseTo(1.5);
+      // Moving a vertex moves both centers.
+      kernel.movePoint('B', 8, 0);
+      const i2 = asPoint(kernel.getObject('I').value);
+      const o2 = asPoint(kernel.getObject('O').value);
+      expect(o2.x).toBeCloseTo(4); // new hypotenuse midpoint (B+C)/2
+      expect(o2.y).toBeCloseTo(1.5);
+      expect(i2.x).toBeCloseTo(i2.y); // symmetric legs → on y = x
+    });
+
+    it('rejects collinear vertices', () => {
+      kernel.define('D = Point(2, 0)');
+      expect(() => kernel.define('I2 = Incenter(A, D, B)')).toThrow(/collinear/i);
+      expect(() => kernel.define('O2 = Circumcenter(A, D, B)')).toThrow(/collinear/i);
+    });
+  });
+
+  describe('projection', () => {
+    beforeEach(() => {
+      kernel.define('A = Point(0, 0)');
+      kernel.define('B = Point(4, 0)');
+      kernel.define('L = Line(A, B)');
+      kernel.define('P = Point(1, 2)');
+    });
+
+    it('defines the perpendicular foot as a reactive point', () => {
+      kernel.define('F = Projection(P, L)');
+      const f = asPoint(kernel.getObject('F').value);
+      expect(f.x).toBeCloseTo(1);
+      expect(f.y).toBeCloseTo(0);
+      // Moving the point moves the foot along the line.
+      kernel.movePoint('P', 2, 5);
+      const f2 = asPoint(kernel.getObject('F').value);
+      expect(f2.x).toBeCloseTo(2);
+      expect(f2.y).toBeCloseTo(0);
+      // Moving the line's endpoint tilts the line: the foot leaves the
+      // x-axis (the line through (0,0) and (4,4) is y = x, so the foot of
+      // (2, 5) is (3.5, 3.5)).
+      kernel.movePoint('B', 4, 4);
+      const f3 = asPoint(kernel.getObject('F').value);
+      expect(f3.x).toBeCloseTo(3.5);
+      expect(f3.y).toBeCloseTo(3.5);
+    });
+
+    it('rejects invalid definitions', () => {
+      kernel.define('C = Point(1, 1)');
+      expect(() => kernel.define('F2 = Projection(P, C)')).toThrow(
+        /line or segment and a point/i,
+      );
+    });
+  });
+
   describe('queries and one-off evaluation', () => {
     it('looks objects up by label and id', () => {
       const a = kernel.define('A = Point(1, 2)');

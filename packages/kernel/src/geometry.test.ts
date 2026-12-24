@@ -20,7 +20,9 @@ import { describe, expect, it } from 'vitest';
 import {
   angle,
   area,
+  bisector,
   circle,
+  circumcenter,
   distance,
   distancePointLine,
   foot,
@@ -35,11 +37,13 @@ import {
   isLine,
   isPoint,
   isSegment,
+  incenter,
   lineThrough,
   midpoint,
   parallel,
   perpendicular,
   point,
+  projection,
   rotate,
   segment,
   slope,
@@ -629,6 +633,117 @@ describe('intersectSegmentCircle', () => {
   it('is dispatched through intersect in either argument order', () => {
     expect(intersect(s, c)).toHaveLength(1);
     expect(intersect(c, s)).toHaveLength(1);
+  });
+});
+
+describe('projection', () => {
+  const P: Point2 = { kind: 'point', x: 3, y: 5 };
+  const xAxis: Line2 = { kind: 'line', a: 0, b: 1, c: 0 }; // y = 0
+
+  it('projects a point onto a line (foot of the perpendicular)', () => {
+    expect(projection(P, xAxis)).toEqual({ kind: 'point', x: 3, y: 0 });
+    // Either argument order works, like Parallel/Perpendicular.
+    expect(projection(xAxis, P)).toEqual({ kind: 'point', x: 3, y: 0 });
+  });
+
+  it('projects onto a diagonal line, perpendicularly', () => {
+    const diag: Line2 = { kind: 'line', a: 1, b: -1, c: 0 }; // y = x
+    const f = projection({ kind: 'point', x: 2, y: 4 }, diag);
+    expect(f.x).toBeCloseTo(3);
+    expect(f.y).toBeCloseTo(3);
+    // P→F is perpendicular to the line: its dot product with the line's
+    // direction (−b, a) = (1, 1) vanishes.
+    expect((f.x - 2) * 1 + (f.y - 4) * 1).toBeCloseTo(0);
+  });
+
+  it('projects onto the supporting line of a segment without clamping', () => {
+    const s = segment(
+      { kind: 'point', x: 0, y: 0 },
+      { kind: 'point', x: 1, y: 0 },
+    );
+    // The projection of (5, 2) lands at (5, 0) — outside the segment:
+    // clamping is Foot's attachment semantics, not Projection's.
+    const f = projection({ kind: 'point', x: 5, y: 2 }, s);
+    expect(f.x).toBeCloseTo(5);
+    expect(f.y).toBeCloseTo(0);
+  });
+
+  it('rejects unsupported combinations', () => {
+    expect(() => projection(P, P)).toThrow(/line or segment and a point/i);
+  });
+});
+
+describe('incenter / circumcenter', () => {
+  // The 3-4-5 right triangle: right angle at V1.
+  const V1: Point2 = { kind: 'point', x: 0, y: 0 };
+  const V2: Point2 = { kind: 'point', x: 4, y: 0 };
+  const V3: Point2 = { kind: 'point', x: 0, y: 3 };
+
+  it('places the incenter at the side-weighted vertex average', () => {
+    // Sides opposite the vertices: |V2V3| = 5, |V3V1| = 3, |V1V2| = 4.
+    // I = (5·(0,0) + 3·(4,0) + 4·(0,3)) / 12 = (1, 1) — the inradius of
+    // a 3-4-5 triangle.
+    const i = incenter(V1, V2, V3);
+    expect(i.x).toBeCloseTo(1);
+    expect(i.y).toBeCloseTo(1);
+    // Equidistant from all three sides: distance 1 to both legs, and to
+    // the hypotenuse 3x + 4y = 12: |3 + 4 − 12| / 5 = 1.
+    expect(Math.abs(3 * i.x + 4 * i.y - 12) / 5).toBeCloseTo(1);
+  });
+
+  it('places the circumcenter equidistant from the vertices', () => {
+    // The circumcenter of a right triangle is the hypotenuse's midpoint.
+    const o = circumcenter(V1, V2, V3);
+    expect(o.x).toBeCloseTo(2);
+    expect(o.y).toBeCloseTo(1.5);
+    const d1 = distance(o, V1);
+    expect(distance(o, V2)).toBeCloseTo(d1);
+    expect(distance(o, V3)).toBeCloseTo(d1);
+  });
+
+  it('rejects collinear points', () => {
+    const collinear: Point2[] = [
+      { kind: 'point', x: 0, y: 0 },
+      { kind: 'point', x: 2, y: 0 },
+      { kind: 'point', x: 4, y: 0 },
+    ];
+    expect(() => incenter(collinear[0], collinear[1], collinear[2])).toThrow(/collinear/i);
+    expect(() => circumcenter(collinear[0], collinear[1], collinear[2])).toThrow(/collinear/i);
+  });
+});
+
+describe('bisector', () => {
+  const P: Point2 = { kind: 'point', x: 1, y: 0 };
+  const V: Point2 = { kind: 'point', x: 0, y: 0 };
+  const Q: Point2 = { kind: 'point', x: 0, y: 1 };
+
+  it('halves a right angle at the vertex (bisector of ∠PVQ is y = x)', () => {
+    const l = bisector(P, V, Q);
+    // The line passes through the vertex V …
+    expect(l.a * V.x + l.b * V.y).toBeCloseTo(l.c);
+    // … and contains (1, 1) — a point at equal distance from both arms.
+    expect(l.a * 1 + l.b * 1).toBeCloseTo(l.c);
+    // Swapping the arm points gives the same line.
+    expect(bisector(Q, V, P)).toEqual(l);
+  });
+
+  it('makes equal angles with the two arms of a general angle', () => {
+    const l = bisector({ kind: 'point', x: 4, y: 0 }, V, { kind: 'point', x: 1, y: 3 });
+    const d = { x: -l.b, y: l.a }; // a direction of the line
+    const dot = (u: Point2, v: { x: number; y: number }) => u.x * v.x + u.y * v.y;
+    const norm = (v: { x: number; y: number }) => Math.hypot(v.x, v.y);
+    const cosArm1 =
+      Math.abs(dot({ kind: 'point', x: 4, y: 0 }, d)) / (4 * norm(d));
+    const cosArm2 =
+      Math.abs(dot({ kind: 'point', x: 1, y: 3 }, d)) / (Math.hypot(1, 3) * norm(d));
+    expect(cosArm1).toBeCloseTo(cosArm2);
+  });
+
+  it('rejects collinear points and a vertex on an arm', () => {
+    expect(() =>
+      bisector({ kind: 'point', x: 1, y: 0 }, V, { kind: 'point', x: -1, y: 0 }),
+    ).toThrow(/collinear/i);
+    expect(() => bisector(P, V, V)).toThrow(/vertex/i);
   });
 });
 

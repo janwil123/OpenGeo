@@ -60,6 +60,110 @@ describe('toTkzEuclid', () => {
       expect(tex).toContain('\\tkzDefMidPoint(A,B) \\tkzGetPoint{M}');
     });
 
+    it('exports perpendicular projections natively', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('L = Line(A, B)');
+        k.define('P = Point(1, 2)');
+        k.define('F = Projection(P, L)');
+      });
+      // tkz-euclide's direct projection transformation: the option
+      // projects P onto the line through the base's two points.
+      expect(tex).toContain('\\tkzDefPointBy[projection=onto A--B](P) \\tkzGetPoint{F}');
+      expect(tex).not.toContain('% F = Projection(P, L)');
+    });
+
+    it('exports a projection onto a segment through its endpoints', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('s = Segment(A, B)');
+        k.define('P = Point(1, 2)');
+        k.define('F = Projection(P, s)');
+      });
+      // The segment resolves through its endpoints — the projection is
+      // onto the segment's supporting line.
+      expect(tex).toContain('\\tkzDefPointBy[projection=onto A--B](P) \\tkzGetPoint{F}');
+    });
+
+    it('exports incenter and circumcenter natively', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('C = Point(0, 3)');
+        k.define('I = Incenter(A, B, C)');
+        k.define('O = Circumcenter(A, B, C)');
+      });
+      expect(tex).toContain('\\tkzDefTriangleCenter[incenter](A,B,C) \\tkzGetPoint{I}');
+      expect(tex).toContain('\\tkzDefTriangleCenter[circum](A,B,C) \\tkzGetPoint{O}');
+      expect(tex).toContain('\\tkzDrawPoints(A,B,C,I,O)');
+      expect(tex).not.toContain('% I = Incenter');
+      expect(tex).not.toContain('% O = Circumcenter');
+    });
+
+    it('exports angle bisectors natively via the incenter', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(1, 0)');
+        k.define('B = Point(0, 0)');
+        k.define('C = Point(0, 1)');
+        k.define('L = Bisector(A, B, C)');
+      });
+      // The internal bisector of ∠ABC is the line through the vertex B and
+      // the incenter of triangle ABC.
+      expect(tex).toContain('\\tkzDefTriangleCenter[incenter](A,B,C) \\tkzGetPoint{aux1}');
+      expect(tex).toContain('\\tkzDrawLine(B,aux1)');
+      expect(tex).not.toContain('% L = Bisector(A, B, C)');
+    });
+
+    it('exports rotations natively with tkzDefPointBy', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(1, 0)');
+        k.define('O = Point(0, 0)');
+        k.define('Q = Rotate(A, O, 90)');
+      });
+      expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle 90](A) \\tkzGetPoint{Q}');
+      expect(tex).toContain('\\tkzDrawPoints(A,O,Q)');
+      expect(tex).not.toContain('% Q = Rotate(A, O, 90)');
+    });
+
+    it('exports negative and fractional rotation angles', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(1, 0)');
+        k.define('O = Point(0, 0)');
+        k.define('Q = Rotate(A, O, -30)');
+        k.define('R = Rotate(A, O, 22.5)');
+      });
+      expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle -30](A) \\tkzGetPoint{Q}');
+      expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle 22.5](A) \\tkzGetPoint{R}');
+    });
+
+    it('inlines a slider angle into the rotation construction', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(1, 0)');
+        k.define('O = Point(0, 0)');
+        k.define('α = Slider(45, 0, 180, 1)');
+        k.define('Q = Rotate(A, O, α)');
+      });
+      // The export is a static snapshot: the slider's current value is
+      // inlined as the angle.
+      expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle 45](A) \\tkzGetPoint{Q}');
+      expect(tex).not.toContain('% Q = Rotate(A, O, α)');
+    });
+
+    it('falls back for rotation angles it cannot resolve (expressions)', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(1, 0)');
+        k.define('O = Point(0, 0)');
+        k.define('α = Slider(45, 0, 180, 1)');
+        k.define('β = Slider(30, 0, 180, 1)');
+        k.define('Q = Rotate(A, O, α * β)'); // 45 * 30 = 1350° — an expression
+      });
+      expect(tex).toContain('% Q = Rotate(A, O, α * β)');
+      expect(tex).toMatch(/\\tkzDefPoint\([^)]*\)\{Q\}/);
+      expect(tex).not.toContain('\\tkzDefPointBy');
+    });
+
     it('exports line∩line intersections natively', () => {
       const tex = exportTkz((k) => {
         k.define('A = Point(0, 0)');
@@ -90,7 +194,33 @@ describe('toTkzEuclid', () => {
         k.define('B = Point(3, 4)');
         k.define('s = Segment(A, B)');
       });
-      expect(tex).toContain('\\tkzDrawSegment(A,B)');
+      expect(tex).toContain('\\tkzDrawSegments(A,B)');
+    });
+
+    it('consolidates segments into a single tkzDrawSegments command', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('C = Point(4, 3)');
+        k.define('s1 = Segment(A, B)');
+        k.define('s2 = Segment(B, C)');
+      });
+      // One command for all segments, in kernel order — space-separated
+      // pairs inside one parenthesised argument.
+      expect(tex).toContain('\\tkzDrawSegments(A,B B,C)');
+      expect(tex).not.toContain('\\tkzDrawSegment(');
+    });
+
+    it('includes fallback segments in the consolidated command', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('s1 = Segment(A, B)');
+        k.define('s2 = Segment(Point(0, 1), Point(1, 2))'); // anonymous → fallback
+      });
+      // The fallback segment's helper points join the same command —
+      // their declarations precede it (declarations before drawings).
+      expect(tex).toMatch(/\\tkzDrawSegments\(A,B aux1,aux2\)/);
     });
 
     it('draws circles through a point natively', () => {
@@ -100,6 +230,23 @@ describe('toTkzEuclid', () => {
         k.define('c = Circle(O, P)');
       });
       expect(tex).toContain('\\tkzDrawCircle(O,P)');
+    });
+
+    it('defines the circumcenter with tkzDefTriangleCenter for three-point circles', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(2, 0)');
+        k.define('C = Point(0, 2)');
+        k.define('Circle(A, B, C)');
+      });
+      // Native construction: circumcenter as a helper point, then the
+      // circle drawn through the first point around it.
+      expect(tex).toContain('\\tkzDefTriangleCenter[circum](A,B,C) \\tkzGetPoint{aux1}');
+      expect(tex).toContain('\\tkzDrawCircle(aux1,A)');
+      expect(tex).not.toContain('% Circle(A, B, C)');
+      // The circumcenter is scaffolding: not drawn, not labeled.
+      expect(tex).toContain('\\tkzDrawPoints(A,B,C)');
+      expect(tex).not.toMatch(/\\tkzDrawPoints\([^)]*aux/);
     });
 
     it('draws radius circles via tkzDefCircle[R] + a helper point', () => {
@@ -135,6 +282,96 @@ describe('toTkzEuclid', () => {
       });
       expect(tex).toContain('\\tkzDefLine[perpendicular=through P](A,B) \\tkzGetPoint{aux1}');
       expect(tex).toContain('\\tkzDrawLine(P,aux1)');
+    });
+
+    it('exports a perpendicular to a segment natively through its endpoints', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('s = Segment(A, B)');
+        k.define('P = Point(2, 2)');
+        k.define('M = Perpendicular(s, P)');
+      });
+      // The segment's endpoints are the base of the native construction —
+      // not a coordinate dump of the perpendicular's direction.
+      expect(tex).toContain('\\tkzDefLine[perpendicular=through P](A,B) \\tkzGetPoint{aux1}');
+      expect(tex).toContain('\\tkzDrawLine(P,aux1)');
+      expect(tex).not.toContain('% M = Perpendicular(s, P)');
+    });
+
+    it('exports a perpendicular to a derived line natively through its points', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('P = Point(2, 2)');
+        k.define('Q = Point(-2, 3)');
+        k.define('L = Line(A, B)');
+        k.define('L2 = Parallel(L, Q)');
+        k.define('M = Perpendicular(L2, P)');
+      });
+      // L2 is drawn through Q and aux1 — those labels are the base of the
+      // perpendicular construction.
+      expect(tex).toContain('\\tkzDefLine[perpendicular=through P](Q,aux1) \\tkzGetPoint{aux2}');
+      expect(tex).toContain('\\tkzDrawLine(P,aux2)');
+      expect(tex).not.toContain('% M = Perpendicular(L2, P)');
+    });
+
+    it('exports a parallel to a segment natively through its endpoints', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('s = Segment(A, B)');
+        k.define('P = Point(1, 2)');
+        k.define('M = Parallel(s, P)');
+      });
+      expect(tex).toContain('\\tkzDefLine[parallel=through P](A,B) \\tkzGetPoint{aux1}');
+      expect(tex).toContain('\\tkzDrawLine(P,aux1)');
+    });
+
+    it('exports an intersection with a derived line natively', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('C = Point(0, 2)');
+        k.define('D = Point(4, 4)');
+        k.define('L1 = Line(A, B)');
+        k.define('L2 = Parallel(L1, C)'); // horizontal through C
+        k.define('L3 = Line(C, D)');
+        k.define('I = Intersection(L2, L3)');
+      });
+      // L2 is drawn through C and aux1 — those are the base of InterLL.
+      expect(tex).toContain('\\tkzInterLL(C,aux1)(C,D) \\tkzGetPoint{I}');
+      expect(tex).not.toContain('% I = Intersection(L2, L3)');
+    });
+
+    it('exports an intersection with a segment natively through its endpoints', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('s = Segment(A, B)');
+        k.define('C = Point(1, -2)');
+        k.define('D = Point(1, 3)');
+        k.define('L = Line(C, D)');
+        k.define('I = Intersection(s, L)');
+      });
+      // The kernel computes the point on the supporting line — InterLL
+      // through the segment endpoints draws exactly that line.
+      expect(tex).toContain('\\tkzInterLL(A,B)(C,D) \\tkzGetPoint{I}');
+    });
+
+    it('exports a line∩circle intersection on a derived line natively', () => {
+      const tex = exportTkz((k) => {
+        k.define('O = Point(0, 0)');
+        k.define('R = Point(3, 0)');
+        k.define('c = Circle(O, R)');
+        k.define('A = Point(-5, 0)');
+        k.define('B = Point(5, 0)');
+        k.define('Q = Point(0, 2)');
+        k.define('L = Line(A, B)');
+        k.define('L2 = Parallel(L, Q)'); // y = 2, cuts the circle twice
+        k.define('I = Intersection(L2, c)');
+      });
+      expect(tex).toContain('\\tkzInterLC(Q,aux1)(O,R) \\tkzGetFirstPoint{I}');
     });
   });
 
@@ -237,19 +474,6 @@ describe('toTkzEuclid', () => {
       });
       expect(tex).toContain('\\tkzDefPoint(2, 0){M}');
     });
-
-    it('draws three-point circles via the computed center', () => {
-      const tex = exportTkz((k) => {
-        k.define('A = Point(0, 0)');
-        k.define('B = Point(2, 0)');
-        k.define('C = Point(0, 2)');
-        k.define('Circle(A, B, C)');
-      });
-      // No native tkz form: comment + auxiliary center, then radius circle.
-      expect(tex).toContain('% Circle(A, B, C)');
-      expect(tex).toContain('\\tkzDefCircle[R]');
-      expect(tex).toContain('\\tkzDrawCircle');
-    });
   });
 
   describe('skipped objects', () => {
@@ -271,6 +495,49 @@ describe('toTkzEuclid', () => {
         { comments: false },
       );
       expect(tex).not.toContain('% f(x)');
+    });
+  });
+
+  describe('output organisation', () => {
+    it('lists free points first, then dependent declarations, then drawings', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('L = Line(A, B)');
+        k.define('P = Point(1, 2)'); // free, but defined after L
+        k.define('M = Midpoint(A, B)');
+      });
+      const freeA = tex.indexOf('\\tkzDefPoint(0, 0){A}');
+      const freeP = tex.indexOf('\\tkzDefPoint(1, 2){P}');
+      const mid = tex.indexOf('\\tkzDefMidPoint(A,B)');
+      const drawLine = tex.indexOf('\\tkzDrawLine(A,B)');
+      const drawPoints = tex.indexOf('\\tkzDrawPoints(');
+      // All three sections are present, in order.
+      expect(freeA).toBeGreaterThan(-1);
+      expect(freeP).toBeGreaterThan(freeA);
+      expect(mid).toBeGreaterThan(freeP); // P is free: before the Midpoint
+      expect(drawLine).toBeGreaterThan(mid); // declarations before drawings
+      expect(drawPoints).toBeGreaterThan(drawLine);
+      // No drawing command precedes a declaration.
+      expect(tex.indexOf('\\tkzDrawSegment')).toBe(-1);
+    });
+
+    it('keeps the DefLine of a derived line with the other declarations', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.define('P = Point(1, 2)');
+        k.define('L = Line(A, B)');
+        k.define('M = Parallel(L, P)');
+      });
+      const def = tex.indexOf('\\tkzDefLine[parallel=through P]');
+      const draw = tex.indexOf('\\tkzDrawLine(P,aux1)');
+      expect(def).toBeGreaterThan(-1);
+      expect(draw).toBeGreaterThan(def);
+      // The declaration sits in the dependent-objects section: after the
+      // free points, before any drawing command.
+      expect(def).toBeGreaterThan(tex.indexOf('\\tkzDefPoint(4, 0){B}'));
+      expect(def).toBeLessThan(tex.indexOf('\\tkzDrawLine(A,B)'));
     });
   });
 

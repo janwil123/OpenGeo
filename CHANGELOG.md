@@ -5,6 +5,78 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Tool-group flyout clipping** — the hover flyout's `max-width` (140px)
+  was too small once the point group grew to seven tools: the last flyout
+  buttons were cut off by `overflow: hidden`. The flyout is now wide
+  enough for the largest group (240px).
+
+### Added
+
+- **tkz-euclide preview pane** — a collapsible pane next to the algebra
+  sidebar shows the LaTeX/TikZ export of the current construction live
+  (recomputed, debounced, whenever the drawing changes) and downloads it
+  as `construction.tex` via its Save button. The former 📐 tkz-euclide
+  export button in the toolbar is replaced by this pane.
+- **Native tkz-euclide constructions for `Parallel`/`Perpendicular` on
+  segments and derived lines** — the exporter previously fell back to
+  computed coordinates unless the base was a plain `Line(A, B)`. It now
+  builds the native `\tkzDefLine[parallel|perpendicular=through P](…)`
+  construction through the base's endpoint (or helper) points, so a
+  perpendicular to a segment or to another parallel/perpendicular line
+  exports as a real tkz construction.
+- **Native tkz-euclide construction for three-point circles** —
+  `Circle(A, B, C)` now defines the circumcenter with
+  `\tkzDefTriangleCenter[circum](A,B,C)` and draws the circle through the
+  first point around it, instead of falling back to a computed center and
+  a radius circle.
+- **Organised tkz-euclide output** — the `tikzpicture` body is now
+  structured in three sections: declarations of the free points, then the
+  declarations of the dependent objects (in topological order), then the
+  drawing commands.
+- **Native `\tkzInter**` for all intersection bases** — line∩line and
+  line∩circle intersections resolve their base line through the same
+  mechanism as parallel/perpendicular: segments and derived lines
+  (Parallel/Perpendicular) now export as `\tkzInterLL`/`\tkzInterLC`
+  through the base's supporting-line points instead of falling back to
+  computed coordinates.
+- **Native tkz-euclide construction for `Rotate`** — rotated points now
+  export as `\tkzDefPointBy[rotation= center O angle N](A)` instead of a
+  coordinate dump. The angle may be a numeric literal or a slider (whose
+  current value is inlined — the export is a static snapshot); angles that
+  are expressions still take the fallback.
+- **Angle bisector tool** — a new tool in the line group: click three
+  points in order — for the bisector of ∠ABC click A, then B (the
+  vertex), then C — and it defines `Bisector(A, B, C)`, the line through
+  the vertex halving ∠ABC. The kernel function rejects collinear points and a
+  vertex on an arm; the bisector is fully reactive. In the tkz-euclide
+  export it is a native construction — the line through the vertex and
+  `\tkzDefTriangleCenter[incenter]` of the triangle — and other
+  constructions (intersections, parallels, perpendiculars) build on it
+  natively.
+- **Incenter and circumcenter tools** — two new tools in the point group:
+  click the three vertices of a triangle (A, B, C in order) and they
+  define `Incenter(A, B, C)` / `Circumcenter(A, B, C)` — the centers of
+  the inscribed / circumscribed circle. Both are reactive kernel
+  geometry (collinear vertices are rejected) and export natively as
+  `\tkzDefTriangleCenter[incenter|circum](A,B,C)`.
+- **Perpendicular projection tool** — a new tool in the point group:
+  click a line or segment, then a point, and it defines
+  `Projection(P, L)` — the foot of the perpendicular from the point onto
+  the line's supporting line (a segment contributes its supporting line;
+  no clamping — that is the separate `Foot` attachment semantics). New
+  kernel function, reactive, either argument order. In the tkz-euclide
+  export it is the direct native construction
+  `\tkzDefPointBy[projection=onto A--B](P) \tkzGetPoint{F}`.
+- **Consolidated segment drawing** — instead of one `\tkzDrawSegment`
+  per object, all segments are drawn by a single tkz-euclide plural
+  command, `\tkzDrawSegments(A,B C,D …)` (space-separated pairs), in
+  kernel order; fallback segments join the same command through their
+  helper points.
+
 ## [0.1.10] - 2026-12-23
 
 ### Added

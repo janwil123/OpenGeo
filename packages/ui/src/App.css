@@ -186,7 +186,7 @@ body {
   font-size: 0.9rem;
 }
 
-/* --- workspace: canvas + algebra sidebar ---------------------------------- */
+/* --- workspace: canvas + algebra sidebar + tkz-euclide pane ---------------- */
 
 .workspace {
   display: flex;
@@ -425,7 +425,10 @@ body {
 
 .tool-group:hover .tool-group-sub,
 .tool-group:focus-within .tool-group-sub {
-  max-width: 140px;
+  /* Wide enough for the largest group's flyout: 7 tools total means 6
+     flyout buttons (6 × 30px + 5 × 4px gap = 200px), with slack. A
+     smaller max-width clips the last buttons (overflow: hidden). */
+  max-width: 240px;
   margin-left: 4px;
   opacity: 1;
 }
@@ -852,6 +855,64 @@ the controls); the handle and the rows take them. */
 .sidebar-toggle:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* --- tkz-euclide preview pane ---------------------------------------------- */
+
+.tkz-pane {
+  width: 420px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.tkz-pane.collapsed {
+  width: auto;
+}
+
+.tkz-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem 0.3rem;
+}
+
+.tkz-pane.collapsed .tkz-header {
+  padding: 0.35rem;
+}
+
+.tkz-save {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tkz-save:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tkz-source {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 0.4rem 0.75rem 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: pre;
+  tab-size: 2;
 }
 
 .sidebar .object-list {

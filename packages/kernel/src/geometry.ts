@@ -168,6 +168,58 @@ export function circumcircle(p1: unknown, p2: unknown, p3: unknown): Circle2 {
   return { kind: 'circle', center, radius: distance(center, a) };
 }
 
+/**
+ * The incenter of the triangle ABC: where the three internal angle
+ * bisectors meet — the center of the inscribed circle. It is the
+ * vertices' weighted average with the opposite side lengths as weights
+ * (the bisector-length ratio). Rejects collinear (or coincident) points:
+ * a degenerate "triangle" has no incenter.
+ */
+export function incenter(p1: unknown, p2: unknown, p3: unknown): Point2 {
+  const a = expectPoint(p1, 'Incenter');
+  const b = expectPoint(p2, 'Incenter');
+  const c = expectPoint(p3, 'Incenter');
+  // 2× the signed-area determinant; zero exactly for collinear points.
+  const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+  if (almostZero(d)) {
+    throw new Error('Incenter: the three points are collinear (or not distinct)');
+  }
+  // Side lengths opposite the vertices: the barycentric weights.
+  const la = distance(b, c);
+  const lb = distance(c, a);
+  const lc = distance(a, b);
+  return {
+    kind: 'point',
+    x: (la * a.x + lb * b.x + lc * c.x) / (la + lb + lc),
+    y: (la * a.y + lb * b.y + lc * c.y) / (la + lb + lc),
+  };
+}
+
+/**
+ * The circumcenter of the triangle ABC: the point equidistant from all
+ * three vertices — the center of the circumcircle (the intersection of
+ * the perpendicular bisectors of the sides). Rejects collinear (or
+ * coincident) points, where no unique center exists.
+ */
+export function circumcenter(p1: unknown, p2: unknown, p3: unknown): Point2 {
+  const a = expectPoint(p1, 'Circumcenter');
+  const b = expectPoint(p2, 'Circumcenter');
+  const c = expectPoint(p3, 'Circumcenter');
+  // 2× the signed-area determinant; zero exactly for collinear points.
+  const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+  if (almostZero(d)) {
+    throw new Error('Circumcenter: the three points are collinear (or not distinct)');
+  }
+  const a2 = a.x * a.x + a.y * a.y;
+  const b2 = b.x * b.x + b.y * b.y;
+  const c2 = c.x * c.x + c.y * c.y;
+  return {
+    kind: 'point',
+    x: (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d,
+    y: (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Derived geometry
 // ---------------------------------------------------------------------------
@@ -430,6 +482,62 @@ function perpendicularThrough(l: Line2, p: Point2): Line2 {
   const a = -l.b;
   const b = l.a;
   return { kind: 'line', a, b, c: a * p.x + b * p.y };
+}
+
+/**
+ * The perpendicular projection (foot) of point `p` onto line or segment
+ * `l`: the point of `l`'s supporting line nearest to `p`, where the
+ * segment from `p` meets the line at a right angle. A segment contributes
+ * its supporting line — the projection is *not* clamped to the segment
+ * (clamping is the attachment semantics of `Foot`). Accepts either
+ * argument order, like `Parallel`/`Perpendicular`.
+ */
+export function projection(pointOrLine: unknown, lineOrPoint: unknown): Point2 {
+  const point = isPoint(pointOrLine) ? pointOrLine : isPoint(lineOrPoint) ? lineOrPoint : null;
+  const line = lineFrom(isPoint(pointOrLine) ? lineOrPoint : pointOrLine);
+  if (point && line) {
+    // Move from the point along the normal direction (a, b) until the
+    // line equation a·x + b·y = c is satisfied.
+    const t =
+      (line.c - line.a * point.x - line.b * point.y) / (line.a * line.a + line.b * line.b);
+    return { kind: 'point', x: point.x + t * line.a, y: point.y + t * line.b };
+  }
+  throw new Error('Projection: expected a line or segment and a point');
+}
+
+/**
+ * The bisector of the angle ∠ABC: the line through the vertex `b` that
+ * halves the angle between the rays `b→a` and `b→c`. The bisector
+ * direction is the sum of the two unit vectors from the vertex — it
+ * vanishes exactly when the points are collinear (opposite unit vectors,
+ * a straight angle), which is rejected, as is a vertex coinciding with
+ * either arm point.
+ */
+export function bisector(a: unknown, b: unknown, c: unknown): Line2 {
+  const pa = expectPoint(a, 'Bisector');
+  const pb = expectPoint(b, 'Bisector');
+  const pc = expectPoint(c, 'Bisector');
+  const dax = pa.x - pb.x;
+  const day = pa.y - pb.y;
+  const dcx = pc.x - pb.x;
+  const dcy = pc.y - pb.y;
+  const la = Math.hypot(dax, day);
+  const lc = Math.hypot(dcx, dcy);
+  if (la <= EPSILON || lc <= EPSILON) {
+    throw new Error('Bisector: the vertex must differ from the two arm points');
+  }
+  // Sum of the unit vectors from the vertex: the internal bisector's
+  // direction. Zero exactly for collinear points (a straight angle).
+  const bx = dax / la + dcx / lc;
+  const by = day / la + dcy / lc;
+  if (almostZero(bx) && almostZero(by)) {
+    throw new Error('Bisector: the three points are collinear (a straight angle has no bisector)');
+  }
+  // A normal to the direction (bx, by) is (-by, bx); the line through the
+  // vertex with that normal.
+  const na = -by;
+  const nb = bx;
+  return { kind: 'line', a: na, b: nb, c: na * pb.x + nb * pb.y };
 }
 
 /**

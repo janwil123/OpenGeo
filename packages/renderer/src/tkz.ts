@@ -34,9 +34,29 @@
  * | `L = Line(A, B)`                | `\tkzDrawLine(A,B)`                            |
  * | `L = Parallel(L0, P)`           | `\tkzDefLine[parallel=through P](A,B) ...`     |
  * | `L = Perpendicular(L0, P)`      | `\tkzDefLine[perpendicular=through P](A,B)...` |
- * | `s = Segment(A, B)`             | `\tkzDrawSegment(A,B)`                         |
+ *
+ * The base `L0` of `Parallel`/`Perpendicular` may be a line, a segment, or
+ * another derived line: the construction is built through the base's
+ * endpoint (or helper) points, so it stays a native tkz construction
+ * instead of a coordinate dump.
+ *
+ * Intersections resolve their base lines the same way: `\tkzInterLL` and
+ * `\tkzInterLC` take the supporting lines of lines *or* segments (plain,
+ * derived or fallback) — the kernel computes intersection points on the
+ * supporting lines too, so the exported picture matches the app.
+ *
+ * The `tikzpicture` body is organised in three sections: declarations of
+ * the free points, then the declarations of the dependent objects (in
+ * topological order), then the drawing commands.
+ * | `s = Segment(A, B)`             | collected into one `\tkzDrawSegments(A,B B,C)` |
  * | `c = Circle(O, P)`              | `\tkzDrawCircle(O,P)`                          |
  * | `c = Circle(O, r)`              | `\tkzDefCircle[R](O,r) \tkzGetPoint{aux} ...`  |
+ * | `c = Circle(A, B, C)`           | `\tkzDefTriangleCenter[circum](A,B,C) ...`     |
+ * | `Q = Rotate(A, O, N)`           | `\tkzDefPointBy[rotation= center O angle N](A) ...` |
+ * | `L = Bisector(A, B, C)`         | `\tkzDefTriangleCenter[incenter](A,B,C) ...` + `\tkzDrawLine(B,aux)` |
+ * | `I = Incenter(A, B, C)`         | `\tkzDefTriangleCenter[incenter](A,B,C) \tkzGetPoint{I}` |
+ * | `O = Circumcenter(A, B, C)`     | `\tkzDefTriangleCenter[circum](A,B,C) \tkzGetPoint{O}` |
+ * | `F = Projection(P, L)`          | `\tkzDefPointBy[projection=onto A--B](P) \tkzGetPoint{F}` |
  *
  * Anything that does not map (bare expressions, indexed references like
  * `I[1]`, unresolvable chains) falls back to computed coordinates: the
@@ -90,6 +110,25 @@ function callArgs(rhs: string, name: string): [string, string] | null {
 }
 
 /**
+ * Match a three-argument vocabulary call whose first two arguments are bare
+ * labels and whose third is any comma/parenthesis-free token, e.g.
+ * `Rotate(A, O, 90)` or `Rotate(A, O, α)`. Returns the three tokens, or
+ * null when the rhs does not match.
+ */
+function callArgs3(rhs: string, name: string): [string, string, string] | null {
+  const pattern = new RegExp(
+    `^${name}\\s*\\(\\s*([^,()]+?)\\s*,\\s*([^,()]+?)\\s*,\\s*([^,()]+?)\\s*\\)$`,
+  );
+  const match = pattern.exec(rhs.trim());
+  if (!match) return null;
+  const first = match[1].trim();
+  const second = match[2].trim();
+  const third = match[3].trim();
+  if (!LABEL_PATTERN.test(first) || !LABEL_PATTERN.test(second)) return null;
+  return [first, second, third];
+}
+
+/**
  * Match a one-argument vocabulary call whose argument is a bare label,
  * e.g. `Midpoint(s)`. Returns the label, or null when the rhs does not
  * match.
@@ -122,8 +161,28 @@ function pointsOnLine(line: Line2): [Point2, Point2] {
 class TkzExporter {
   private readonly byLabel = new Map<string, GeoObject>();
   private readonly taken = new Set<string>();
-  private readonly out: string[] = [];
+  /** Declarations of the free points — the first section of the body. */
+  private readonly freeDefs: string[] = [];
+  /** Declarations of the dependent objects — the second section. */
+  private readonly depDefs: string[] = [];
+  /** Drawing commands — the third section. */
+  private readonly draws: string[] = [];
+  /**
+   * Segment endpoint pairs, collected while emitting and flushed into a
+   * single `\tkzDrawSegments(A,B C,D)` command (tkz-euclide's plural
+   * form — space-separated pairs) instead of one `\tkzDrawSegment` per
+   * object.
+   */
+  private readonly segmentPairs: [string, string][] = [];
   private readonly pointLabels: string[] = [];
+  /**
+   * The two point labels each line/segment drawing is built through in the
+   * tkz output (endpoints of `Line(A, B)`/`Segment(A, B)`, or the points a
+   * derived/fallback drawing uses). Filled while emitting; topological
+   * order guarantees dependencies are recorded before the objects that use
+   * them — e.g. a perpendicular built on a parallel line.
+   */
+  private readonly lineRefs = new Map<string, [string, string]>();
   private auxCount = 0;
   private comments = true;
 
@@ -140,12 +199,16 @@ class TkzExporter {
     for (const object of this.byLabel.values()) {
       this.emitObject(object);
     }
+    if (this.segmentPairs.length > 0) {
+      const list = this.segmentPairs.map(([a, b]) => `${a},${b}`).join(' ');
+      this.pushDraw(`\\tkzDrawSegments(${list})`);
+    }
     if (this.pointLabels.length > 0) {
       const points = this.pointLabels.join(',');
-      this.push(`\\tkzDrawPoints(${points})`);
-      this.push(`\\tkzLabelPoints(${points})`);
+      this.pushDraw(`\\tkzDrawPoints(${points})`);
+      this.pushDraw(`\\tkzLabelPoints(${points})`);
     }
-    const body = this.out.join('\n');
+    const body = [...this.freeDefs, ...this.depDefs, ...this.draws].join('\n');
     if (!document) return `${body}\n`;
     return [
       '% Generated by OpenGeo — tkz-euclide export.',
@@ -206,16 +269,16 @@ class TkzExporter {
     if (object.deps.length === 0) {
       // Free point: current coordinates, explicit label.
       const p = object.value as Point2;
-      this.push(`\\tkzDefPoint(${formatNumber(p.x)}, ${formatNumber(p.y)}){${object.label}}`);
+      this.pushFree(`\\tkzDefPoint(${formatNumber(p.x)}, ${formatNumber(p.y)}){${object.label}}`);
     } else {
       const native = this.nativePointDefinition(object);
       if (native) {
-        this.push(native);
+        for (const line of native) this.pushDef(line);
       } else {
         // Fallback: the point's current position.
         this.comment(object.definition);
         const p = object.value as Point2;
-        this.push(
+        this.pushDef(
           `\\tkzDefPoint(${formatNumber(p.x)}, ${formatNumber(p.y)}){${object.label}}`,
         );
       }
@@ -223,16 +286,20 @@ class TkzExporter {
     this.pointLabels.push(object.label);
   }
 
-  /** Native tkz definition for a dependent point: Midpoint or line∩line. */
-  private nativePointDefinition(object: GeoObject): string | null {
+  /**
+   * Native tkz definitions for a dependent point (one line, or two for a
+   * projection), or null when the definition does not map to a native
+   * construction and the point takes the computed-coordinate fallback.
+   */
+  private nativePointDefinition(object: GeoObject): string[] | null {
     const midpoint = callArgs(object.rhs, 'Midpoint');
     if (midpoint) {
       const [a, b] = midpoint.map((label) => this.byLabel.get(label));
       if (a?.kind === 'point' && b?.kind === 'point') {
-        return (
+        return [
           `\\tkzDefMidPoint(${midpoint[0]},${midpoint[1]}) ` +
-          `\\tkzGetPoint{${object.label}}`
-        );
+            `\\tkzGetPoint{${object.label}}`,
+        ];
       }
       return null;
     }
@@ -247,14 +314,74 @@ class TkzExporter {
         if (endpoints) {
           const [a, b] = endpoints.map((label) => this.byLabel.get(label));
           if (a?.kind === 'point' && b?.kind === 'point') {
-            return (
+            return [
               `\\tkzDefMidPoint(${endpoints[0]},${endpoints[1]}) ` +
-              `\\tkzGetPoint{${object.label}}`
-            );
+                `\\tkzGetPoint{${object.label}}`,
+            ];
           }
         }
       }
       return null;
+    }
+
+    // Rotate(A, O, N): the native tkz rotation around the center point.
+    // The angle is a numeric literal or a number object (e.g. a slider),
+    // inlined at its current value — the export is a static snapshot.
+    const rotate = callArgs3(object.rhs, 'Rotate');
+    if (rotate) {
+      const [pointLabel, centerLabel, angleToken] = rotate;
+      const point = this.byLabel.get(pointLabel);
+      const center = this.byLabel.get(centerLabel);
+      const angle = this.angleArg(angleToken);
+      if (point?.kind === 'point' && center?.kind === 'point' && angle !== null) {
+        return [
+          `\\tkzDefPointBy[rotation= center ${centerLabel} angle ${angle}](${pointLabel}) ` +
+            `\\tkzGetPoint{${object.label}}`,
+        ];
+      }
+    }
+
+    // Incenter/Circumcenter(A, B, C): the native triangle-center
+    // constructions — both are \tkzDefTriangleCenter variants.
+    for (const [name, center] of [
+      ['Incenter', 'incenter'],
+      ['Circumcenter', 'circum'],
+    ] as const) {
+      const args = callArgs3(object.rhs, name);
+      if (!args) continue;
+      const [a, b, c] = args;
+      if (
+        this.byLabel.get(a)?.kind !== 'point' ||
+        this.byLabel.get(b)?.kind !== 'point' ||
+        this.byLabel.get(c)?.kind !== 'point'
+      ) {
+        continue;
+      }
+      return [
+        `\\tkzDefTriangleCenter[${center}](${a},${b},${c}) ` +
+          `\\tkzGetPoint{${object.label}}`,
+      ];
+    }
+
+    // Projection(P, L): the foot of the perpendicular from P onto L's
+    // supporting line — tkz-euclide's direct projection transformation,
+    // `projection=onto X--Y` projecting onto the line through X and Y.
+    const projection = callArgs(object.rhs, 'Projection');
+    if (projection) {
+      for (const [pointLabel, lineLabel] of [
+        [projection[0], projection[1]],
+        [projection[1], projection[0]],
+      ] as const) {
+        const point = this.byLabel.get(pointLabel);
+        const line = this.byLabel.get(lineLabel);
+        if (point?.kind !== 'point' || !line || !this.isLineKind(line)) continue;
+        const base = this.lineRefsOf(lineLabel);
+        if (!base) continue;
+        return [
+          `\\tkzDefPointBy[projection=onto ${base[0]}--${base[1]}](${pointLabel}) ` +
+            `\\tkzGetPoint{${object.label}}`,
+        ];
+      }
     }
 
     // Indexed intersection point: `F = Intersection(L, c)[1]` — the native
@@ -271,19 +398,19 @@ class TkzExporter {
         const getPoint = indexed[3] === '1' ? 'FirstPoint' : 'SecondPoint';
         const lineCircle = this.lineCircleArgs(first, second);
         if (lineCircle) {
-          return (
+          return [
             `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
-            `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
-            `\\tkzGet${getPoint}{${object.label}}`
-          );
+              `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
+              `\\tkzGet${getPoint}{${object.label}}`,
+          ];
         }
         const circleCircle = this.circleCircleArgs(first, second);
         if (circleCircle) {
-          return (
+          return [
             `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
-            `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
-            `\\tkzGet${getPoint}{${object.label}}`
-          );
+              `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
+              `\\tkzGet${getPoint}{${object.label}}`,
+          ];
         }
       }
     }
@@ -292,14 +419,14 @@ class TkzExporter {
     if (!intersection) return null;
     const [first, second] = intersection.map((label) => this.byLabel.get(label));
     if (!first || !second) return null;
-    if (first.kind === 'line' && second.kind === 'line') {
-      const pairA = this.linePointPair(first);
-      const pairB = this.linePointPair(second);
+    if (this.isLineKind(first) && this.isLineKind(second)) {
+      const pairA = this.lineRefsOf(first.label);
+      const pairB = this.lineRefsOf(second.label);
       if (!pairA || !pairB) return null;
-      return (
+      return [
         `\\tkzInterLL(${pairA[0]},${pairA[1]})(${pairB[0]},${pairB[1]}) ` +
-        `\\tkzGetPoint{${object.label}}`
-      );
+          `\\tkzGetPoint{${object.label}}`,
+      ];
     }
     return null; // point lists are handled by emitPointList
   }
@@ -319,14 +446,14 @@ class TkzExporter {
 
     const native = this.nativeIntersection(object, secondLabel);
     if (native) {
-      this.push(native);
+      this.pushDef(native);
     } else {
       this.comment(object.definition);
-      this.push(
+      this.pushDef(
         `\\tkzDefPoint(${formatNumber(points[0].x)}, ${formatNumber(points[0].y)}){${object.label}}`,
       );
       if (secondLabel) {
-        this.push(
+        this.pushDef(
           `\\tkzDefPoint(${formatNumber(points[1].x)}, ${formatNumber(points[1].y)}){${secondLabel}}`,
         );
       }
@@ -377,26 +504,50 @@ class TkzExporter {
     // 1) Line(A, B): draw straight through the two points.
     const pair = this.linePointPair(object);
     if (pair) {
-      this.push(`\\tkzDrawLine(${pair[0]},${pair[1]})`);
+      this.pushDraw(`\\tkzDrawLine(${pair[0]},${pair[1]})`);
+      this.lineRefs.set(object.label, pair);
       return;
     }
-    // 2) Parallel/Perpendicular through a point of a resolvable line.
+    // 2) Bisector(A, B, C): the internal bisector of ∠ABC is the line
+    // through the vertex B and the incenter of triangle ABC — the
+    // incenter is native tkz-euclide, and the line B–incenter is exactly
+    // the bisector at B.
+    const bisector = callArgs3(object.rhs, 'Bisector');
+    if (bisector) {
+      const [armA, vertex, armC] = bisector;
+      const pa = this.byLabel.get(armA);
+      const pv = this.byLabel.get(vertex);
+      const pc = this.byLabel.get(armC);
+      if (pa?.kind === 'point' && pv?.kind === 'point' && pc?.kind === 'point') {
+        const aux = this.nextAuxLabel();
+        this.pushDef(
+          `\\tkzDefTriangleCenter[incenter](${armA},${vertex},${armC}) ` +
+            `\\tkzGetPoint{${aux}}`,
+        );
+        this.pushDraw(`\\tkzDrawLine(${vertex},${aux})`);
+        this.lineRefs.set(object.label, [vertex, aux]);
+        return;
+      }
+    }
+    // 3) Parallel/Perpendicular through a point of a resolvable line.
     const derived = this.derivedLineArgs(object);
     if (derived) {
       const aux = this.nextAuxLabel();
-      this.push(
+      this.pushDef(
         `\\tkzDefLine[${derived.command}=through ${derived.through}]` +
           `(${derived.base[0]},${derived.base[1]}) \\tkzGetPoint{${aux}}`,
       );
-      this.push(`\\tkzDrawLine(${derived.through},${aux})`);
+      this.pushDraw(`\\tkzDrawLine(${derived.through},${aux})`);
+      this.lineRefs.set(object.label, [derived.through, aux]);
       return;
     }
-    // 3) Fallback: two computed points on the line.
+    // 4) Fallback: two computed points on the line.
     this.comment(object.definition);
     const [p1, p2] = pointsOnLine(object.value as Line2);
     const a1 = this.defineAuxPoint(p1);
     const a2 = this.defineAuxPoint(p2);
-    this.push(`\\tkzDrawLine(${a1},${a2})`);
+    this.pushDraw(`\\tkzDrawLine(${a1},${a2})`);
+    this.lineRefs.set(object.label, [a1, a2]);
   }
 
   private emitSegment(object: GeoObject): void {
@@ -404,7 +555,8 @@ class TkzExporter {
     if (args) {
       const [a, b] = args.map((label) => this.byLabel.get(label));
       if (a?.kind === 'point' && b?.kind === 'point') {
-        this.push(`\\tkzDrawSegment(${args[0]},${args[1]})`);
+        this.segmentPairs.push(args);
+        this.lineRefs.set(object.label, args);
         return;
       }
     }
@@ -413,7 +565,8 @@ class TkzExporter {
     const s = object.value as Segment2;
     const a1 = this.defineAuxPoint(s.p1);
     const a2 = this.defineAuxPoint(s.p2);
-    this.push(`\\tkzDrawSegment(${a1},${a2})`);
+    this.segmentPairs.push([a1, a2]);
+    this.lineRefs.set(object.label, [a1, a2]);
   }
 
   private emitCircle(object: GeoObject): void {
@@ -421,7 +574,21 @@ class TkzExporter {
     const { center, onCircle } = this.circleRefs(object);
     if (center && onCircle) {
       // Circle through a point: center + point on the circle.
-      this.push(`\\tkzDrawCircle(${center},${onCircle})`);
+      this.pushDraw(`\\tkzDrawCircle(${center},${onCircle})`);
+      return;
+    }
+    // Three points: the circumcenter is a native tkz construction
+    // (\tkzDefTriangleCenter[circum]); draw the circle through the first
+    // point around it. (The kernel rejects collinear triples, so the
+    // circumcenter always exists.)
+    const three = this.circleThreeArgs(object);
+    if (three) {
+      const circumcenter = this.nextAuxLabel();
+      this.pushDef(
+        `\\tkzDefTriangleCenter[circum](${three[0]},${three[1]},${three[2]}) ` +
+          `\\tkzGetPoint{${circumcenter}}`,
+      );
+      this.pushDraw(`\\tkzDrawCircle(${circumcenter},${three[0]})`);
       return;
     }
     // Radius form (or unresolvable center): define a point on the circle at
@@ -432,10 +599,10 @@ class TkzExporter {
       centerRef = this.defineAuxPoint(circle.center);
     }
     const aux = this.nextAuxLabel();
-    this.push(
+    this.pushDef(
       `\\tkzDefCircle[R](${centerRef},${formatNumber(circle.radius)}) \\tkzGetPoint{${aux}}`,
     );
-    this.push(`\\tkzDrawCircle(${centerRef},${aux})`);
+    this.pushDraw(`\\tkzDrawCircle(${centerRef},${aux})`);
   }
 
   // -------------------------------------------------------------------------
@@ -444,9 +611,11 @@ class TkzExporter {
 
   /**
    * Two point labels on a line object, when its definition is `Line(A, B)`
-   * with two point objects. Lines built any other way (Parallel,
-   * Perpendicular, bare expressions) return null — their drawings use the
-   * derived-line or computed fallback instead.
+   * with two point objects — the drawing path of `emitLine`. Lines built
+   * any other way (Parallel, Perpendicular, bare expressions) return null;
+   * constructions that need a base line (intersections, parallel/
+   * perpendicular) use {@link lineRefsOf} instead, which also covers
+   * segments and derived lines.
    */
   private linePointPair(line: GeoObject): [string, string] | null {
     if (line.kind !== 'line') return null;
@@ -458,8 +627,11 @@ class TkzExporter {
   }
 
   /**
-   * `Parallel`/`Perpendicular` through a point of a resolvable line, in
-   * either argument order — the native tkz `DefLine` construction.
+   * `Parallel`/`Perpendicular` through a point of a line or segment, in
+   * either argument order — the native tkz `DefLine` construction. The base
+   * is resolved to the two point labels its drawing goes through
+   * ({@link lineRefsOf}), so segments and derived lines (Parallel,
+   * Perpendicular, fallbacks) work as well as plain `Line(A, B)`.
    */
   private derivedLineArgs(
     object: GeoObject,
@@ -476,13 +648,31 @@ class TkzExporter {
       ] as const) {
         const line = this.byLabel.get(lineLabel);
         const point = this.byLabel.get(pointLabel);
-        if (line?.kind !== 'line' || point?.kind !== 'point') continue;
-        const base = this.linePointPair(line);
+        if (point?.kind !== 'point') continue;
+        if (!line || (line.kind !== 'line' && line.kind !== 'segment')) continue;
+        const base = this.lineRefsOf(lineLabel);
         if (!base) continue;
         return { command, through: pointLabel, base };
       }
     }
     return null;
+  }
+
+  /**
+   * The two point labels a line or segment object's tkz drawing goes
+   * through — recorded while the base object was emitted (endpoints for a
+   * native `Line(A, B)`/`Segment(A, B)`, helper points otherwise). Null
+   * when the object is not a line/segment or has not been emitted yet.
+   */
+  private lineRefsOf(label: string): [string, string] | null {
+    const object = this.byLabel.get(label);
+    if (!object || !this.isLineKind(object)) return null;
+    return this.lineRefs.get(label) ?? null;
+  }
+
+  /** Whether an object is a line or a segment (an intersectable 1D object). */
+  private isLineKind(object: GeoObject): boolean {
+    return object.kind === 'line' || object.kind === 'segment';
   }
 
   /** Line + circle arguments as (line point pair, circle center, point on circle). */
@@ -494,8 +684,8 @@ class TkzExporter {
       [first, second],
       [second, first],
     ] as const) {
-      if (lineObj.kind !== 'line' || circleObj.kind !== 'circle') continue;
-      const line = this.linePointPair(lineObj);
+      if (!this.isLineKind(lineObj) || circleObj.kind !== 'circle') continue;
+      const line = this.lineRefsOf(lineObj.label);
       const circle = this.circlePointArgs(circleObj);
       if (line && circle) return { line, circle };
     }
@@ -537,6 +727,38 @@ class TkzExporter {
     return [center, onCircle];
   }
 
+  /**
+   * The angle argument of `Rotate`: a numeric literal is used as written,
+   * a number object (e.g. a slider) is inlined at its current value.
+   * Expressions (like `α * β`) cannot be resolved and return null — the
+   * point then takes the computed-coordinate fallback.
+   */
+  private angleArg(token: string): string | null {
+    if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(token)) {
+      return formatNumber(Number(token));
+    }
+    const object = this.byLabel.get(token);
+    if (object?.kind === 'number' && typeof object.value === 'number') {
+      return formatNumber(object.value);
+    }
+    return null;
+  }
+
+  /** `Circle(A, B, C)` with all three arguments being point objects. */
+  private circleThreeArgs(circle: GeoObject): [string, string, string] | null {
+    if (circle.kind !== 'circle') return null;
+    const match =
+      /^Circle\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)$/.exec(
+        circle.rhs.trim(),
+      );
+    if (!match) return null;
+    const labels = match.slice(1);
+    if (!labels.every((label) => this.byLabel.get(label)?.kind === 'point')) {
+      return null;
+    }
+    return labels as [string, string, string];
+  }
+
   // -------------------------------------------------------------------------
   // Output helpers
   // -------------------------------------------------------------------------
@@ -554,17 +776,28 @@ class TkzExporter {
   /** Define a helper point at `p` (not drawn or labeled); returns its label. */
   private defineAuxPoint(p: Point2): string {
     const label = this.nextAuxLabel();
-    this.push(`\\tkzDefPoint(${formatNumber(p.x)}, ${formatNumber(p.y)}){${label}}`);
+    this.pushDef(`\\tkzDefPoint(${formatNumber(p.x)}, ${formatNumber(p.y)}){${label}}`);
     return label;
   }
 
-  private push(text: string): void {
-    this.out.push(text);
+  /** A free-point declaration (first section). */
+  private pushFree(text: string): void {
+    this.freeDefs.push(text);
+  }
+
+  /** A dependent-object declaration (second section). */
+  private pushDef(text: string): void {
+    this.depDefs.push(text);
+  }
+
+  /** A drawing command (third section). */
+  private pushDraw(text: string): void {
+    this.draws.push(text);
   }
 
   private comment(text: string): void {
     if (!this.comments) return;
-    this.out.push(`% ${text.replace(/%/g, '\\%')}`);
+    this.depDefs.push(`% ${text.replace(/%/g, '\\%')}`);
   }
 }
 

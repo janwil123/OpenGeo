@@ -18,10 +18,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from 'react';
 import { loadConstruction, serializeConstruction } from 'kernel';
-import { toTkzEuclid } from 'renderer';
 import { AlgebraSidebar } from './components/AlgebraSidebar';
 import { Canvas } from './components/Canvas';
 import { SettingsMenu } from './components/SettingsMenu';
+import { TkzPreview } from './components/TkzPreview';
+import { downloadTextFile } from './download';
 import { getKernelVersion, kernel, subscribeKernel } from './kernelStore';
 import { APP_VERSION } from 'virtual:app-version';
 import './App.css';
@@ -58,19 +59,7 @@ function App() {
     }
   };
 
-  // --- file operations: native save/load + tkz-euclide export ---------------
-
-  const downloadTextFile = (filename: string, text: string) => {
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  };
+  // --- file operations: native save/load (tkz-euclide lives in its pane) ---
 
   const handleSave = () => {
     try {
@@ -87,15 +76,6 @@ function App() {
     if (!file) return;
     try {
       loadConstruction(kernel, await file.text());
-      setError(null);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
-
-  const handleExportTkz = () => {
-    try {
-      downloadTextFile('construction.tex', toTkzEuclid(kernel.listObjects()));
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -141,14 +121,6 @@ function App() {
             >
               📂 Open
             </button>
-            <button
-              type="button"
-              onClick={handleExportTkz}
-              disabled={objects.length === 0}
-              title="Export the construction as tkz-euclide LaTeX (compile with pdflatex)"
-            >
-              📐 tkz-euclide
-            </button>
             <input
               ref={fileInputRef}
               type="file"
@@ -163,6 +135,7 @@ function App() {
       <div className="workspace">
         <Canvas selectedId={selectedId} onSelect={setSelectedId} />
         <AlgebraSidebar selectedId={selectedId} onSelect={setSelectedId} />
+        <TkzPreview />
       </div>
 
       {error && <div className="error">{error}</div>}

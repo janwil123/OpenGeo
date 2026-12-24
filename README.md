@@ -11,8 +11,9 @@ language; drag them around and watch every dependent construction follow.
   recomputes everything downstream, in topological order.
 - **Algebraic input language** — `A = Point(1, 2)`, `f(x) = x^2 + A.x`,
   `M = Midpoint(A, B)`, plus a geometry vocabulary (`Line`, `Segment`,
-  `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Distance`,
-  `Rotate`, `Slider`, …); `|AB|` is pipe shorthand for a length, so
+  `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Bisector`,
+  `Incenter`, `Circumcenter`, `Projection`, `Distance`, `Rotate`,
+  `Slider`, …); `|AB|` is pipe shorthand for a length, so
   `x = |AB| / |BC|` just works. Type any definition in the input bar.
 - **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor`, kept reactive through placeholder substitution.
@@ -33,8 +34,9 @@ language; drag them around and watch every dependent construction follow.
   for curves and Greek letters for angles; right-click any object —
   formula boxes and sliders included — for a context menu (Rename,
   Hide/Show, Delete).
-- **Save/load & export** — native line-based `.geo` format plus tkz-euclide
-  (LaTeX) export.
+- **Save/load & export** — native line-based `.geo` format, plus a live
+  **tkz-euclide (LaTeX) pane**: the generated TikZ source updates as you
+  draw and saves with one click as `construction.tex`.
 - **Desktop apps** — Electron shell: AppImage/.deb (Linux), NSIS + portable
   exe (Windows), built in CI.
 
