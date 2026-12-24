@@ -59,7 +59,7 @@ rsync -av -e "ssh -p $DEPLOY_PORT" --delete packages/compile/dist/ "$DEPLOY_HOST
 rsync -av -e "ssh -p $DEPLOY_PORT" .tools/tectonic "$DEPLOY_HOST:$REMOTE_DIR/tectonic"
 rsync -av -e "ssh -p $DEPLOY_PORT" --delete .tools/bundle/ "$DEPLOY_HOST:$REMOTE_DIR/bundle/"
 
-ssh -p "$DEPLOY_PORT" "$DEPLOY_HOST" "chmod +x '$REMOTE_DIR/tectonic' && mkdir -p '$REMOTE_DIR/cache'"
+ssh -p "$DEPLOY_PORT" "$DEPLOY_HOST" "chmod +x '$REMOTE_DIR/tectonic' && mkdir -p '$REMOTE_DIR/cache' '$REMOTE_DIR/config'"
 
 # Verify the whole stack landed — a partial deploy is much harder to
 # diagnose later (the service starts, then every compile fails).
@@ -67,7 +67,9 @@ ssh -p "$DEPLOY_PORT" "$DEPLOY_HOST" \
   "test -x '$REMOTE_DIR/tectonic' \
    && test -f '$REMOTE_DIR/bundle/SHA256SUM' \
    && test -f '$REMOTE_DIR/service.mjs' \
-   && test -f '$REMOTE_DIR/compile-core/index.js'" || {
+   && test -f '$REMOTE_DIR/compile-core/index.js' \
+   && test -d '$REMOTE_DIR/cache' \
+   && test -d '$REMOTE_DIR/config'" || {
   echo "error: the compile stack did not land completely on the VPS" >&2
   exit 1
 }

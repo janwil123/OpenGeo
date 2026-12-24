@@ -150,6 +150,13 @@ const server = createServer((req, res) => {
         ...(cacheDir !== undefined ? { cacheDir } : {}),
       }),
     );
+    // Request logging: the journal is the first place to look when a
+    // compile misbehaves (the pane only shows a truncated error).
+    if (result.ok) {
+      console.log(`compile ok: ${tex.length} bytes tex -> ${result.pdf.length} bytes pdf`);
+    } else {
+      console.log(`compile failed: ${tex.length} bytes tex\n${result.error}`);
+    }
     if (result.ok) {
       res.writeHead(200, { 'content-type': 'application/pdf' });
       res.end(Buffer.from(result.pdf));

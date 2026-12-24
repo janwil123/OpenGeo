@@ -26,6 +26,13 @@ Environment=OPENGEO_TECTONIC=/srv/opengeo/compile-service/tectonic
 Environment=OPENGEO_BUNDLE=/srv/opengeo/compile-service/bundle
 Environment=OPENGEO_CACHE_DIR=/srv/opengeo/compile-service/cache
 Environment=OPENGEO_COMPILE_CORE=/srv/opengeo/compile-service/compile-core/index.js
+# ProtectHome hides /home/opengeo — give tectonic (and fontconfig) a
+# writable HOME and config dir inside the service directory instead, so
+# runtime files (~/.cache, ~/.config, …) never hit a hidden or
+# read-only path.
+Environment=HOME=/srv/opengeo/compile-service
+Environment=XDG_CONFIG_HOME=/srv/opengeo/compile-service/config
+Environment=XDG_CACHE_HOME=/srv/opengeo/compile-service/cache
 ExecStart=/usr/bin/node /srv/opengeo/compile-service/service.mjs
 Restart=on-failure
 RestartSec=2
