@@ -5,7 +5,7 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.11] - 2026-12-24
 
 ### Fixed
 
@@ -16,9 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `src/preload.cts` → `dist/preload.cjs` (CommonJS). The pane also
   reports this situation explicitly instead of a bare fetch error, and
   fetch failures now name the URL they failed on.
-
-### Fixed
-
 - **Tool-group flyout clipping** — the hover flyout's `max-width` (140px)
   was too small once the point group grew to seven tools: the last flyout
   buttons were cut off by `overflow: hidden`. The flyout is now wide

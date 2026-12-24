@@ -28,6 +28,21 @@
 - **UI Framework:** React or Vue.js
 - **Communication:** Socket.io (for real-time collaboration)
 
+## LaTeX export & compilation
+- **tkz-euclide (TikZ):** the `renderer` package's exporter emits
+  tkz-euclide code for the drawing — native constructions where the
+  definition maps, coordinate fallbacks otherwise.
+- **Compiler:** tectonic (pinned static binary) against an offline
+  mini-bundle (`scripts/get-tectonic.sh`, `scripts/build-tex-bundle.sh`)
+  — no TeX installation and no network at compile time. The same
+  compilation core (`packages/compile`) serves the dev middleware, the
+  VPS compile service and the desktop shell.
+- **Preview rendering:** pdf.js (canvas) — works in the browser and in
+  Electron, which ships no PDF viewer plugin.
+- **Verification:** `scripts/verify-tkz.sh` compiles a fixed probe
+  construction offline — the gate for exporter regressions and bundle
+  drift.
+
 ## Desktop Packaging
 - **Shell:** Electron — hosts the production Vite build; no native code of its own
 - **Packaging:** electron-builder — AppImage + .deb (Linux), NSIS installer +

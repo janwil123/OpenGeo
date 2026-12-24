@@ -34,6 +34,13 @@ To create a modern, web-native, and highly extensible mathematical exploration t
       Linux, NSIS installer + portable exe for Windows (built natively in CI);
       `npm run desktop` for a hot-reloading dev mode, `npm run dist:linux` /
       `npm run dist:win` for artifacts (see [build/README.md](./build/README.md))
+- [x] tkz-euclide integration: live preview pane (generated source +
+      compiled render via tectonic), native tkz-euclide constructions for
+      the whole toolbox, new tools (angle bisector, incenter, circumcenter,
+      perpendicular projection), and one offline toolchain (pinned tectonic
+      + mini-bundle, `scripts/verify-tkz.sh` gate) shared by the dev
+      middleware, the VPS compile service and the desktop shell
+      (435 tests total: kernel + renderer)
 
 The UI provides a full-bleed interactive canvas with construction tools plus a
 scrollable algebra sidebar with inline editing. See

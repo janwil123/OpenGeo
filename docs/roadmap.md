@@ -124,3 +124,15 @@
       (circle, circle-through-3), Text/Parametric group (text, slider),
       Measure group (length, angle); groups expand on hover, active tool
       shown on collapsed button
+- [x] **tkz-euclide integration** — live preview pane (generated source +
+      compiled render via tectonic, saved as `construction.tex`), native
+      tkz-euclide constructions for the whole toolbox (parallel/
+      perpendicular/bisector on lines, segments and derived lines;
+      intersections via `\tkzInter**`; triangle centers via
+      `\tkzDefTriangleCenter`; rotations via `\tkzDefPointBy[rotation]`;
+      projections via `\tkzDefPointBy[projection]`; consolidated segment
+      drawing), new tools (angle bisector, incenter, circumcenter,
+      perpendicular projection with `Bisector`/`Incenter`/`Circumcenter`/
+      `Projection` kernel vocabulary), and one offline toolchain (pinned
+      tectonic + mini-bundle) shared by the dev middleware, the VPS
+      compile service and the desktop shell; `scripts/verify-tkz.sh` gate
