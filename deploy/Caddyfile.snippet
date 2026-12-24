@@ -7,6 +7,13 @@
 #
 # Adjust the hostname and the root to match DEPLOY_HOST/DEPLOY_DIR in
 # deploy/config.sh.
+#
+# NOTE: every route below lives inside its own `handle` block. That is
+# deliberate: a bare `file_server`/`try_files` outside handle blocks does
+# not reliably yield to them (a POST /api/compile then hits the static
+# file server, which answers 405 Method Not Allowed). With everything in
+# handle blocks, Caddy evaluates them strictly in source order: the
+# compile API first, the SPA fallback second.
 
 opengeo.varamu.eu {
     root * /srv/opengeo
@@ -19,14 +26,16 @@ opengeo.varamu.eu {
         reverse_proxy 127.0.0.1:8799
     }
 
-    # Vite emits hashed filenames under /assets/ — cache them forever.
-    @assets path /assets/*
-    header /assets/* Cache-Control "public, max-age=31536000, immutable"
+    # The single-page app: static assets, with the SPA fallback last.
+    handle {
+        # Vite emits hashed filenames under /assets/ — cache them forever.
+        @assets path /assets/*
+        header /assets/* Cache-Control "public, max-age=31536000, immutable"
 
-    # index.html references the hashed bundles: always revalidate it.
-    header /index.html Cache-Control "no-cache"
+        # index.html references the hashed bundles: always revalidate it.
+        header /index.html Cache-Control "no-cache"
 
-    file_server
-    # Single-page app: unknown paths fall back to index.html.
-    try_files {path} /index.html
+        try_files {path} /index.html
+        file_server
+    }
 }
