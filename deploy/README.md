@@ -3,7 +3,9 @@
 The web app is a **static single-page app** — the Vite production build is
 plain HTML/CSS/JS with no server component. Deployment therefore needs
 nothing on the server except a directory and Caddy; no Node.js, no
-processes to keep alive.
+processes to keep alive. (The optional tkz-euclide compile service below
+is the one exception — the app works fine without it; the pane then
+shows only the source.)
 
 `deploy.sh` builds the app locally and copies the bundle to the VPS with
 `rsync`; [Caddyfile.snippet](./Caddyfile.snippet) is the Caddy site config.
@@ -69,10 +71,68 @@ the generic defaults in `deploy.sh` (`opengeo@your-vps`, port 22,
 | `DEPLOY_PORT` | SSH port |
 | `DEPLOY_DIR` | directory Caddy serves |
 | `--skip-build` | copy the existing `packages/ui/dist` without rebuilding |
+| `--verify` | run `scripts/verify-tkz.sh` (probe compiles offline) before building |
 
 The script runs `npm run build -w kernel -w renderer -w ui`, checks the
 output, then rsyncs `packages/ui/dist/` to the VPS with `--delete` (stale
 files from previous deploys are removed).
+
+## Compile service (tkz-euclide preview)
+
+The app's tkz-euclide pane shows the *compiled* drawing: the generated
+LaTeX is POSTed to `/api/compile`, which runs the pinned **tectonic**
+binary against the offline mini-bundle and returns the PDF. In
+development the same endpoint is served by the Vite dev middleware; on
+the VPS it is [compile-service.mjs](./compile-service.mjs) behind Caddy.
+Both use the same compilation core (`packages/compile`) — one
+implementation everywhere.
+
+### One-time server setup
+
+1. **Node.js** — the service is a plain Node script (no `npm install` on
+   the server): install Node ≥ 20 (`sudo apt install nodejs` or your
+   distro's equivalent).
+
+2. **Compile stack** — from the repository root (this needs `.tools/`
+   locally: `scripts/get-tectonic.sh` + `scripts/build-tex-bundle.sh`):
+
+   ```bash
+   ./deploy/deploy-compile.sh
+   ```
+
+   This rsyncs the service, the compile core, the tectonic binary and the
+   bundle to `$DEPLOY_DIR/compile-service/`.
+
+3. **systemd unit** — adjust user/paths in
+   [opengeo-compile.service](./opengeo-compile.service) if needed, then:
+
+   ```bash
+   sudo cp deploy/opengeo-compile.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now opengeo-compile
+   curl -s http://127.0.0.1:8799/health   # → "opengeo compile service ok"
+   ```
+
+4. **Caddy** — add the `/api/compile*` reverse-proxy from
+   [Caddyfile.snippet](./Caddyfile.snippet) to your site block, then
+   `sudo caddy validate --config /etc/caddy/Caddyfile` and reload.
+
+### Keeping the toolchain in sync
+
+The tectonic binary and the bundle are *pinned artifacts* under
+`$DEPLOY_DIR/compile-service/`, not system packages — OS updates never
+touch them. When the exporter's vocabulary grows (new tkz commands),
+refresh and redeploy:
+
+```bash
+./scripts/verify-tkz.sh          # the gate: the probe compiles offline
+./scripts/build-tex-bundle.sh    # refresh the bundle for the new vocabulary
+./deploy/deploy-compile.sh       # ship it
+```
+
+`scripts/verify-tkz.sh` (also available as `deploy.sh --verify`) is the
+gate: it compiles the probe construction offline and fails on invalid
+syntax, a missing package, or an exporter regression.
 
 ## Notes
 

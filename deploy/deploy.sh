@@ -9,6 +9,7 @@
 # Usage:
 #   ./deploy/deploy.sh                 # build + copy
 #   ./deploy/deploy.sh --skip-build    # copy only (reuse the last build)
+#   ./deploy/deploy.sh --verify        # run scripts/verify-tkz.sh first
 #
 # Configuration: put your actual values in deploy/config.sh (gitignored —
 # it holds the VPS username, SSH port and directory). Values already set in
@@ -35,13 +36,23 @@ DEPLOY_PORT="${DEPLOY_PORT:-22}"
 DEPLOY_DIR="${DEPLOY_DIR:-/srv/opengeo}"
 
 SKIP_BUILD=0
-if [[ "${1:-}" == "--skip-build" ]]; then
-  SKIP_BUILD=1
-fi
+VERIFY=0
+for arg in "$@"; do
+  case "$arg" in
+    --skip-build) SKIP_BUILD=1 ;;
+    --verify) VERIFY=1 ;;
+    *) echo "error: unknown option: $arg" >&2; exit 1 ;;
+  esac
+done
 
 command -v rsync >/dev/null || { echo "error: rsync is not installed" >&2; exit 1; }
 
 cd "$REPO_ROOT"
+
+if [[ "$VERIFY" -eq 1 ]]; then
+  echo "==> Verifying the tkz-euclide exporter (probe construction)"
+  ./scripts/verify-tkz.sh
+fi
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "==> Building the production bundle (kernel, renderer, ui)"

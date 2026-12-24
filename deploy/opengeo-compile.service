@@ -1,0 +1,41 @@
+# OpenGeo — tkz-euclide compile service (systemd unit)
+#
+# One-time setup on the VPS (adjust paths if DEPLOY_DIR differs):
+#
+#   sudo cp deploy/opengeo-compile.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now opengeo-compile
+#
+# The unit expects the compile stack under $DEPLOY_DIR/compile-service
+# (deployed by deploy/deploy-compile.sh) and Node.js on the system.
+# See deploy/README.md for the full setup.
+
+[Unit]
+Description=OpenGeo tkz-euclide compile service
+Documentation=https://github.com/janwil123/OpenGeo
+After=network.target
+
+[Service]
+Type=simple
+# Adjust the user and paths to your deployment (see deploy/config.sh).
+User=opengeo
+WorkingDirectory=/srv/opengeo/compile-service
+Environment=OPENGEO_COMPILE_HOST=127.0.0.1
+Environment=OPENGEO_COMPILE_PORT=8799
+Environment=OPENGEO_TECTONIC=/srv/opengeo/compile-service/tectonic
+Environment=OPENGEO_BUNDLE=/srv/opengeo/compile-service/bundle
+Environment=OPENGEO_CACHE_DIR=/srv/opengeo/compile-service/cache
+Environment=OPENGEO_COMPILE_CORE=/srv/opengeo/compile-service/compile-core/index.js
+ExecStart=/usr/bin/node /srv/opengeo/compile-service/service.mjs
+Restart=on-failure
+RestartSec=2
+
+# Hardening: the service only ever writes its own cache directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/opengeo/compile-service
+
+[Install]
+WantedBy=multi-user.target

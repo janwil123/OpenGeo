@@ -101,6 +101,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   environment-switching UI client (Electron IPC bridge when present,
   `fetch('/api/compile')` otherwise). Compiles are debounced behind the
   source update and cached by source hash.
+- **VPS compile service** — `deploy/compile-service.mjs`: the production
+  counterpart of the dev middleware (same protocol, same compile core),
+  with a concurrency limit and fail-fast toolchain checks. Ships with a
+  systemd unit (`deploy/opengeo-compile.service`), a deploy script
+  (`deploy/deploy-compile.sh` — service + core + pinned binary + bundle),
+  the Caddy reverse-proxy for `/api/compile*`, a `deploy.sh --verify`
+  gate, and full setup docs. The toolchain is a pinned artifact, not a
+  system package — OS updates never touch it.
 
 ## [0.1.10] - 2026-12-23
 

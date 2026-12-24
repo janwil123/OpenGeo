@@ -12,6 +12,13 @@ opengeo.varamu.eu {
     root * /srv/opengeo
     encode gzip zstd
 
+    # tkz-euclide compile service (deploy/compile-service.mjs, run by
+    # systemd — see deploy/opengeo-compile.service). The UI POSTs the
+    # generated LaTeX to /api/compile and gets the compiled PDF back.
+    handle /api/compile* {
+        reverse_proxy 127.0.0.1:8799
+    }
+
     # Vite emits hashed filenames under /assets/ — cache them forever.
     @assets path /assets/*
     header /assets/* Cache-Control "public, max-age=31536000, immutable"
