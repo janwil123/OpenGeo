@@ -52,8 +52,9 @@ echo "==> Ensuring $REMOTE_DIR exists on $DEPLOY_HOST:$DEPLOY_PORT"
 ssh -p "$DEPLOY_PORT" "$DEPLOY_HOST" "mkdir -p '$REMOTE_DIR'"
 
 echo "==> Copying the compile stack -> $DEPLOY_HOST:$REMOTE_DIR"
-# The service file, the compile core, the binary and the bundle.
+# The service file, the compile core, the binary, the bundle and the unit.
 rsync -av -e "ssh -p $DEPLOY_PORT" deploy/compile-service.mjs "$DEPLOY_HOST:$REMOTE_DIR/service.mjs"
+rsync -av -e "ssh -p $DEPLOY_PORT" deploy/opengeo-compile.service "$DEPLOY_HOST:$REMOTE_DIR/opengeo-compile.service"
 rsync -av -e "ssh -p $DEPLOY_PORT" --delete packages/compile/dist/ "$DEPLOY_HOST:$REMOTE_DIR/compile-core/"
 rsync -av -e "ssh -p $DEPLOY_PORT" .tools/tectonic "$DEPLOY_HOST:$REMOTE_DIR/tectonic"
 rsync -av -e "ssh -p $DEPLOY_PORT" --delete .tools/bundle/ "$DEPLOY_HOST:$REMOTE_DIR/bundle/"
@@ -66,10 +67,12 @@ cat <<EOF
 
 One-time setup on the VPS (if not done yet — see deploy/README.md):
 
-  1. Install the systemd unit (adjust user/paths if DEPLOY_DIR differs):
-       sudo cp opengeo-compile.service /etc/systemd/system/   # from deploy/
+  1. Install the systemd unit (adjust user/paths if DEPLOY_DIR or the
+     deploy user differ):
+       sudo cp $REMOTE_DIR/opengeo-compile.service /etc/systemd/system/
        sudo systemctl daemon-reload
        sudo systemctl enable --now opengeo-compile
+       curl -s http://127.0.0.1:8799/health   # → "opengeo compile service ok"
 
   2. Add the Caddy reverse-proxy for /api/compile* (deploy/Caddyfile.snippet):
        handle /api/compile* {

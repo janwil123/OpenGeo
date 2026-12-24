@@ -103,11 +103,13 @@ implementation everywhere.
    This rsyncs the service, the compile core, the tectonic binary and the
    bundle to `$DEPLOY_DIR/compile-service/`.
 
-3. **systemd unit** — adjust user/paths in
-   [opengeo-compile.service](./opengeo-compile.service) if needed, then:
+3. **systemd unit** — `deploy-compile.sh` also copied the unit to
+   `$DEPLOY_DIR/compile-service/`. Adjust user/paths inside it if needed
+   (`User=`, the `Environment=` and `ExecStart=` lines — they assume
+   `DEPLOY_DIR=/srv/opengeo`), then:
 
    ```bash
-   sudo cp deploy/opengeo-compile.service /etc/systemd/system/
+   sudo cp /srv/opengeo/compile-service/opengeo-compile.service /etc/systemd/system/
    sudo systemctl daemon-reload
    sudo systemctl enable --now opengeo-compile
    curl -s http://127.0.0.1:8799/health   # → "opengeo compile service ok"
