@@ -1,0 +1,4 @@
+# Staged toolchain (binaries + bundle) — see README.md.
+*
+!.gitignore
+!README.md

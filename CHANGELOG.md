@@ -109,6 +109,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Caddy reverse-proxy for `/api/compile*`, a `deploy.sh --verify`
   gate, and full setup docs. The toolchain is a pinned artifact, not a
   system package — OS updates never touch it.
+- **Desktop tkz-euclide preview** — the Electron shell completes the
+  unified toolchain: a preload compile bridge (`window.opengeo.compile`)
+  and a main-process IPC handler running the same shared compile core;
+  the pinned tectonic binary and the platform-independent mini-bundle
+  ship as extra resources (staged in `build/resources/tectonic/`), while
+  dev mode uses the repo's `.tools/`. `scripts/get-tectonic.sh` is now
+  cross-platform (Linux/macOS/Windows release assets) and the desktop CI
+  workflow stages the toolchain before packaging.
 
 ## [0.1.10] - 2026-12-23
 

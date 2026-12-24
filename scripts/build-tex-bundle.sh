@@ -21,7 +21,6 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 TECTONIC="$ROOT/.tools/tectonic"
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/tectonic"
 BUNDLE="$ROOT/.tools/bundle"
 
 if [ ! -x "$TECTONIC" ]; then
@@ -29,12 +28,36 @@ if [ ! -x "$TECTONIC" ]; then
   exit 1
 fi
 
+# Locate the tectonic cache: XDG_CACHE_HOME, the XDG default, or (Windows)
+# the LOCALAPPDATA-based location tectonic actually uses there.
+CACHE=""
+for candidate in \
+  "${XDG_CACHE_HOME:-}/tectonic" \
+  "$HOME/.cache/tectonic" \
+  "${LOCALAPPDATA:-}/tectonic"
+do
+  if [ -d "$candidate/bundles/data" ]; then
+    CACHE="$candidate"
+    break
+  fi
+done
+
 # Warm the cache once (online): compile the probe with the default bundle.
-if [ ! -d "$CACHE/bundles/data" ]; then
+if [ -z "$CACHE" ]; then
   echo "warming the tectonic cache (one time, needs network) ..."
   npm run build --workspace=kernel --workspace=renderer >/dev/null
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"' EXIT
+  if [ -n "${LOCALAPPDATA:-}" ] && [ "${OS:-}" = "Windows_NT" ]; then
+    # Windows: tectonic caches under %LOCALAPPDATA%; redirect it into the
+    # repo so the bundle build can find it afterwards.
+    export LOCALAPPDATA="$ROOT/.tools/localapp"
+    mkdir -p "$LOCALAPPDATA"
+    CACHE="$LOCALAPPDATA/tectonic"
+  else
+    export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+    CACHE="$XDG_CACHE_HOME/tectonic"
+  fi
   ( cd "$WORK" && node "$ROOT/scripts/tex-probe.mjs" construction.tex \
       && "$TECTONIC" construction.tex >/dev/null )
   rm -rf "$WORK"

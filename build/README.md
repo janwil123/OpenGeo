@@ -10,12 +10,13 @@ production Vite build of `packages/ui` — all application logic stays in
 ```
 build/
   package.json           # "desktop" workspace: scripts + dev dependencies
-  tsconfig.json          # compiles src/main.ts -> dist/main.js
+  tsconfig.json          # compiles src/*.ts -> dist/*.js
   electron-builder.yml   # packaging configuration (targets, metadata)
-  src/main.ts            # Electron main process (window, lifecycle, security)
+  src/main.ts            # Electron main process (window, lifecycle, security, compile IPC)
+  src/preload.ts         # the renderer's tkz-euclide compile bridge
   scripts/dev.mjs        # dev orchestrator: tsc + Vite + Electron
   scripts/icons.mjs      # regenerates resources/icon.{png,ico} from the favicon
-  resources/             # app icons (generated, committed)
+  resources/             # app icons (generated, committed) + tectonic/ (staged toolchain, gitignored)
   release/               # packaging output (gitignored)
 ```
 
@@ -46,6 +47,15 @@ Vite, main process via tsc), then runs electron-builder. The production UI
 build (`packages/ui/dist`) is embedded as an extra resource and loaded from
 `process.resourcesPath` by the main process.
 
+### tkz-euclide toolchain (stage before packaging)
+
+The desktop packages compile the tkz-euclide preview offline: the pinned
+tectonic binary and the mini-bundle ship as extra resources. Stage them
+into `resources/tectonic/` first (the directory's README has the exact
+copy commands; in CI, add a download step before the `dist` jobs).
+Without the staged toolchain the app still runs — the pane just reports
+that compilation is unavailable.
+
 Notes:
 
 - **Windows builds** require a Windows host (or the CI workflow below);
@@ -71,9 +81,11 @@ artifacts to a GitHub release.
 ## Security posture
 
 The renderer runs with `contextIsolation: true`, `nodeIntegration: false`,
-and `sandbox: true`; there is no preload script and the renderer has no
-Node access. External links open in the default browser; in-window
-navigation away from the app is blocked.
+and `sandbox: true`; there is no Node access in the renderer. The single
+preload script (`src/preload.ts`) exposes one method — the tkz-euclide
+compile bridge (`window.opengeo.compile`), handled in the main process by
+the shared compile core. External links open in the default browser;
+in-window navigation away from the app is blocked.
 
 ## Menu bar
 

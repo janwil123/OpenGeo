@@ -17,9 +17,13 @@ files:
 
 # The production Vite build of the UI ships alongside the archive and is
 # loaded from process.resourcesPath (see src/main.ts).
+# The tkz-euclide toolchain (pinned tectonic binary + offline mini-bundle)
+# is staged into resources/tectonic/ before packaging — see README.md.
 extraResources:
   - from: ../packages/ui/dist
     to: app
+  - from: resources/tectonic
+    to: tectonic
 
 linux:
   target:

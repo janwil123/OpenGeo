@@ -16,7 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { app, BrowserWindow, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { compileTex } from 'compile';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +27,46 @@ app.setName('OpenGeo');
 
 /** URL of the Vite dev server; set by `npm run desktop` (scripts/dev.mjs). */
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+
+// Repository root at runtime (this module lives in build/dist/; unused
+// when packaged — the packaged app reads process.resourcesPath).
+const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+
+// --- tkz-euclide compilation (the preview pane) -----------------------------
+//
+// The toolchain is resolved the same way everywhere — the shared compile
+// core (packages/compile) runs `tectonic --bundle <bundle>`:
+//
+// - packaged: the tectonic binary and the mini-bundle ship as extra
+//   resources (staged into build/resources/tectonic/ before packaging —
+//   see README); the format cache goes to the writable user data dir,
+//   because AppImage/deb resources are read-only.
+// - dev: the repository's gitignored .tools/ directory (created by
+//   scripts/get-tectonic.sh and scripts/build-tex-bundle.sh).
+function tectonicPaths(): {
+  tectonic: string;
+  bundle: string;
+  cacheDir: string;
+} {
+  const exe = process.platform === 'win32' ? 'tectonic.exe' : 'tectonic';
+  if (devServerUrl === undefined) {
+    const dir = join(process.resourcesPath, 'tectonic');
+    return {
+      tectonic: join(dir, exe),
+      bundle: join(dir, 'bundle'),
+      cacheDir: join(app.getPath('userData'), 'tex-cache'),
+    };
+  }
+  const tools = join(REPO_ROOT, '.tools');
+  return { tectonic: join(tools, exe), bundle: join(tools, 'bundle'), cacheDir: join(tools, 'cache') };
+}
+
+ipcMain.handle('opengeo:compile', async (_event, tex: unknown) => {
+  if (typeof tex !== 'string' || tex.length === 0) {
+    return { ok: false as const, error: 'expected the LaTeX source as a string' };
+  }
+  return compileTex(tex, tectonicPaths());
+});
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -45,6 +86,8 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      // The tkz-euclide pane's compile bridge (src/preload.ts).
+      preload: fileURLToPath(new URL('preload.js', import.meta.url)),
     },
   });
 

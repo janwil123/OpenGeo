@@ -37,6 +37,19 @@ jobs:
       - name: Build workspaces
         run: npm run build
 
+      - name: Stage the tkz-euclide toolchain (pinned tectonic + mini-bundle)
+        shell: bash
+        run: |
+          scripts/get-tectonic.sh
+          scripts/build-tex-bundle.sh
+          mkdir -p build/resources/tectonic
+          if [ -f .tools/tectonic.exe ]; then
+            cp .tools/tectonic.exe build/resources/tectonic/tectonic.exe
+          else
+            cp .tools/tectonic build/resources/tectonic/tectonic
+          fi
+          cp -r .tools/bundle build/resources/tectonic/bundle
+
       - name: Package (${{ matrix.target }})
         run: npm run dist:${{ matrix.target }} --workspace=desktop
 
