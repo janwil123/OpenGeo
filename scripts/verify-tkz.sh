@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Verify the tkz-euclide exporter end to end: build the probe construction
+# (scripts/tex-probe.mjs), export it to LaTeX and compile it with tectonic
+# against the offline mini-bundle (.tools/bundle), on a cold cache.
+#
+# Fails on:
+#   - a kernel/renderer build error,
+#   - any LaTeX/tectonic error (invalid tkz syntax, incomplete bundle),
+#   - a missing expected native command (the exporter silently regressed
+#     to a coordinate fallback).
+#
+# Run after exporter changes, at deploy time, or on a schedule — a
+# scheduled run also catches tkz-euclide bundle drift on the machine.
+#
+# Prerequisites: scripts/get-tectonic.sh and scripts/build-tex-bundle.sh.
+#
+# Usage: ./scripts/verify-tkz.sh
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+TECTONIC="$ROOT/.tools/tectonic"
+BUNDLE="$ROOT/.tools/bundle"
+
+if [ ! -x "$TECTONIC" ]; then
+  echo "error: $TECTONIC not found — run scripts/get-tectonic.sh first" >&2
+  exit 1
+fi
+if [ ! -f "$BUNDLE/SHA256SUM" ]; then
+  echo "error: mini-bundle not found — run scripts/build-tex-bundle.sh first" >&2
+  exit 1
+fi
+
+echo "building kernel + renderer ..."
+npm run build --workspace=kernel --workspace=renderer >/dev/null
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+node scripts/tex-probe.mjs "$WORK/construction.tex"
+
+echo "compiling with tectonic (cold cache, offline bundle) ..."
+(
+  cd "$WORK"
+  XDG_CACHE_HOME="$WORK/cache" "$TECTONIC" --bundle "$BUNDLE" construction.tex
+)
+[ -f "$WORK/construction.pdf" ] || { echo "error: no PDF produced" >&2; exit 1; }
+
+# The export must contain the native constructions, not fallbacks. (If
+# this list grows, keep scripts/tex-probe.mjs in sync.)
+echo "checking the export for expected native commands ..."
+for pattern in \
+  '\tkzInterLL(Q,aux' \
+  '\tkzInterLC' \
+  '\tkzInterCC' \
+  '\tkzDefTriangleCenter[in]' \
+  '\tkzDefTriangleCenter[circum]' \
+  '\tkzDefPointBy[rotation=' \
+  '\tkzDefPointBy[projection=onto' \
+  '\tkzDefMidPoint' \
+  '\tkzDrawSegments('
+do
+  grep -qF -- "$pattern" "$WORK/construction.tex" || {
+    echo "error: expected command missing from the export: $pattern" >&2
+    exit 1
+  }
+done
+
+echo "OK: probe compiles offline and every expected native construction is present"

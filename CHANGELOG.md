@@ -76,6 +76,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command, `\tkzDrawSegments(A,B C,D …)` (space-separated pairs), in
   kernel order; fallback segments join the same command through their
   helper points.
+- **TeX verification toolchain** (foundation for the unified tectonic
+  integration across dev, VPS and desktop) —
+  - `scripts/get-tectonic.sh` — installs the pinned tectonic 0.17.0
+    static binary into the gitignored `.tools/` directory (survives
+    container restarts; system package managers never touch it).
+  - `scripts/build-tex-bundle.sh` — builds the offline mini-bundle
+    (`.tools/bundle`): the exact tectonic package tree the exporter
+    needs, plus the `SHA256SUM` manifest `--bundle` directories require.
+    Verified to compile fully offline (no network, no cache).
+  - `scripts/tex-probe.mjs` — a fixed 41-object construction exercising
+    every exporter output path: all native constructions, fallbacks,
+    skipped kinds and nonexistent intersections.
+  - `scripts/verify-tkz.sh` — end to end: builds kernel/renderer,
+    exports the probe, compiles it offline on a cold cache (~2 s), and
+    asserts the expected native commands are present (catches exporter
+    regressions and tkz-euclide bundle drift).
+- **Live compiled tkz-euclide preview** — the tkz-euclide pane now shows
+  the *rendered* construction (pdf.js canvas of the tectonic-compiled
+  PDF) next to the source view, with compile status and the toolchain
+  error log on failure. Backed by a new shared `compile` package
+  (`compileTex()` — one implementation for all environments), a Vite
+  dev middleware (`POST /api/compile`, also on `vite preview`), and an
+  environment-switching UI client (Electron IPC bridge when present,
+  `fetch('/api/compile')` otherwise). Compiles are debounced behind the
+  source update and cached by source hash.
 
 ## [0.1.10] - 2026-12-23
 

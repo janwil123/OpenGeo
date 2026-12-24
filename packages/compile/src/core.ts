@@ -1,0 +1,140 @@
+/*
+ * OpenGeo — Open dynamic geometry application
+ * Copyright (C) 2026 Jan Willemson
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/**
+ * Where to find the toolchain. All three environments (the Vite dev
+ * middleware, the VPS compile service, the Electron main process) resolve
+ * these the same way and call {@link compileTex} — one contract, one
+ * implementation:
+ *
+ *   tectonic --bundle <bundle> construction.tex   →  construction.pdf
+ *
+ * The bundle is the offline mini-bundle built by scripts/build-tex-bundle.sh
+ * (the exact package tree the exporter needs, plus its SHA256SUM manifest),
+ * so compilation needs no network.
+ */
+export interface CompileOptions {
+  /** Path to the tectonic binary (pinned; see scripts/get-tectonic.sh). */
+  tectonic: string;
+  /** Directory of the offline mini-bundle (must contain SHA256SUM). */
+  bundle: string;
+  /**
+   * TeX format cache directory. Passed as XDG_CACHE_HOME (honoured on
+   * Linux/macOS; on Windows tectonic uses the user's local app data —
+   * a cold cache there just regenerates the format, ~1-2 s slower).
+   * Point it at a warm cache (e.g. .tools/cache) for fast compiles.
+   */
+  cacheDir?: string;
+  /** Hard timeout in milliseconds; the tectonic process is killed on expiry. Default 30 s. */
+  timeoutMs?: number;
+}
+
+/** The compile outcome: PDF bytes, or the (truncated) toolchain error. */
+export type CompileResult =
+  | { ok: true; pdf: Uint8Array }
+  | { ok: false; error: string };
+
+/** How much of the toolchain output is kept for error reports. */
+const OUTPUT_LIMIT = 8000;
+
+/**
+ * Compile tkz-euclide LaTeX with tectonic against the local mini-bundle.
+ * Runs in a fresh temporary directory and cleans it up afterwards; never
+ * throws — toolchain failures (bad syntax, missing package, timeout,
+ * missing binary) come back as `{ ok: false, error }`.
+ */
+export async function compileTex(
+  tex: string,
+  options: CompileOptions,
+): Promise<CompileResult> {
+  const { tectonic, bundle, cacheDir, timeoutMs = 30_000 } = options;
+  let work: string;
+  try {
+    work = await mkdtemp(join(tmpdir(), 'opengeo-tex-'));
+  } catch (err) {
+    return { ok: false, error: `cannot create a work directory: ${message(err)}` };
+  }
+  try {
+    const texFile = join(work, 'construction.tex');
+    await writeFile(texFile, tex, 'utf8');
+
+    const env = { ...process.env };
+    if (cacheDir !== undefined) env.XDG_CACHE_HOME = cacheDir;
+
+    const run = await new Promise<{ code: number | null; output: string }>(
+      (resolve) => {
+        let output = '';
+        let settled = false;
+        const child = spawn(
+          tectonic,
+          ['--bundle', bundle, 'construction.tex'],
+          { cwd: work, env },
+        );
+        const timer = setTimeout(() => {
+          if (!settled) {
+            child.kill('SIGKILL');
+          }
+        }, timeoutMs);
+        const collect = (chunk: Buffer) => {
+          if (output.length < OUTPUT_LIMIT) output += chunk.toString('utf8');
+        };
+        child.stdout.on('data', collect);
+        child.stderr.on('data', collect);
+        child.on('error', (err) => {
+          // ENOENT (missing binary), EACCES, …
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({ code: null, output: `cannot run ${tectonic}: ${message(err)}` });
+          }
+        });
+        child.on('close', (code) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({ code, output });
+          }
+        });
+      },
+    );
+
+    if (run.code !== 0) {
+      const reason =
+        run.code === null
+          ? run.output.trim() || `tectonic was killed after ${timeoutMs} ms`
+          : `tectonic exited with code ${run.code}`;
+      return { ok: false, error: `${reason}\n${run.output.trim()}`.trim() };
+    }
+
+    const pdf = await readFile(join(work, 'construction.pdf'));
+    return { ok: true, pdf: new Uint8Array(pdf) };
+  } catch (err) {
+    return { ok: false, error: message(err) };
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

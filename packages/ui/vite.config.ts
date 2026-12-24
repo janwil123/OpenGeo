@@ -1,7 +1,10 @@
 import react from '@vitejs/plugin-react'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { join } from 'node:path'
+import { defineConfig, type Connect, type PreviewServer, type ViteDevServer } from 'vite'
+import { compileTex } from '../compile/src/core.js'
 
 // The product version lives in the desktop shell's package.json (electron-
 // builder names its artifacts with it); expose it to the app so the header
@@ -9,6 +12,73 @@ import { defineConfig } from 'vite'
 const { version: appVersion } = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../build/package.json', import.meta.url)), 'utf8'),
 ) as { version: string }
+
+// Repository root (this file lives in packages/ui/).
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
+
+// The tkz-euclide toolchain (gitignored .tools/, see scripts/get-tectonic.sh
+// and scripts/build-tex-bundle.sh). Production uses the compile service
+// behind Caddy instead (deploy/compile-service.mjs) — same protocol.
+const TECTONIC = join(REPO_ROOT, '.tools', process.platform === 'win32' ? 'tectonic.exe' : 'tectonic')
+const TEX_BUNDLE = join(REPO_ROOT, '.tools', 'bundle')
+const TEX_CACHE = join(REPO_ROOT, '.tools', 'cache')
+
+/** Largest accepted compile payload (the exporter emits far less). */
+const MAX_TEX_BYTES = 1_000_000
+
+/**
+ * The compile endpoint: `POST /api/compile` with the .tex source as the
+ * body returns the compiled PDF, or a 500 with the toolchain error as
+ * plain text. Shared by the dev and preview servers; the UI client
+ * (src/compileClient.ts) talks the same protocol to the production
+ * compile service behind Caddy.
+ */
+async function handleCompileRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length
+    if (size > MAX_TEX_BYTES) {
+      res.statusCode = 413
+      res.end('payload too large')
+      return
+    }
+    chunks.push(chunk as Buffer)
+  }
+  const result = await compileTex(Buffer.concat(chunks).toString('utf8'), {
+    tectonic: TECTONIC,
+    bundle: TEX_BUNDLE,
+    cacheDir: TEX_CACHE,
+  })
+  if (!result.ok) {
+    res.statusCode = 500
+    res.setHeader('content-type', 'text/plain; charset=utf-8')
+    res.end(result.error)
+    return
+  }
+  res.statusCode = 200
+  res.setHeader('content-type', 'application/pdf')
+  res.end(Buffer.from(result.pdf))
+}
+
+/** Mounts the compile endpoint on a Vite server's middleware stack. */
+function mountCompileMiddleware(server: { middlewares: Connect.Server }): void {
+  server.middlewares.use('/api/compile', (req, res) => {
+    if (req.method !== 'POST') {
+      res.statusCode = 405
+      res.setHeader('content-type', 'text/plain; charset=utf-8')
+      res.end('method not allowed')
+      return
+    }
+    void handleCompileRequest(req, res).catch((err: unknown) => {
+      res.statusCode = 500
+      res.end(err instanceof Error ? err.message : String(err))
+    })
+  })
+}
 
 const APP_VERSION_MODULE = 'virtual:app-version'
 
@@ -32,7 +102,19 @@ const appVersionPlugin = {
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  plugins: [react(), appVersionPlugin],
+  plugins: [
+    react(),
+    appVersionPlugin,
+    {
+      name: 'compile-middleware',
+      configureServer(server: ViteDevServer) {
+        mountCompileMiddleware(server)
+      },
+      configurePreviewServer(server: PreviewServer) {
+        mountCompileMiddleware(server)
+      },
+    },
+  ],
   // Relative asset paths so the production build can be loaded from file://
   // inside the Electron shell (see build/src/main.ts).
   base: command === 'build' ? './' : '/',

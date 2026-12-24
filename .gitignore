@@ -37,3 +37,6 @@ desktop.ini
 
 # Desktop packaging output
 build/release
+
+# Local tooling (tectonic binary + its package cache)
+.tools
