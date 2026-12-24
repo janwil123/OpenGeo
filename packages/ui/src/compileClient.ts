@@ -64,6 +64,17 @@ export async function compileTex(source: string): Promise<CompileOutcome> {
         error: text || `compilation failed (HTTP ${response.status})`,
       };
     }
+    // The compile endpoint answers with a PDF. Anything else (e.g. the
+    // SPA's index.html when the compile service is not deployed and
+    // Caddy fell through to the static fallback) is a setup problem,
+    // not a rendering one — say so instead of letting pdf.js choke.
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/pdf')) {
+      return {
+        ok: false,
+        error: `the compile endpoint did not return a PDF (content-type: ${contentType || 'unknown'}) — is the compile service deployed and proxied? (see deploy/README.md)`,
+      };
+    }
     return { ok: true, pdf: new Uint8Array(await response.arrayBuffer()) };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };

@@ -149,6 +149,7 @@ export default defineConfig(({ command }) => ({
           groups: [
             { name: 'mathjs', test: /node_modules[\\/]mathjs/ },
             { name: 'algebrite', test: /node_modules[\\/]algebrite/ },
+            { name: 'pdfjs', test: /node_modules[\\/]pdfjs-dist/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)/ },
           ],
         },
