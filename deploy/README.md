@@ -90,8 +90,10 @@ implementation everywhere.
 ### One-time server setup
 
 1. **Node.js** — the service is a plain Node script (no `npm install` on
-   the server): install Node ≥ 20 (`sudo apt install nodejs` or your
-   distro's equivalent).
+   the server): install Node ≥ 20 with your package manager (`sudo apt
+   install nodejs`, `sudo pacman -S nodejs`, or NodeSource) and make sure
+   it lands at `/usr/bin/node` (the unit's `ExecStart`; adjust the unit if
+   not).
 
 2. **Compile stack** — from the repository root (this needs `.tools/`
    locally: `scripts/get-tectonic.sh` + `scripts/build-tex-bundle.sh`):
