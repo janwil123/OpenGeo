@@ -13,7 +13,7 @@ build/
   tsconfig.json          # compiles src/*.ts -> dist/*.js
   electron-builder.yml   # packaging configuration (targets, metadata)
   src/main.ts            # Electron main process (window, lifecycle, security, compile IPC)
-  src/preload.ts         # the renderer's tkz-euclide compile bridge
+  src/preload.cts        # the renderer's tkz-euclide compile bridge (CommonJS — sandboxed preload cannot be ESM)
   scripts/dev.mjs        # dev orchestrator: tsc + Vite + Electron
   scripts/icons.mjs      # regenerates resources/icon.{png,ico} from the favicon
   resources/             # app icons (generated, committed) + tectonic/ (staged toolchain, gitignored)
@@ -82,7 +82,7 @@ artifacts to a GitHub release.
 
 The renderer runs with `contextIsolation: true`, `nodeIntegration: false`,
 and `sandbox: true`; there is no Node access in the renderer. The single
-preload script (`src/preload.ts`) exposes one method — the tkz-euclide
+preload script (`src/preload.cts`) exposes one method — the tkz-euclide
 compile bridge (`window.opengeo.compile`), handled in the main process by
 the shared compile core. External links open in the default browser;
 in-window navigation away from the app is blocked.

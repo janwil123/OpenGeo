@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Desktop compile bridge (sandboxed preload)** — the preload script
+  compiled to ESM, but Electron's *sandboxed* preload scripts must be
+  CommonJS: the bridge never loaded, and the pane's fetch fallback cannot
+  work from a `file://` origin ("Failed to fetch"). The preload is now
+  `src/preload.cts` → `dist/preload.cjs` (CommonJS). The pane also
+  reports this situation explicitly instead of a bare fetch error, and
+  fetch failures now name the URL they failed on.
+
+### Fixed
+
 - **Tool-group flyout clipping** — the hover flyout's `max-width` (140px)
   was too small once the point group grew to seven tools: the last flyout
   buttons were cut off by `overflow: hidden`. The flyout is now wide

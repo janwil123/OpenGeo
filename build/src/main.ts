@@ -86,8 +86,9 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
-      // The tkz-euclide pane's compile bridge (src/preload.ts).
-      preload: fileURLToPath(new URL('preload.js', import.meta.url)),
+      // The tkz-euclide pane's compile bridge (src/preload.cts — CommonJS:
+      // sandboxed preload scripts cannot be ESM).
+      preload: fileURLToPath(new URL('preload.cjs', import.meta.url)),
     },
   });
 

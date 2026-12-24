@@ -51,6 +51,17 @@ export async function compileTex(source: string): Promise<CompileOutcome> {
       return { ok: false, error: errorMessage(err) };
     }
   }
+  // No bridge. Inside a packaged Electron app the page origin is file://,
+  // where a relative fetch can never work — the preload simply did not
+  // load (check the DevTools console for a preload error). Say so instead
+  // of letting fetch fail with a bare "Failed to fetch".
+  if (globalThis.location?.protocol === 'file:') {
+    return {
+      ok: false,
+      error:
+        'no compile bridge (window.opengeo is missing) — the Electron preload did not load; open DevTools (Ctrl+Shift+I) and check the console',
+    };
+  }
   try {
     const response = await fetch('/api/compile', {
       method: 'POST',
@@ -77,7 +88,10 @@ export async function compileTex(source: string): Promise<CompileOutcome> {
     }
     return { ok: true, pdf: new Uint8Array(await response.arrayBuffer()) };
   } catch (err) {
-    return { ok: false, error: errorMessage(err) };
+    return {
+      ok: false,
+      error: `${errorMessage(err)} (while fetching ${globalThis.location?.origin}/api/compile)`,
+    };
   }
 }
 
