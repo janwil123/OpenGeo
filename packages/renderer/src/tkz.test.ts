@@ -95,7 +95,7 @@ describe('toTkzEuclid', () => {
         k.define('I = Incenter(A, B, C)');
         k.define('O = Circumcenter(A, B, C)');
       });
-      expect(tex).toContain('\\tkzDefTriangleCenter[incenter](A,B,C) \\tkzGetPoint{I}');
+      expect(tex).toContain('\\tkzDefTriangleCenter[in](A,B,C) \\tkzGetPoint{I}');
       expect(tex).toContain('\\tkzDefTriangleCenter[circum](A,B,C) \\tkzGetPoint{O}');
       expect(tex).toContain('\\tkzDrawPoints(A,B,C,I,O)');
       expect(tex).not.toContain('% I = Incenter');
@@ -111,7 +111,7 @@ describe('toTkzEuclid', () => {
       });
       // The internal bisector of ∠ABC is the line through the vertex B and
       // the incenter of triangle ABC.
-      expect(tex).toContain('\\tkzDefTriangleCenter[incenter](A,B,C) \\tkzGetPoint{aux1}');
+      expect(tex).toContain('\\tkzDefTriangleCenter[in](A,B,C) \\tkzGetPoint{aux1}');
       expect(tex).toContain('\\tkzDrawLine(B,aux1)');
       expect(tex).not.toContain('% L = Bisector(A, B, C)');
     });

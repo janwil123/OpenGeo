@@ -53,8 +53,8 @@
  * | `c = Circle(O, r)`              | `\tkzDefCircle[R](O,r) \tkzGetPoint{aux} ...`  |
  * | `c = Circle(A, B, C)`           | `\tkzDefTriangleCenter[circum](A,B,C) ...`     |
  * | `Q = Rotate(A, O, N)`           | `\tkzDefPointBy[rotation= center O angle N](A) ...` |
- * | `L = Bisector(A, B, C)`         | `\tkzDefTriangleCenter[incenter](A,B,C) ...` + `\tkzDrawLine(B,aux)` |
- * | `I = Incenter(A, B, C)`         | `\tkzDefTriangleCenter[incenter](A,B,C) \tkzGetPoint{I}` |
+ * | `L = Bisector(A, B, C)`         | `\tkzDefTriangleCenter[in](A,B,C) ...` + `\tkzDrawLine(B,aux)` |
+ * | `I = Incenter(A, B, C)`         | `\tkzDefTriangleCenter[in](A,B,C) \tkzGetPoint{I}` |
  * | `O = Circumcenter(A, B, C)`     | `\tkzDefTriangleCenter[circum](A,B,C) \tkzGetPoint{O}` |
  * | `F = Projection(P, L)`          | `\tkzDefPointBy[projection=onto A--B](P) \tkzGetPoint{F}` |
  *
@@ -343,8 +343,10 @@ class TkzExporter {
 
     // Incenter/Circumcenter(A, B, C): the native triangle-center
     // constructions — both are \tkzDefTriangleCenter variants.
+    // The pgfkeys names are `in` and `circum` (there is no `incenter`
+    // key — verified against the tkz-euclide source).
     for (const [name, center] of [
-      ['Incenter', 'incenter'],
+      ['Incenter', 'in'],
       ['Circumcenter', 'circum'],
     ] as const) {
       const args = callArgs3(object.rhs, name);
@@ -521,7 +523,7 @@ class TkzExporter {
       if (pa?.kind === 'point' && pv?.kind === 'point' && pc?.kind === 'point') {
         const aux = this.nextAuxLabel();
         this.pushDef(
-          `\\tkzDefTriangleCenter[incenter](${armA},${vertex},${armC}) ` +
+          `\\tkzDefTriangleCenter[in](${armA},${vertex},${armC}) ` +
             `\\tkzGetPoint{${aux}}`,
         );
         this.pushDraw(`\\tkzDrawLine(${vertex},${aux})`);

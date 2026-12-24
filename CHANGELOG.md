@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the vertex halving ∠ABC. The kernel function rejects collinear points and a
   vertex on an arm; the bisector is fully reactive. In the tkz-euclide
   export it is a native construction — the line through the vertex and
-  `\tkzDefTriangleCenter[incenter]` of the triangle — and other
+  `\tkzDefTriangleCenter[in]` of the triangle — and other
   constructions (intersections, parallels, perpendiculars) build on it
   natively.
 - **Incenter and circumcenter tools** — two new tools in the point group:
@@ -62,7 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   define `Incenter(A, B, C)` / `Circumcenter(A, B, C)` — the centers of
   the inscribed / circumscribed circle. Both are reactive kernel
   geometry (collinear vertices are rejected) and export natively as
-  `\tkzDefTriangleCenter[incenter|circum](A,B,C)`.
+  `\tkzDefTriangleCenter[in|circum](A,B,C)`.
 - **Perpendicular projection tool** — a new tool in the point group:
   click a line or segment, then a point, and it defines
   `Projection(P, L)` — the foot of the perpendicular from the point onto
