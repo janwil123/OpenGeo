@@ -70,7 +70,10 @@ ssh -p "$DEPLOY_PORT" "$DEPLOY_HOST" "mkdir -p '$DEPLOY_DIR'"
 echo "==> Copying packages/ui/dist -> $DEPLOY_HOST:$DEPLOY_DIR (ssh port $DEPLOY_PORT)"
 # -a preserves timestamps/modes; --delete removes files that no longer
 # exist locally, so the remote never accumulates stale bundles.
-rsync -az --delete --human-readable -e "ssh -p $DEPLOY_PORT" \
+# --exclude=/compile-service protects the tkz-euclide compile stack
+# (deployed by deploy-compile.sh) from the --delete sweep: without it, an
+# app deploy deletes the directory out from under the running service.
+rsync -az --delete --exclude=/compile-service --human-readable -e "ssh -p $DEPLOY_PORT" \
   "$DIST_DIR"/ "$DEPLOY_HOST:$DEPLOY_DIR/"
 
 echo

@@ -103,7 +103,9 @@ implementation everywhere.
    ```
 
    This rsyncs the service, the compile core, the tectonic binary and the
-   bundle to `$DEPLOY_DIR/compile-service/`.
+   bundle to `$DEPLOY_DIR/compile-service/`. App deploys (`deploy.sh`)
+   never touch that directory — its rsync excludes it from the
+   `--delete` sweep — so the two stacks are independent.
 
 3. **systemd unit** — `deploy-compile.sh` also copied the unit to
    `$DEPLOY_DIR/compile-service/`. Adjust user/paths inside it if needed
