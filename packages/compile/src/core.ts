@@ -19,7 +19,8 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /**
  * Where to find the toolchain. All three environments (the Vite dev
@@ -89,12 +90,19 @@ export async function compileTex(
     }
 
     const run = await new Promise<{ code: number | null; output: string }>(
-      (resolve) => {
+      (resolve_) => {
         let output = '';
         let settled = false;
+        // tectonic parses --bundle as a URL first: a Windows drive-letter
+        // path like C:\... is taken for scheme "c:" and rejected as an
+        // invalid bundle without ever touching the filesystem (verified
+        // against tectonic 0.17.0's detect_bundle). A file:// URL is
+        // unambiguous on every platform — tectonic's to_file_path()
+        // turns it back into a native path, drive letter included.
+        const bundleArg = pathToFileURL(resolve(options.bundle)).href;
         const child = spawn(
           tectonic,
-          ['--bundle', bundle, 'construction.tex'],
+          ['--bundle', bundleArg, 'construction.tex'],
           { cwd: work, env },
         );
         const timer = setTimeout(() => {
@@ -112,14 +120,14 @@ export async function compileTex(
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            resolve({ code: null, output: `cannot run ${tectonic}: ${message(err)}` });
+            resolve_({ code: null, output: `cannot run ${tectonic}: ${message(err)}` });
           }
         });
         child.on('close', (code) => {
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            resolve({ code, output });
+            resolve_({ code, output });
           }
         });
       },

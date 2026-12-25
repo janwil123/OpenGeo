@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Windows desktop compilation** — tectonic 0.17.0 parses `--bundle`
+  as a URL first, so a Windows drive-letter path (`C:\...`) is taken
+  for scheme `c:` and rejected as an invalid bundle without ever
+  touching the filesystem (reproduced with the release binary; not a
+  Wine artifact — the same on real Windows). The compile core now
+  passes the bundle as a `file://` URL, which tectonic turns back into
+  a native path on every platform.
 - **Desktop compile bridge (sandboxed preload)** — the preload script
   compiled to ESM, but Electron's *sandboxed* preload scripts must be
   CommonJS: the bridge never loaded, and the pane's fetch fallback cannot
