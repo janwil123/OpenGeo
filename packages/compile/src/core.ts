@@ -69,7 +69,7 @@ export async function compileTex(
   tex: string,
   options: CompileOptions,
 ): Promise<CompileResult> {
-  const { tectonic, bundle, cacheDir, timeoutMs = 30_000 } = options;
+  const { tectonic, cacheDir, timeoutMs = 30_000 } = options;
   let work: string;
   try {
     work = await mkdtemp(join(tmpdir(), 'opengeo-tex-'));
