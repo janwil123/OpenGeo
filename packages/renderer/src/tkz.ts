@@ -58,6 +58,13 @@
  * | `O = Circumcenter(A, B, C)`     | `\tkzDefTriangleCenter[circum](A,B,C) \tkzGetPoint{O}` |
  * | `F = Projection(P, L)`          | `\tkzDefPointBy[projection=onto A--B](P) \tkzGetPoint{F}` |
  *
+ * Multi-point intersections bind `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
+ * following tkz-euclide's own point order — verified empirically against
+ * the bundled tkz-euclide and the manual's §19.2.5/§19.3.3 — not the
+ * kernel's polar-angle order. The two disagree in roughly a third of all
+ * configurations, so a positional binding would label the compiled
+ * drawing's points differently from the canvas.
+ *
  * Anything that does not map (bare expressions, indexed references like
  * `I[1]`, unresolvable chains) falls back to computed coordinates: the
  * object's current value is turned into `\tkzDefPoint`/helper points, so the
@@ -69,7 +76,7 @@
  * manual and source (CTAN: graphics/pgf/contrib/tkz-euclide).
  */
 
-import { formatNumber } from 'kernel';
+import { formatNumber, intersectCircles, intersectLineCircle } from 'kernel';
 import type { Circle2, GeoObject, Line2, Point2, Segment2 } from 'kernel';
 
 /** Options for {@link toTkzEuclid}. */
@@ -158,6 +165,63 @@ function pointsOnLine(line: Line2): [Point2, Point2] {
   ];
 }
 
+/**
+ * tkz-euclide's "first point" among two kernel-ordered intersection
+ * points — the one `\tkzGetFirstPoint` binds. The convention was
+ * verified empirically against the tkz-euclide in the bundle (the
+ * manual's §19.2.5/§19.3.3 describe it in prose; compiled figures
+ * settle it): at each intersection X, measure the counterclockwise
+ * angle in [0°, 360°) from the ray X→R1 to the ray X→R2 — the first
+ * point is the X with the smaller angle. The kernel orders by polar
+ * angle around the centre instead; the two disagree in roughly a third
+ * of all configurations.
+ */
+function tkzFirstIndex(points: Point2[], r1: Point2, r2: Point2): number {
+  const angleAt = (p: Point2): number => {
+    const a1 = Math.atan2(r1.y - p.y, r1.x - p.x);
+    const a2 = Math.atan2(r2.y - p.y, r2.x - p.x);
+    const t = a2 - a1;
+    return t < 0 ? t + 2 * Math.PI : t;
+  };
+  return angleAt(points[0]) <= angleAt(points[1]) ? 0 : 1;
+}
+
+/**
+ * Line-circle: tkz's first point — R1 is the line's first point (as
+ * emitted), R2 the circle's centre. Degenerate case: the line passes
+ * through the centre, so at both points the rays X→R1 and X→R2 are
+ * parallel or antiparallel and the angle comparison is meaningless;
+ * tkz-euclide then makes the point on the centre's side towards the
+ * line's second point the *second* point (verified on the bundle's
+ * version), so the first is the opposite one.
+ */
+function tkzLineCircleFirst(
+  points: Point2[],
+  a: Point2,
+  b: Point2,
+  centre: Point2,
+): number {
+  const cross = (b.x - a.x) * (centre.y - a.y) - (b.y - a.y) * (centre.x - a.x);
+  if (Math.abs(cross) < 1e-9) {
+    const towardsB =
+      (points[0].x - centre.x) * (b.x - a.x) +
+        (points[0].y - centre.y) * (b.y - a.y) >=
+      0;
+    return towardsB ? 1 : 0;
+  }
+  return tkzFirstIndex(points, a, centre);
+}
+
+/**
+ * Circle-circle: tkz's first point — R1/R2 are the two centres in the
+ * order emitted. No degenerate case: coincident centres have no
+ * intersection, and collinear centres with an intersection means a
+ * tangent — a single point, which never reaches here.
+ */
+function tkzCircleCircleFirst(points: Point2[], c1: Point2, c2: Point2): number {
+  return tkzFirstIndex(points, c1, c2);
+}
+
 class TkzExporter {
   private readonly byLabel = new Map<string, GeoObject>();
   private readonly taken = new Set<string>();
@@ -183,6 +247,11 @@ class TkzExporter {
    * them — e.g. a perpendicular built on a parallel line.
    */
   private readonly lineRefs = new Map<string, [string, string]>();
+  /**
+   * Coordinates of the helper points this export defines (fallback
+   * points); kernel points are looked up by label via {@link pointAt}.
+   */
+  private readonly pointCoords = new Map<string, Point2>();
   private auxCount = 0;
   private comments = true;
 
@@ -397,9 +466,25 @@ class TkzExporter {
       const first = this.byLabel.get(indexed[1]);
       const second = this.byLabel.get(indexed[2]);
       if (first && second) {
-        const getPoint = indexed[3] === '1' ? 'FirstPoint' : 'SecondPoint';
+        // This object's index in the kernel-ordered point list ([1] is
+        // the first point).
+        const myIndex = indexed[3] === '1' ? 0 : 1;
         const lineCircle = this.lineCircleArgs(first, second);
         if (lineCircle) {
+          const a = this.pointAt(lineCircle.line[0]);
+          const b = this.pointAt(lineCircle.line[1]);
+          const centre = this.pointAt(lineCircle.circle[0]);
+          const points = intersectLineCircle(
+            lineCircle.lineObject.value as Line2,
+            lineCircle.circleObject.value as Circle2,
+          );
+          let getPoint = myIndex === 0 ? 'FirstPoint' : 'SecondPoint';
+          if (points.length === 2 && a && b && centre) {
+            getPoint =
+              tkzLineCircleFirst(points, a, b, centre) === myIndex
+                ? 'FirstPoint'
+                : 'SecondPoint';
+          }
           return [
             `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
               `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
@@ -408,6 +493,19 @@ class TkzExporter {
         }
         const circleCircle = this.circleCircleArgs(first, second);
         if (circleCircle) {
+          const c1 = this.pointAt(circleCircle[0][0]);
+          const c2 = this.pointAt(circleCircle[1][0]);
+          const points = intersectCircles(
+            first.value as Circle2,
+            second.value as Circle2,
+          );
+          let getPoint = myIndex === 0 ? 'FirstPoint' : 'SecondPoint';
+          if (points.length === 2 && c1 && c2) {
+            getPoint =
+              tkzCircleCircleFirst(points, c1, c2) === myIndex
+                ? 'FirstPoint'
+                : 'SecondPoint';
+          }
           return [
             `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
               `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
@@ -454,10 +552,12 @@ class TkzExporter {
       this.pushDef(
         `\\tkzDefPoint(${formatNumber(points[0].x)}, ${formatNumber(points[0].y)}){${object.label}}`,
       );
+      this.pointCoords.set(object.label, points[0]);
       if (secondLabel) {
         this.pushDef(
           `\\tkzDefPoint(${formatNumber(points[1].x)}, ${formatNumber(points[1].y)}){${secondLabel}}`,
         );
+        this.pointCoords.set(secondLabel, points[1]);
       }
     }
     this.pointLabels.push(object.label);
@@ -475,28 +575,56 @@ class TkzExporter {
     return `${label}${n}`;
   }
 
-  /** Native tkz for line∩circle / circle∩circle (first point only). */
+  /**
+   * Native tkz for a line∩circle / circle∩circle point list. The label
+   * binding follows tkz-euclide's own first/second-point convention
+   * (see {@link tkzLineCircleFirst}), not the kernel's polar-angle
+   * order — the two differ in roughly a third of all configurations,
+   * and a positional binding would label the compiled drawing's points
+   * differently from the canvas.
+   */
   private nativeIntersection(object: GeoObject, secondLabel: string | null): string | null {
     const args = callArgs(object.rhs, 'Intersection');
     if (!args) return null;
     const [first, second] = args.map((label) => this.byLabel.get(label));
     if (!first || !second) return null;
 
-    const secondCommand = secondLabel ? ` \\tkzGetSecondPoint{${secondLabel}}` : '';
+    const points = object.value as Point2[];
+    const twoPoints = points.length === 2;
+
     const lineCircle = this.lineCircleArgs(first, second);
     if (lineCircle) {
+      const a = this.pointAt(lineCircle.line[0]);
+      const b = this.pointAt(lineCircle.line[1]);
+      const centre = this.pointAt(lineCircle.circle[0]);
+      // tkz's first point among the two, or -1 when the geometry cannot
+      // be resolved (then keep the kernel order — the old behaviour).
+      const tkzFirst =
+        twoPoints && a && b && centre ? tkzLineCircleFirst(points, a, b, centre) : -1;
+      const objectIsFirst = tkzFirst === -1 || tkzFirst === 0;
       return (
         `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
         `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
-        `\\tkzGetFirstPoint{${object.label}}${secondCommand}`
+        `\\tkzGet${objectIsFirst ? 'First' : 'Second'}Point{${object.label}}` +
+        (secondLabel
+          ? ` \\tkzGet${objectIsFirst ? 'Second' : 'First'}Point{${secondLabel}}`
+          : '')
       );
     }
     const circleCircle = this.circleCircleArgs(first, second);
     if (circleCircle) {
+      const c1 = this.pointAt(circleCircle[0][0]);
+      const c2 = this.pointAt(circleCircle[1][0]);
+      const tkzFirst =
+        twoPoints && c1 && c2 ? tkzCircleCircleFirst(points, c1, c2) : -1;
+      const objectIsFirst = tkzFirst === -1 || tkzFirst === 0;
       return (
         `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
         `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
-        `\\tkzGetFirstPoint{${object.label}}${secondCommand}`
+        `\\tkzGet${objectIsFirst ? 'First' : 'Second'}Point{${object.label}}` +
+        (secondLabel
+          ? ` \\tkzGet${objectIsFirst ? 'Second' : 'First'}Point{${secondLabel}}`
+          : '')
       );
     }
     return null;
@@ -672,16 +800,33 @@ class TkzExporter {
     return this.lineRefs.get(label) ?? null;
   }
 
+  /** The coordinates behind a point label: a kernel point or an export helper. */
+  private pointAt(label: string): Point2 | null {
+    const object = this.byLabel.get(label);
+    if (object?.kind === 'point' && object.value !== null) {
+      return object.value as Point2;
+    }
+    return this.pointCoords.get(label) ?? null;
+  }
+
   /** Whether an object is a line or a segment (an intersectable 1D object). */
   private isLineKind(object: GeoObject): boolean {
     return object.kind === 'line' || object.kind === 'segment';
   }
 
-  /** Line + circle arguments as (line point pair, circle center, point on circle). */
+  /**
+   * Line + circle arguments as (line point pair, circle center, point on
+   * circle), plus the two objects they were resolved from.
+   */
   private lineCircleArgs(
     first: GeoObject,
     second: GeoObject,
-  ): { line: [string, string]; circle: [string, string] } | null {
+  ): {
+    line: [string, string];
+    circle: [string, string];
+    lineObject: GeoObject;
+    circleObject: GeoObject;
+  } | null {
     for (const [lineObj, circleObj] of [
       [first, second],
       [second, first],
@@ -689,7 +834,9 @@ class TkzExporter {
       if (!this.isLineKind(lineObj) || circleObj.kind !== 'circle') continue;
       const line = this.lineRefsOf(lineObj.label);
       const circle = this.circlePointArgs(circleObj);
-      if (line && circle) return { line, circle };
+      if (line && circle) {
+        return { line, circle, lineObject: lineObj, circleObject: circleObj };
+      }
     }
     return null;
   }
@@ -778,6 +925,7 @@ class TkzExporter {
   /** Define a helper point at `p` (not drawn or labeled); returns its label. */
   private defineAuxPoint(p: Point2): string {
     const label = this.nextAuxLabel();
+    this.pointCoords.set(label, p);
     this.pushDef(`\\tkzDefPoint(${formatNumber(p.x)}, ${formatNumber(p.y)}){${label}}`);
     return label;
   }

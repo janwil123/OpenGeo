@@ -387,8 +387,13 @@ describe('toTkzEuclid', () => {
         k.define('F = Intersection(L, c)[1]');
         k.define('G = Intersection(L, c)[2]');
       });
-      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{F}');
-      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetSecondPoint{G}');
+      // The line passes through the centre — the degenerate case where
+      // tkz-euclide makes the point on the centre's side towards B the
+      // *second* point (verified on the bundle's tkz-euclide). The
+      // kernel's first point is (3, 0) (F), so tkz's first point is G's
+      // (-3, 0): the binding must follow tkz, not the kernel order.
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetSecondPoint{F}');
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{G}');
       expect(tex).toContain('\\tkzDrawPoints(O,P,A,B,F,G)');
     });
 
@@ -402,8 +407,31 @@ describe('toTkzEuclid', () => {
         k.define('L = Line(A, B)');
         k.define('I = Intersection(L, c)'); // explodes into I + an auto-labelled point
       });
-      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{I}');
-      expect(tex).toMatch(/\\tkzInterLC\(A,B\)\(O,P\) \\tkzGetSecondPoint\{[A-Z]\}/);
+      // Degenerate (line through the centre) — see the indexed test:
+      // tkz's first point is the kernel's second, so I takes
+      // \tkzGetSecondPoint and the auto-labelled point the first.
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetSecondPoint{I}');
+      expect(tex).toMatch(/\\tkzInterLC\(A,B\)\(O,P\) \\tkzGetFirstPoint\{[A-Z]\}/);
+    });
+
+    it('binds First/Second by tkz order in a divergent non-degenerate config', () => {
+      const tex = exportTkz((k) => {
+        k.define('O = Point(-4.36, 1.18)');
+        k.define('C = Point(-0.88, 1.18)');
+        k.define('c = Circle(O, C)');
+        k.define('A = Point(-8.84, -5.23)');
+        k.define('B = Point(-7.98, -2.35)');
+        k.define('L = Line(A, B)');
+        k.define('I = Intersection(L, c)');
+      });
+      // This exact configuration was compiled with tkz-euclide to settle
+      // the convention: the kernel's first point (polar angle around O)
+      // is (-7.42, -0.48) — I's point — but tkz's first point is
+      // (-6.01, 4.24), the auto-labelled point. So I takes
+      // \tkzGetSecondPoint and the auto-labelled point the FirstPoint;
+      // a positional binding would swap them on the canvas.
+      expect(tex).toContain('\\tkzInterLC(A,B)(O,C) \\tkzGetSecondPoint{I}');
+      expect(tex).toMatch(/\\tkzInterLC\(A,B\)\(O,C\) \\tkzGetFirstPoint\{[A-Z]\}/);
     });
 
     it('exports circle∩circle intersections with tkzInterCC', () => {
@@ -417,8 +445,14 @@ describe('toTkzEuclid', () => {
         k.define('F = Intersection(c1, c2)[1]');
         k.define('G = Intersection(c1, c2)[2]');
       });
-      expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetFirstPoint{F}');
-      expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetSecondPoint{G}');
+      // tkz's first point is the TOP one here (the oriented-angle rule
+      // at X from X→first-centre to X→second-centre — verified against
+      // the bundle's tkz-euclide), while the kernel orders by polar
+      // angle around the first centre (bottom first): the binding
+      // follows tkz, so G (the kernel's second point, on top) is
+      // \tkzGetFirstPoint and F the second.
+      expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetSecondPoint{F}');
+      expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetFirstPoint{G}');
     });
   });
 

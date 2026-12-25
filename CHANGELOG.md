@@ -5,6 +5,22 @@ All notable changes to OpenGeo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **tkz-euclide intersection point ordering** — line∩circle and
+  circle∩circle intersections bound `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
+  following tkz-euclide's own point order instead of the kernel's
+  polar-angle order. The two conventions disagree in roughly a third of
+  all configurations — established by compiling probe figures with the
+  bundled tkz-euclide and cross-checked against the manual's
+  §19.2.5/§19.3.3 — so the compiled drawing labelled points differently
+  from the canvas. The exporter now maps explicitly, including the
+  degenerate line-through-centre case, where tkz-euclide makes the
+  point on the centre's side towards the line's second point the
+  *second* one.
+
 ## [0.1.11] - 2026-12-24
 
 ### Fixed
