@@ -55,16 +55,26 @@ if [ -z "$CACHE" ]; then
   trap 'rm -rf "$WORK"' EXIT
   if [ -n "${LOCALAPPDATA:-}" ] && [ "${OS:-}" = "Windows_NT" ]; then
     # Windows: tectonic caches under %LOCALAPPDATA%; redirect it into the
-    # repo so the bundle build can find it afterwards.
-    export LOCALAPPDATA="$ROOT/.tools/localapp"
-    mkdir -p "$LOCALAPPDATA"
-    CACHE="$LOCALAPPDATA/tectonic"
+    # repo so the bundle build can find it afterwards. The native binary
+    # needs a Windows-style path — MSYS2 converts argument paths but NOT
+    # environment values — while bash keeps using the POSIX one.
+    local_app_posix="$ROOT/.tools/localapp"
+    mkdir -p "$local_app_posix"
+    export LOCALAPPDATA="$(cygpath -w "$local_app_posix")"
+    CACHE="$local_app_posix/tectonic"
   else
     export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
     CACHE="$XDG_CACHE_HOME/tectonic"
   fi
-  ( cd "$WORK" && node "$ROOT/scripts/tex-probe.mjs" construction.tex \
-      && "$TECTONIC" construction.tex >/dev/null )
+  # Keep the toolchain output for the log when the warm-up fails —
+  # discarding it hides the one piece of diagnostics that matters.
+  if ! WARM_LOG=$( cd "$WORK" \
+      && node "$ROOT/scripts/tex-probe.mjs" construction.tex \
+      && "$TECTONIC" construction.tex 2>&1 ); then
+    echo "error: the tectonic warm-up compile failed:" >&2
+    echo "$WARM_LOG" >&2
+    exit 1
+  fi
   rm -rf "$WORK"
   trap - EXIT
 fi
