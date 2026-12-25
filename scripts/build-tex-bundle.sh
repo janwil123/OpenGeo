@@ -33,13 +33,14 @@ if [ ! -x "$TECTONIC" ]; then
   exit 1
 fi
 
-# Locate the tectonic cache: XDG_CACHE_HOME, the XDG default, or (Windows)
-# the LOCALAPPDATA-based location tectonic actually uses there.
+# Locate the tectonic cache. On Windows tectonic caches under
+# %LOCALAPPDATA% — and the known-folders API does not reliably honour an
+# environment override, so after warming we check both the redirected and
+# the real location. Elsewhere the XDG cache applies.
 CACHE=""
 for candidate in \
   "${XDG_CACHE_HOME:-}/tectonic" \
-  "$HOME/.cache/tectonic" \
-  "${LOCALAPPDATA:-}/tectonic"
+  "$HOME/.cache/tectonic"
 do
   if [ -d "$candidate/bundles/data" ]; then
     CACHE="$candidate"
@@ -58,20 +59,24 @@ if [ -z "$CACHE" ]; then
   npm run build --workspace=kernel --workspace=renderer
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"' EXIT
+  WARM_CACHE_ALT=""
   if [ -n "${LOCALAPPDATA:-}" ] && [ "${OS:-}" = "Windows_NT" ]; then
-    # Windows: tectonic caches under %LOCALAPPDATA%; redirect it into the
-    # repo so the bundle build can find it afterwards. The native binary
-    # needs a Windows-style path — MSYS2 converts argument paths but NOT
-    # environment values — while bash keeps using the POSIX one.
+    # Windows: tectonic caches under %LOCALAPPDATA%. Redirect it into the
+    # repo for tidiness — but the override may be ignored, so remember the
+    # real location and check both after warming. The native binary needs
+    # a Windows-style path (MSYS2 converts argument paths but NOT
+    # environment values); bash keeps using the POSIX one.
+    real_local="$LOCALAPPDATA"
     local_app_posix="$ROOT/.tools/localapp"
     mkdir -p "$local_app_posix"
     export LOCALAPPDATA="$(cygpath -w "$local_app_posix")"
-    CACHE="$local_app_posix/tectonic"
+    CACHE="$(cygpath -u "$real_local")/tectonic"
+    WARM_CACHE_ALT="$local_app_posix/tectonic"
   else
     export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
     CACHE="$XDG_CACHE_HOME/tectonic"
   fi
-  echo "warm-up: compiling the probe (cache: $CACHE)"
+  echo "warm-up: compiling the probe (cache candidates: $CACHE${WARM_CACHE_ALT:+, $WARM_CACHE_ALT})"
   # Keep the toolchain output for the log when the warm-up fails —
   # discarding it hides the one piece of diagnostics that matters.
   if ! WARM_LOG=$( cd "$WORK" \
@@ -84,10 +89,32 @@ if [ -z "$CACHE" ]; then
   echo "warm-up: done"
   rm -rf "$WORK"
   trap - EXIT
+
+  # Whichever candidate tectonic actually populated.
+  FOUND=""
+  for candidate in "$CACHE" "$WARM_CACHE_ALT"; do
+    if [ -n "$candidate" ] && [ -d "$candidate/bundles/data" ]; then
+      FOUND="$candidate"
+      break
+    fi
+  done
+  if [ -z "$FOUND" ]; then
+    echo "error: tectonic populated no cache under:" >&2
+    echo "  $CACHE" >&2
+    if [ -n "$WARM_CACHE_ALT" ]; then
+      echo "  $WARM_CACHE_ALT" >&2
+    fi
+    exit 1
+  fi
+  CACHE="$FOUND"
+  echo "warm-up: cache found at $CACHE"
 fi
 
 # The largest bundle data directory is the one the probe populated.
-DATA=$(du -s "$CACHE"/bundles/data/*/ 2>/dev/null | sort -n | tail -1 | cut -f2)
+# (|| true: under `pipefail` a failing du — e.g. a non-matching glob —
+# would otherwise kill the script silently; the empty-DATA check below
+# reports it with the cache location instead.)
+DATA=$(du -s "$CACHE"/bundles/data/*/ 2>/dev/null | sort -n | tail -1 | cut -f2 || true)
 if [ -z "$DATA" ]; then
   echo "error: no bundle data in $CACHE — the warm-up did not run?" >&2
   exit 1
