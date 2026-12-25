@@ -66,7 +66,22 @@ fetch(process.argv[1]).then((r) => {
 ' "$url" "$archive"
 case "$ext" in
   tar.gz) tar -xzf "$archive" -C .tools ;;
-  zip) tar -xf "$archive" -C .tools ;; # bsdtar handles zip
+  zip)
+    # Git Bash ships GNU tar, which cannot read zips (and shadows the
+    # system bsdtar in PATH) — extract with the system bsdtar, or fall
+    # back to PowerShell's Expand-Archive.
+    if [ -x /c/Windows/System32/tar.exe ]; then
+      /c/Windows/System32/tar.exe -xf "$archive" -C .tools
+    elif command -v powershell.exe >/dev/null 2>&1; then
+      win_archive=$(cygpath -w "$PWD/$archive")
+      win_tools=$(cygpath -w "$PWD/.tools")
+      powershell.exe -NoProfile -Command \
+        "Expand-Archive -Force -LiteralPath '$win_archive' -DestinationPath '$win_tools'"
+    else
+      echo "error: cannot extract the Windows zip (need bsdtar or PowerShell)" >&2
+      exit 1
+    fi
+    ;;
 esac
 rm -f "$archive"
 if [ "$ext" = "zip" ]; then

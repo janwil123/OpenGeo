@@ -23,6 +23,11 @@ cd "$ROOT"
 TECTONIC="$ROOT/.tools/tectonic"
 BUNDLE="$ROOT/.tools/bundle"
 
+# The binary is tectonic.exe on Windows, tectonic elsewhere.
+if [ -x "$ROOT/.tools/tectonic.exe" ]; then
+  TECTONIC="$ROOT/.tools/tectonic.exe"
+fi
+
 if [ ! -x "$TECTONIC" ]; then
   echo "error: $TECTONIC not found — run scripts/get-tectonic.sh first" >&2
   exit 1
