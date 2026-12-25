@@ -33,16 +33,23 @@ if [ ! -x "$TECTONIC" ]; then
   exit 1
 fi
 
-# Locate the tectonic cache. tectonic uses XDG cache logic on every
-# platform (its Windows binary carries XDG_CACHE_HOME but no
-# %LOCALAPPDATA% logic at all — verified by grepping the release binary),
-# falling back to $HOME/.cache; it appends "tectonic" to the cache dir.
+# Locate the tectonic cache. tectonic's default cache location is
+# platform-specific (Windows: %LOCALAPPDATA%\TectonicProject\Tectonic;
+# Linux: $XDG_CACHE_HOME/Tectonic or $HOME/.cache/tectonic — the spelling
+# varies), so this script always steers tectonic with TECTONIC_CACHE_DIR
+# (its platform-independent override: the cache then lives at
+# <dir>/bundles and <dir>/formats). Detection covers the script-managed
+# location plus the platform defaults, in case someone warmed the cache
+# by hand.
 CACHE=""
-for candidate in \
-  "${XDG_CACHE_HOME:-}/tectonic" \
-  "$HOME/.cache/tectonic" \
-  "$ROOT/.tools/cache/tectonic"
-do
+CACHE_ROOTS=("$ROOT/.tools/cache" "$HOME/.cache/tectonic" "$HOME/.cache/Tectonic")
+if [ -n "${LOCALAPPDATA:-}" ]; then
+  win_local="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || true)"
+  if [ -n "$win_local" ]; then
+    CACHE_ROOTS+=("$win_local/TectonicProject/Tectonic")
+  fi
+fi
+for candidate in "${CACHE_ROOTS[@]}"; do
   if [ -d "$candidate/bundles/data" ]; then
     CACHE="$candidate"
     break
@@ -60,19 +67,16 @@ if [ -z "$CACHE" ]; then
   npm run build --workspace=kernel --workspace=renderer
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"' EXIT
+  # TECTONIC_CACHE_DIR: the platform-independent cache override. The
+  # native Windows binary needs a Windows-style path — MSYS2 converts
+  # argument paths but NOT environment values — while bash keeps the
+  # POSIX one.
   if [ "${OS:-}" = "Windows_NT" ]; then
-    # Windows: point XDG_CACHE_HOME into the repo (a known, writable,
-    # single location). The native binary needs a Windows-style path —
-    # MSYS2 converts argument paths but NOT environment values — while
-    # bash keeps using the POSIX one.
-    xdg_posix="$ROOT/.tools/cache"
-    mkdir -p "$xdg_posix"
-    export XDG_CACHE_HOME="$(cygpath -w "$xdg_posix")"
-    CACHE="$xdg_posix/tectonic"
+    export TECTONIC_CACHE_DIR="$(cygpath -w "$ROOT/.tools/cache")"
   else
-    export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
-    CACHE="$XDG_CACHE_HOME/tectonic"
+    export TECTONIC_CACHE_DIR="$ROOT/.tools/cache"
   fi
+  CACHE="$ROOT/.tools/cache"
   echo "warm-up: compiling the probe (cache: $CACHE)"
   # Keep the toolchain output for the log when the warm-up fails —
   # discarding it hides the one piece of diagnostics that matters.
@@ -89,8 +93,8 @@ if [ -z "$CACHE" ]; then
 
   if [ ! -d "$CACHE/bundles/data" ]; then
     echo "error: tectonic did not populate the expected cache:" >&2
-    echo "  expected: $CACHE" >&2
-    echo "  XDG_CACHE_HOME=$XDG_CACHE_HOME HOME=$HOME" >&2
+    echo "  expected: $CACHE/bundles/data" >&2
+    echo "  TECTONIC_CACHE_DIR=$TECTONIC_CACHE_DIR" >&2
     exit 1
   fi
   echo "warm-up: cache found at $CACHE"

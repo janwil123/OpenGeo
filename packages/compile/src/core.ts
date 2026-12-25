@@ -39,10 +39,11 @@ export interface CompileOptions {
   /** Directory of the offline mini-bundle (must contain SHA256SUM). */
   bundle: string;
   /**
-   * TeX format cache directory. Passed as XDG_CACHE_HOME (honoured on
-   * Linux/macOS; on Windows tectonic uses the user's local app data —
-   * a cold cache there just regenerates the format, ~1-2 s slower).
-   * Point it at a warm cache (e.g. .tools/cache) for fast compiles.
+   * TeX cache directory (bundles + formats). Passed to tectonic as
+   * TECTONIC_CACHE_DIR — its platform-independent cache override (the
+   * XDG_CACHE_HOME default is ignored on Windows, where tectonic caches
+   * under %LOCALAPPDATA%\TectonicProject\Tectonic otherwise). Point it
+   * at a warm directory for fast compiles.
    */
   cacheDir?: string;
   /** Hard timeout in milliseconds; the tectonic process is killed on expiry. Default 30 s. */
@@ -79,7 +80,13 @@ export async function compileTex(
     await writeFile(texFile, tex, 'utf8');
 
     const env = { ...process.env };
-    if (cacheDir !== undefined) env.XDG_CACHE_HOME = cacheDir;
+    if (cacheDir !== undefined) {
+      // TECTONIC_CACHE_DIR is tectonic's platform-independent cache
+      // override; XDG_CACHE_HOME is kept as a fallback for tectonic
+      // versions without the override (it is ignored on Windows).
+      env.TECTONIC_CACHE_DIR = cacheDir;
+      env.XDG_CACHE_HOME = cacheDir;
+    }
 
     const run = await new Promise<{ code: number | null; output: string }>(
       (resolve) => {

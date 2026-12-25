@@ -48,7 +48,9 @@ node scripts/tex-probe.mjs "$WORK/construction.tex"
 echo "compiling with tectonic (cold cache, offline bundle) ..."
 (
   cd "$WORK"
-  XDG_CACHE_HOME="$WORK/cache" "$TECTONIC" --bundle "$BUNDLE" construction.tex
+  # TECTONIC_CACHE_DIR: tectonic's platform-independent cache override —
+  # an empty directory here forces the cold-cache path on every OS.
+  TECTONIC_CACHE_DIR="$WORK/cache" "$TECTONIC" --bundle "$BUNDLE" construction.tex
 )
 [ -f "$WORK/construction.pdf" ] || { echo "error: no PDF produced" >&2; exit 1; }
 
