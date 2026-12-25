@@ -33,14 +33,15 @@ if [ ! -x "$TECTONIC" ]; then
   exit 1
 fi
 
-# Locate the tectonic cache. On Windows tectonic caches under
-# %LOCALAPPDATA% — and the known-folders API does not reliably honour an
-# environment override, so after warming we check both the redirected and
-# the real location. Elsewhere the XDG cache applies.
+# Locate the tectonic cache. tectonic uses XDG cache logic on every
+# platform (its Windows binary carries XDG_CACHE_HOME but no
+# %LOCALAPPDATA% logic at all — verified by grepping the release binary),
+# falling back to $HOME/.cache; it appends "tectonic" to the cache dir.
 CACHE=""
 for candidate in \
   "${XDG_CACHE_HOME:-}/tectonic" \
-  "$HOME/.cache/tectonic"
+  "$HOME/.cache/tectonic" \
+  "$ROOT/.tools/cache/tectonic"
 do
   if [ -d "$candidate/bundles/data" ]; then
     CACHE="$candidate"
@@ -54,29 +55,25 @@ if [ -z "$CACHE" ]; then
   # Step-by-step narration: a silent exit in a CI log is maddening to
   # diagnose, and every command below can fail on an unfamiliar platform.
   echo "warm-up: ROOT=$ROOT"
-  echo "warm-up: TECTONIC=$TECTONIC (OS=${OS:-unset}, LOCALAPPDATA=${LOCALAPPDATA:+set})"
+  echo "warm-up: TECTONIC=$TECTONIC (OS=${OS:-unset})"
   echo "warm-up: building kernel + renderer"
   npm run build --workspace=kernel --workspace=renderer
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"' EXIT
-  WARM_CACHE_ALT=""
-  if [ -n "${LOCALAPPDATA:-}" ] && [ "${OS:-}" = "Windows_NT" ]; then
-    # Windows: tectonic caches under %LOCALAPPDATA%. Redirect it into the
-    # repo for tidiness — but the override may be ignored, so remember the
-    # real location and check both after warming. The native binary needs
-    # a Windows-style path (MSYS2 converts argument paths but NOT
-    # environment values); bash keeps using the POSIX one.
-    real_local="$LOCALAPPDATA"
-    local_app_posix="$ROOT/.tools/localapp"
-    mkdir -p "$local_app_posix"
-    export LOCALAPPDATA="$(cygpath -w "$local_app_posix")"
-    CACHE="$(cygpath -u "$real_local")/tectonic"
-    WARM_CACHE_ALT="$local_app_posix/tectonic"
+  if [ "${OS:-}" = "Windows_NT" ]; then
+    # Windows: point XDG_CACHE_HOME into the repo (a known, writable,
+    # single location). The native binary needs a Windows-style path —
+    # MSYS2 converts argument paths but NOT environment values — while
+    # bash keeps using the POSIX one.
+    xdg_posix="$ROOT/.tools/cache"
+    mkdir -p "$xdg_posix"
+    export XDG_CACHE_HOME="$(cygpath -w "$xdg_posix")"
+    CACHE="$xdg_posix/tectonic"
   else
     export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
     CACHE="$XDG_CACHE_HOME/tectonic"
   fi
-  echo "warm-up: compiling the probe (cache candidates: $CACHE${WARM_CACHE_ALT:+, $WARM_CACHE_ALT})"
+  echo "warm-up: compiling the probe (cache: $CACHE)"
   # Keep the toolchain output for the log when the warm-up fails —
   # discarding it hides the one piece of diagnostics that matters.
   if ! WARM_LOG=$( cd "$WORK" \
@@ -90,23 +87,12 @@ if [ -z "$CACHE" ]; then
   rm -rf "$WORK"
   trap - EXIT
 
-  # Whichever candidate tectonic actually populated.
-  FOUND=""
-  for candidate in "$CACHE" "$WARM_CACHE_ALT"; do
-    if [ -n "$candidate" ] && [ -d "$candidate/bundles/data" ]; then
-      FOUND="$candidate"
-      break
-    fi
-  done
-  if [ -z "$FOUND" ]; then
-    echo "error: tectonic populated no cache under:" >&2
-    echo "  $CACHE" >&2
-    if [ -n "$WARM_CACHE_ALT" ]; then
-      echo "  $WARM_CACHE_ALT" >&2
-    fi
+  if [ ! -d "$CACHE/bundles/data" ]; then
+    echo "error: tectonic did not populate the expected cache:" >&2
+    echo "  expected: $CACHE" >&2
+    echo "  XDG_CACHE_HOME=$XDG_CACHE_HOME HOME=$HOME" >&2
     exit 1
   fi
-  CACHE="$FOUND"
   echo "warm-up: cache found at $CACHE"
 fi
 
