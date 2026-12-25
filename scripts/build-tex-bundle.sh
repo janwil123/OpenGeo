@@ -50,7 +50,12 @@ done
 # Warm the cache once (online): compile the probe with the default bundle.
 if [ -z "$CACHE" ]; then
   echo "warming the tectonic cache (one time, needs network) ..."
-  npm run build --workspace=kernel --workspace=renderer >/dev/null
+  # Step-by-step narration: a silent exit in a CI log is maddening to
+  # diagnose, and every command below can fail on an unfamiliar platform.
+  echo "warm-up: ROOT=$ROOT"
+  echo "warm-up: TECTONIC=$TECTONIC (OS=${OS:-unset}, LOCALAPPDATA=${LOCALAPPDATA:+set})"
+  echo "warm-up: building kernel + renderer"
+  npm run build --workspace=kernel --workspace=renderer
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"' EXIT
   if [ -n "${LOCALAPPDATA:-}" ] && [ "${OS:-}" = "Windows_NT" ]; then
@@ -66,6 +71,7 @@ if [ -z "$CACHE" ]; then
     export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
     CACHE="$XDG_CACHE_HOME/tectonic"
   fi
+  echo "warm-up: compiling the probe (cache: $CACHE)"
   # Keep the toolchain output for the log when the warm-up fails —
   # discarding it hides the one piece of diagnostics that matters.
   if ! WARM_LOG=$( cd "$WORK" \
@@ -75,6 +81,7 @@ if [ -z "$CACHE" ]; then
     echo "$WARM_LOG" >&2
     exit 1
   fi
+  echo "warm-up: done"
   rm -rf "$WORK"
   trap - EXIT
 fi
