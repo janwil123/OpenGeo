@@ -32,6 +32,10 @@ keeps all the interesting math unit-testable.
 - `renderObjects(objects, viewport, size, options)` → one `RenderedObject`
   per kernel object, with `Primitive`s in screen coordinates:
   `segment`, `polyline`, `circle`, `dot`, `label`
+- Point labels sit at `DEFAULT_LABEL_OFFSET` (below-right of the point, in
+  screen pixels) plus the object's user `labelOffset` — the below-right
+  default matches tkz-euclide's own default point-label placement, so the
+  canvas and the tkz export place untouched labels alike
 - Infinite lines are clipped to the visible rectangle (parametric
   Liang–Barsky style interval intersection, canonical endpoint order)
 - Functions are sampled through an injected `evalFunction` callback
@@ -49,8 +53,21 @@ keeps all the interesting math unit-testable.
   points computed from the object's current value, so the picture is always
   geometrically correct. Functions and numbers cannot be represented in
   tkz-euclide and are skipped with a comment.
+- Point labels follow the canvas placement: untouched labels stay in one
+  bulk `\tkzLabelPoints` (tkz's default below-right); a label the user
+  dragged on the canvas is exported as a TikZ node at the drag's offset
+  from the point — `\node[label style] at ($(P)+(Xpt,Ypt)$) {$P$};`. The
+  offset is the drag (not the total on-canvas position), converted
+  world-faithfully at the viewport scale (`viewportScale` option), so
+  the label moves linearly with the drag; the anchor stays `label
+  style`'s default (below right), so there is no snapping between
+  directions. The pt values can be fine-tuned by editing the generated
+  source.
 - Options: `{ document: true }` (default) wraps the picture in a standalone
-  LaTeX document; `{ comments: true }` (default) emits `%` annotations.
+  LaTeX document; `{ comments: true }` (default) emits `%` annotations;
+  `{ viewportScale }` sets the canvas scale (px per world unit) used to
+  convert dragged-label offsets into world-faithful pt offsets (default
+  50, the app's default zoom).
 - UI: the 📐 tkz-euclide button in the header downloads `construction.tex`.
 - Syntax verified against the tkz-euclide v4/v5 manual and source; generated
   documents compile with pdflatex and render the intended figures.
@@ -67,7 +84,7 @@ keeps all the interesting math unit-testable.
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (95: viewport, scene, tkz export, latex)
+npm test           # vitest unit tests (121: viewport, scene, tkz export, latex)
 npm run typecheck  # strict type-check, including tests
 ```
 

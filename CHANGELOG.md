@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Label placement — canvas and tkz-euclide now agree** — the canvas
+  default label spot moved from above-right to **below-right**, matching
+  tkz-euclide's default point-label placement (`label style` is
+  `below right`). The tkz export also follows labels the user dragged on
+  the canvas: untouched labels stay in the bulk `\tkzLabelPoints` (tkz's
+  default), while a dragged label is exported as a TikZ node at the
+  drag's offset from the point —
+  `\node[label style] at ($(P)+(Xpt,Ypt)$) {$P$};`. The offset is the
+  user's drag (not the total on-canvas position), converted
+  world-faithfully at the current viewport scale (the UI feeds the canvas
+  scale to the exporter), so the label moves exactly as far as the drag
+  says, relative to the geometry, and linearly with it. The anchor stays
+  `label style`'s default (below right), keeping the placement smooth —
+  no snapping between directions. The pt values can be fine-tuned by
+  editing the generated source. Dragged labels keep their drag distance
+  when a construction is reloaded.
+
 ### Fixed
 
 - **tkz-euclide intersection point ordering** — line∩circle and

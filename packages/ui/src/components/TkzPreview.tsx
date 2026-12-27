@@ -37,21 +37,38 @@ const CACHE_LIMIT = 4;
  * The pane is collapsible like the algebra sidebar; while collapsed only
  * the toggle button remains (and no compilation happens).
  */
-export function TkzPreview() {
+export function TkzPreview({
+  viewportScaleRef,
+}: {
+  /**
+   * The canvas viewport scale (px per world unit), kept in a ref by App.
+   * Read when the export is recomputed, to convert dragged-label offsets
+   * from screen pixels into world-faithful pt offsets at the current zoom.
+   */
+  viewportScaleRef: { current: number };
+}) {
   const [open, setOpen] = useState(true);
   const [view, setView] = useState<'preview' | 'source'>('preview');
   const version = useSyncExternalStore(subscribeKernel, getKernelVersion);
 
   // Recompute the export with a short debounce so that dragging or typing
   // does not run the exporter on every frame; the pane settles ~250 ms
-  // after the last change.
-  const [source, setSource] = useState(() => toTkzEuclid(kernel.listObjects()));
+  // after the last change. The current viewport scale is read at recompute
+  // time, so dragged-label offsets are world-faithful at the zoom the user
+  // is working at.
+  const [source, setSource] = useState(() =>
+    toTkzEuclid(kernel.listObjects(), { viewportScale: viewportScaleRef.current }),
+  );
   useEffect(() => {
     const timer = setTimeout(
-      () => setSource(toTkzEuclid(kernel.listObjects())),
+      () =>
+        setSource(
+          toTkzEuclid(kernel.listObjects(), { viewportScale: viewportScaleRef.current }),
+        ),
       250,
     );
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
 
   // Compilation state, with a small source → PDF cache.

@@ -438,9 +438,10 @@ describe('renderObjects — label offsets', () => {
     const label = primitives[1];
     expect(label.type).toBe('label');
     if (label.type === 'label') {
-      // Default label spot (250 + 8, 100 - 8) plus the user offset.
+      // Default label spot (250 + 8, 100 + 12 — below right, matching
+      // tkz-euclide's default) plus the user offset.
       expect(label.position.x).toBeCloseTo(258 + 20);
-      expect(label.position.y).toBeCloseTo(92 - 10);
+      expect(label.position.y).toBeCloseTo(112 - 10);
     }
   });
 

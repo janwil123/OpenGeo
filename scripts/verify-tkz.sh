@@ -66,7 +66,8 @@ for pattern in \
   '\tkzDefPointBy[rotation=' \
   '\tkzDefPointBy[projection=onto' \
   '\tkzDefMidPoint' \
-  '\tkzDrawSegments('
+  '\tkzDrawSegments(' \
+  '\node[label style] at ($(Q)+(-11.34pt,11.34pt)$) {$Q$}'
 do
   grep -qF -- "$pattern" "$WORK/construction.tex" || {
     echo "error: expected command missing from the export: $pattern" >&2

@@ -53,7 +53,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 435 tests) |
+| `npm test` | Unit tests (kernel + renderer, 441 tests) |
 | `./scripts/verify-tkz.sh` | Compile the tkz-euclide probe offline — the exporter gate |
 | `npm run typecheck` | Strict type-check across all packages |
 | `npm run build` | Production build of all packages |

@@ -16,10 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from 'react';
 import { loadConstruction, serializeConstruction } from 'kernel';
 import { AlgebraSidebar } from './components/AlgebraSidebar';
-import { Canvas } from './components/Canvas';
+import { Canvas, DEFAULT_VIEWPORT } from './components/Canvas';
 import { SettingsMenu } from './components/SettingsMenu';
 import { TkzPreview } from './components/TkzPreview';
 import { downloadTextFile } from './download';
@@ -36,6 +36,15 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // The canvas viewport scale (px per world unit), kept in a ref so that
+  // zooming does not re-render the tree. The tkz-euclide pane reads it
+  // when it recomputes the export, to convert dragged-label offsets from
+  // screen pixels into world-faithful pt offsets at the current zoom.
+  const viewportScaleRef = useRef(DEFAULT_VIEWPORT.scale);
+  const handleViewportScaleChange = useCallback((scale: number) => {
+    viewportScaleRef.current = scale;
+  }, []);
 
   // Clear the selection if the selected object was removed (e.g. cascade delete).
   useEffect(() => {
@@ -133,9 +142,13 @@ function App() {
       </header>
 
       <div className="workspace">
-        <Canvas selectedId={selectedId} onSelect={setSelectedId} />
+        <Canvas
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onViewportScaleChange={handleViewportScaleChange}
+        />
         <AlgebraSidebar selectedId={selectedId} onSelect={setSelectedId} />
-        <TkzPreview />
+        <TkzPreview viewportScaleRef={viewportScaleRef} />
       </div>
 
       {error && <div className="error">{error}</div>}

@@ -351,6 +351,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (288: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
+npm test           # vitest unit tests (320: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
 npm run typecheck  # strict type-check, including tests
 ```

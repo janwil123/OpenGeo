@@ -54,6 +54,11 @@ kernel.define('R2 = Point(10, 0)');
 kernel.define('Q = Point(-2, 3)');
 kernel.define('P = Point(2, 5)');
 
+// A dragged label: Q's label is dragged up-left on the canvas, so the
+// export must carry the drag's pt offset (the compile gate checks for
+// it — exercises the dragged-label \node path).
+kernel.setLabelOffset('Q', { dx: -20, dy: -20 });
+
 // Segments: native (labelled endpoints) and fallback (anonymous endpoints).
 kernel.define('s1 = Segment(A, B)');
 kernel.define('s2 = Segment(B, C)');

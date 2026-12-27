@@ -178,6 +178,95 @@ describe('toTkzEuclid', () => {
     });
   });
 
+  describe('label placement', () => {
+    // A viewport scale of 28.3465 px/unit (one TikZ unit = one cm) makes
+    // the px→pt conversion factor exactly 1, so the expected pt offsets
+    // equal the drag (y flipped: screen y down = figure y up).
+    const SCALE_1_TO_1 = { viewportScale: 28.3465 };
+
+    it('keeps untouched labels in the bulk default placement', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+      });
+      expect(tex).toContain('\\tkzLabelPoints(A,B)');
+      expect(tex).not.toContain('\\node[label style');
+    });
+
+    it('places a dragged label at its drag offset from the point, in pt', () => {
+      // The offset is the user's drag (not the total on-canvas position),
+      // flipped into figure orientation (y up) and converted
+      // world-faithfully at the viewport scale. The anchor stays `label
+      // style`'s default (below right), so the placement is linear in the
+      // drag — no snapping between directions, no jump.
+      const cases: [number, number, number, number][] = [
+        // [drag dx, drag dy, offset x pt, offset y pt]
+        [-20, -20, -20, 20], // dragged up-left on the canvas
+        [0, 30, 0, -30], // straight down — screen y down = figure below
+        [0, -30, 0, 30], // straight up
+        [30, 0, 30, 0], // right
+        [-30, 0, -30, 0], // left
+        [-30, -20, -30, 20],
+        [20, 20, 20, -20],
+        [20, -20, 20, 20],
+        [0, 0, 0, 0], // degenerate: no drag — the label sits on the point
+      ];
+      for (const [dx, dy, x, y] of cases) {
+        const tex = exportTkz((k) => {
+          k.define('A = Point(0, 0)');
+          k.setLabelOffset('A', { dx, dy });
+        }, SCALE_1_TO_1);
+        const position = x === 0 && y === 0 ? '(A)' : `($(A)+(${x}pt,${y}pt)$)`;
+        expect(tex).toContain(`\\node[label style] at ${position} {$A$};`);
+        expect(tex).not.toContain('\\tkzLabelPoints(');
+      }
+    });
+
+    it('converts at the default viewport scale when none is given', () => {
+      // Default scale 50 px/unit → factor 28.3465/50 ≈ 0.56693 pt/px.
+      // A drag of (-20, -20) gives (-20 × 0.56693, 20 × 0.56693) ≈
+      // (-11.34, 11.34) pt.
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.setLabelOffset('A', { dx: -20, dy: -20 });
+      });
+      expect(tex).toContain('\\node[label style] at ($(A)+(-11.34pt,11.34pt)$) {$A$};');
+    });
+
+    it('splits touched and untouched labels', () => {
+      const tex = exportTkz((k) => {
+        k.define('A = Point(0, 0)');
+        k.define('B = Point(4, 0)');
+        k.setLabelOffset('B', { dx: -20, dy: -20 });
+      }, SCALE_1_TO_1);
+      expect(tex).toContain('\\tkzDrawPoints(A,B)');
+      expect(tex).toContain('\\tkzLabelPoints(A)');
+      expect(tex).toContain('\\node[label style] at ($(B)+(-20pt,20pt)$) {$B$};');
+    });
+
+    it('places both labels of a shifted point list', () => {
+      // A point list carries one offset for all its labels (the canvas
+      // draws every indexed label with it) — both exported labels get
+      // the same placement.
+      const list: GeoObject = {
+        id: 'list1',
+        label: 'I',
+        kind: 'points',
+        definition: 'Intersection(L, c)',
+        rhs: 'Intersection(L, c)',
+        deps: ['L', 'c'],
+        value: [
+          { kind: 'point', x: -1, y: 0 },
+          { kind: 'point', x: 1, y: 0 },
+        ],
+        labelOffset: { dx: -20, dy: -20 },
+      };
+      const tex = toTkzEuclid([list], SCALE_1_TO_1);
+      expect(tex).toContain('\\node[label style] at ($(I)+(-20pt,20pt)$) {$I$};');
+      expect(tex).toContain('\\node[label style] at ($(I2)+(-20pt,20pt)$) {$I2$};');
+    });
+  });
+
   describe('lines, segments, circles', () => {
     it('draws Line(A, B) through the two points', () => {
       const tex = exportTkz((k) => {

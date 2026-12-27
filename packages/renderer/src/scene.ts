@@ -83,8 +83,14 @@ export interface RenderedObject {
 
 /** Radius (px) of point markers. */
 const POINT_RADIUS = 4;
-/** Label offset (px) from a point marker. */
-const LABEL_OFFSET = { x: 8, y: -8 };
+/**
+ * Default label offset from a point marker (px, screen coordinates —
+ * y grows downwards): below-right of the point, the placement
+ * tkz-euclide uses by default for point labels (`label style` is
+ * `below right`), so the canvas and the tkz export place untouched
+ * labels alike.
+ */
+const DEFAULT_LABEL_OFFSET = { x: 8, y: 12 };
 /** Radius (px) of the angle measurement arc (screen space). */
 const ANGLE_ARC_RADIUS_PX = 26;
 /** Number of segments the angle arc polyline is sampled with. */
@@ -143,8 +149,8 @@ function renderObject(
       {
         type: 'label',
         position: {
-          x: screen.x + LABEL_OFFSET.x + (offset?.dx ?? 0),
-          y: screen.y + LABEL_OFFSET.y + (offset?.dy ?? 0),
+          x: screen.x + DEFAULT_LABEL_OFFSET.x + (offset?.dx ?? 0),
+          y: screen.y + DEFAULT_LABEL_OFFSET.y + (offset?.dy ?? 0),
         },
         text: object.label,
       },
@@ -199,8 +205,8 @@ function renderObject(
       primitives.push({
         type: 'label',
         position: {
-          x: screen.x + LABEL_OFFSET.x + (offset?.dx ?? 0),
-          y: screen.y + LABEL_OFFSET.y + (offset?.dy ?? 0),
+          x: screen.x + DEFAULT_LABEL_OFFSET.x + (offset?.dx ?? 0),
+          y: screen.y + DEFAULT_LABEL_OFFSET.y + (offset?.dy ?? 0),
         },
         text: `${object.label}_${i + 1}`,
       });

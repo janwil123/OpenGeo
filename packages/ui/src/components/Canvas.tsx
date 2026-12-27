@@ -62,7 +62,7 @@ import { RotateDraft } from './RotateDraft';
 import { SliderDraft, SliderOverlay } from './SliderControls';
 import { TextDraft, TextOverlay } from './TextControls';
 
-const DEFAULT_VIEWPORT: Viewport = { centerX: 0, centerY: 1, scale: 50 };
+export const DEFAULT_VIEWPORT: Viewport = { centerX: 0, centerY: 1, scale: 50 };
 /** Movement (px) below which a press counts as a click, not a drag. */
 const CLICK_THRESHOLD_PX = 3;
 /**
@@ -603,9 +603,17 @@ function circumcirclePreview(
 export function Canvas({
   selectedId,
   onSelect,
+  onViewportScaleChange,
 }: {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /**
+   * Reports the viewport scale (px per world unit) whenever it changes.
+   * The tkz-euclide pane uses it to convert dragged-label offsets from
+   * screen pixels into pt offsets that are world-faithful at the current
+   * zoom (see the renderer's `tkz` exporter).
+   */
+  onViewportScaleChange?: (scale: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -666,6 +674,12 @@ export function Canvas({
     fittedRef.current = true;
     setViewport(fitToObjects(kernel.listObjects(), size) ?? DEFAULT_VIEWPORT);
   }, [size]);
+
+  // Report the viewport scale upward (for the tkz-euclide pane's
+  // world-faithful label offsets). Runs on mount and on every zoom.
+  useEffect(() => {
+    onViewportScaleChange?.(viewport.scale);
+  }, [viewport.scale, onViewportScaleChange]);
 
   // Wheel zoom. React's onWheel is passive (cannot preventDefault), so we
   // attach a native non-passive listener instead.

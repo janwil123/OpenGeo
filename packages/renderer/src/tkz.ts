@@ -65,6 +65,19 @@
  * configurations, so a positional binding would label the compiled
  * drawing's points differently from the canvas.
  *
+ * Point labels follow the canvas placement. Untouched labels keep
+ * tkz-euclide's default (`below right`, one bulk `\tkzLabelPoints`); a
+ * label the user dragged on the canvas is exported as a TikZ node at the
+ * drag's offset from the point, in pt — `\node[label style] at
+ * ($(P)+(Xpt,Ypt)$) {$P$};`. The offset is the user's drag (not the total
+ * on-canvas position), converted world-faithfully at the current viewport
+ * scale (`viewportScale` option), so the label moves exactly as far as the
+ * canvas drag says, relative to the geometry, and the pt values can be
+ * fine-tuned by editing the generated source. The anchor stays `label
+ * style`'s default (below right): a fixed anchor keeps the placement
+ * linear in the drag — snapping between direction keywords would make the
+ * label jump as the drag direction crosses a sector boundary.
+ *
  * Anything that does not map (bare expressions, indexed references like
  * `I[1]`, unresolvable chains) falls back to computed coordinates: the
  * object's current value is turned into `\tkzDefPoint`/helper points, so the
@@ -94,6 +107,14 @@ export interface TkzOptions {
    * intersection results. Default: true.
    */
   comments?: boolean;
+  /**
+   * The canvas viewport scale (px per world unit) used to convert
+   * dragged-label offsets from screen pixels into pt offsets: the
+   * offset is world-faithful at that scale — the compiled label sits
+   * where the canvas label sits, relative to the geometry. Default: 50,
+   * the app's default canvas zoom.
+   */
+  viewportScale?: number;
 }
 
 /** A bare kernel label (the parser guarantees this shape). */
@@ -163,6 +184,33 @@ function pointsOnLine(line: Line2): [Point2, Point2] {
     { kind: 'point', x: line.c / line.a, y: 0 },
     { kind: 'point', x: (line.c - line.b) / line.a, y: 1 },
   ];
+}
+
+/**
+ * LaTeX points per TikZ unit: the picture is drawn at the default
+ * scale, so one unit is one centimetre — 28.3465pt. Dragged-label
+ * offsets are converted world-faithfully: a canvas offset of N px at
+ * viewport scale S (px per world unit) spans N/S world units — the same
+ * distance the label sits at on the canvas — which is N/S × 28.3465 pt
+ * in the figure.
+ */
+const PT_PER_UNIT = 28.3465;
+
+/**
+ * Fallback viewport scale (px per world unit) when the caller supplies
+ * none: the app's default canvas zoom (`DEFAULT_VIEWPORT.scale` in the
+ * UI's Canvas component).
+ */
+const DEFAULT_VIEWPORT_SCALE = 50;
+
+/**
+ * A length in LaTeX points, for the tkz label offsets: rounded to two
+ * decimals, trailing zeros trimmed, negative zero normalised.
+ */
+function formatPt(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  const text = Object.is(rounded, -0) ? '0' : String(rounded);
+  return `${text}pt`;
 }
 
 /**
@@ -238,7 +286,16 @@ class TkzExporter {
    * object.
    */
   private readonly segmentPairs: [string, string][] = [];
-  private readonly pointLabels: string[] = [];
+  /**
+   * The point labels to emit, in point order: a `null` offset for an
+   * untouched label (the bulk `\tkzLabelPoints` default — below right),
+   * otherwise the pt offset of the label the user dragged on the canvas
+   * (the drag, converted world-faithfully at the viewport scale).
+   */
+  private readonly pointLabels: {
+    label: string;
+    offset: { dxPt: number; dyPt: number } | null;
+  }[] = [];
   /**
    * The two point labels each line/segment drawing is built through in the
    * tkz output (endpoints of `Line(A, B)`/`Segment(A, B)`, or the points a
@@ -254,6 +311,8 @@ class TkzExporter {
   private readonly pointCoords = new Map<string, Point2>();
   private auxCount = 0;
   private comments = true;
+  /** Pt per canvas px for dragged-label offsets (from the viewport scale). */
+  private labelPtPerPx = PT_PER_UNIT / DEFAULT_VIEWPORT_SCALE;
 
   constructor(objects: GeoObject[]) {
     for (const object of objects) {
@@ -265,6 +324,13 @@ class TkzExporter {
   build(options: TkzOptions = {}): string {
     const { document = true } = options;
     this.comments = options.comments ?? true;
+    const scale =
+      options.viewportScale !== undefined &&
+      Number.isFinite(options.viewportScale) &&
+      options.viewportScale > 0
+        ? options.viewportScale
+        : DEFAULT_VIEWPORT_SCALE;
+    this.labelPtPerPx = PT_PER_UNIT / scale;
     for (const object of this.byLabel.values()) {
       this.emitObject(object);
     }
@@ -273,9 +339,21 @@ class TkzExporter {
       this.pushDraw(`\\tkzDrawSegments(${list})`);
     }
     if (this.pointLabels.length > 0) {
-      const points = this.pointLabels.join(',');
+      const points = this.pointLabels.map((entry) => entry.label).join(',');
       this.pushDraw(`\\tkzDrawPoints(${points})`);
-      this.pushDraw(`\\tkzLabelPoints(${points})`);
+      // Untouched labels share tkz's default placement (below right) and
+      // stay in one bulk command; dragged labels are placed individually,
+      // at their drag offset from the point, in pt.
+      const bulk = this.pointLabels
+        .filter((entry) => entry.offset === null)
+        .map((entry) => entry.label)
+        .join(',');
+      if (bulk !== '') this.pushDraw(`\\tkzLabelPoints(${bulk})`);
+      for (const entry of this.pointLabels) {
+        if (entry.offset !== null) {
+          this.pushDraw(this.draggedLabelCommand(entry.label, entry.offset));
+        }
+      }
     }
     const body = [...this.freeDefs, ...this.depDefs, ...this.draws].join('\n');
     if (!document) return `${body}\n`;
@@ -334,6 +412,50 @@ class TkzExporter {
     }
   }
 
+  /**
+   * The drawing command for a label the user dragged on the canvas: a
+   * TikZ node at the drag's offset from the point, in pt. The anchor
+   * stays `label style`'s default (below right) — the same as an
+   * untouched label — so the placement is linear in the drag (no snapping
+   * between directions) and the colour and font match the bulk-labelled
+   * ones. The position is a calc expression (`($(P)+(Xpt,Ypt)$)` —
+   * tkz-euclide loads the calc library), so the offsets can be
+   * fine-tuned by editing the generated source.
+   */
+  private draggedLabelCommand(
+    label: string,
+    offset: { dxPt: number; dyPt: number },
+  ): string {
+    const position =
+      offset.dxPt === 0 && offset.dyPt === 0
+        ? `(${label})`
+        : `($(${label})+(${formatPt(offset.dxPt)},${formatPt(offset.dyPt)})$)`;
+    return `\\node[label style] at ${position} {$${label}$};`;
+  }
+
+  /**
+   * Record a point's label for the drawing section: an untouched label
+   * joins the bulk `\tkzLabelPoints` (tkz's default placement); a label
+   * the user dragged on the canvas gets its own command at the drag's pt
+   * offset — the drag from the default spot (not the total on-canvas
+   * position), converted world-faithfully at the viewport scale this
+   * export runs with. Using just the drag keeps the offset continuous
+   * with the untouched default (a zero drag lands on the point) and
+   * linear in the user's adjustment. The label text is set in math mode,
+   * exactly as `\tkzLabelPoints` renders it.
+   */
+  private addPointLabel(object: GeoObject, label: string): void {
+    let offset: { dxPt: number; dyPt: number } | null = null;
+    if (object.labelOffset) {
+      offset = {
+        dxPt: object.labelOffset.dx * this.labelPtPerPx,
+        // screen y down → figure y up: the vertical offset flips sign
+        dyPt: -object.labelOffset.dy * this.labelPtPerPx,
+      };
+    }
+    this.pointLabels.push({ label, offset });
+  }
+
   private emitPoint(object: GeoObject): void {
     if (object.deps.length === 0) {
       // Free point: current coordinates, explicit label.
@@ -352,7 +474,7 @@ class TkzExporter {
         );
       }
     }
-    this.pointLabels.push(object.label);
+    this.addPointLabel(object, object.label);
   }
 
   /**
@@ -560,8 +682,8 @@ class TkzExporter {
         this.pointCoords.set(secondLabel, points[1]);
       }
     }
-    this.pointLabels.push(object.label);
-    if (secondLabel) this.pointLabels.push(secondLabel);
+    this.addPointLabel(object, object.label);
+    if (secondLabel) this.addPointLabel(object, secondLabel);
   }
 
   /**
