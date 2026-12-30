@@ -56,12 +56,13 @@
  * | `L = Bisector(A, B, C)`         | `\tkzDefTriangleCenter[in](A,B,C) ...` + `\tkzDrawLine(B,aux)` |
  * | `I = Incenter(A, B, C)`         | `\tkzDefTriangleCenter[in](A,B,C) \tkzGetPoint{I}` |
  * | `O = Circumcenter(A, B, C)`     | `\tkzDefTriangleCenter[circum](A,B,C) \tkzGetPoint{O}` |
+ * | `α = Angle(A, B, C)`            | `\tkzMarkAngle(A,B,C)` + `\tkzLabelAngle(A,B,C){...}`, or `\tkzMarkRightAngle(A,B,C)` |
  * | `F = Projection(P, L)`          | `\tkzDefPointBy[projection=onto A--B](P) \tkzGetPoint{F}` |
  *
  * Multi-point intersections bind `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
  * following tkz-euclide's own point order — verified empirically against
  * the bundled tkz-euclide and the manual's §19.2.5/§19.3.3 — not the
- * kernel's polar-angle order. The two disagree in roughly a third of all
+ * kernel's order. The two disagree in many
  * configurations, so a positional binding would label the compiled
  * drawing's points differently from the canvas.
  *
@@ -82,15 +83,32 @@
  * `I[1]`, unresolvable chains) falls back to computed coordinates: the
  * object's current value is turned into `\tkzDefPoint`/helper points, so the
  * picture is always geometrically correct even when it is not a native
- * tkz construction. Functions and numbers cannot be represented in
+ * tkz construction. Functions and other numbers cannot be represented in
  * tkz-euclide (Euclidean constructions only) and are skipped with a comment.
  *
  * All tkz command syntax here was verified against the tkz-euclide v4/v5
  * manual and source (CTAN: graphics/pgf/contrib/tkz-euclide).
  */
 
-import { formatNumber, intersectCircles, intersectLineCircle } from 'kernel';
+import {
+  formatMeasurement,
+  formatNumber,
+  inDependencyOrder,
+  incenter,
+  intersectCircles,
+  intersectLineCircle,
+  supportingLine,
+} from 'kernel';
 import type { Circle2, GeoObject, Line2, Point2, Segment2 } from 'kernel';
+import {
+  ANGLE_ARC_RADIUS_PX,
+  ANGLE_LABEL_GAP_PX,
+  RIGHT_ANGLE_DOT_RADIUS_PX,
+  RIGHT_ANGLE_SQUARE_PX,
+  angleMarkOf,
+  type AngleMark,
+  type RightAngleStyle,
+} from './angleMark.js';
 
 /** Options for {@link toTkzEuclid}. */
 export interface TkzOptions {
@@ -108,13 +126,17 @@ export interface TkzOptions {
    */
   comments?: boolean;
   /**
-   * The canvas viewport scale (px per world unit) used to convert
-   * dragged-label offsets from screen pixels into pt offsets: the
+   * The canvas viewport scale (px per world unit) used to convert the
+   * size of angle marks and dragged-label offsets from screen pixels: the
    * offset is world-faithful at that scale — the compiled label sits
    * where the canvas label sits, relative to the geometry. Default: 50,
    * the app's default canvas zoom.
    */
   viewportScale?: number;
+  /** Number of decimal places for angle values. Default: 2. */
+  measurementPrecision?: number;
+  /** How right angles are marked. Default: `square`. */
+  rightAngleStyle?: RightAngleStyle;
 }
 
 /** A bare kernel label (the parser guarantees this shape). */
@@ -220,9 +242,8 @@ function formatPt(value: number): string {
  * manual's §19.2.5/§19.3.3 describe it in prose; compiled figures
  * settle it): at each intersection X, measure the counterclockwise
  * angle in [0°, 360°) from the ray X→R1 to the ray X→R2 — the first
- * point is the X with the smaller angle. The kernel orders by polar
- * angle around the centre instead; the two disagree in roughly a third
- * of all configurations.
+ * point is the X with the smaller angle. The kernel's order is a
+ * different one (see geometry.ts).
  */
 function tkzFirstIndex(points: Point2[], r1: Point2, r2: Point2): number {
   const angleAt = (p: Point2): number => {
@@ -235,29 +256,15 @@ function tkzFirstIndex(points: Point2[], r1: Point2, r2: Point2): number {
 }
 
 /**
- * Line-circle: tkz's first point — R1 is the line's first point (as
- * emitted), R2 the circle's centre. Degenerate case: the line passes
- * through the centre, so at both points the rays X→R1 and X→R2 are
- * parallel or antiparallel and the angle comparison is meaningless;
- * tkz-euclide then makes the point on the centre's side towards the
- * line's second point the *second* point (verified on the bundle's
- * version), so the first is the opposite one.
+ * True when a line passes (almost) through the circle's centre. At both
+ * intersections the rays that {@link tkzFirstIndex} compares then coincide
+ * or are opposite, and TeX's rounding decides which point tkz calls first:
+ * in compiled samples about 4 % came out the other way round.
  */
-function tkzLineCircleFirst(
-  points: Point2[],
-  a: Point2,
-  b: Point2,
-  centre: Point2,
-): number {
-  const cross = (b.x - a.x) * (centre.y - a.y) - (b.y - a.y) * (centre.x - a.x);
-  if (Math.abs(cross) < 1e-9) {
-    const towardsB =
-      (points[0].x - centre.x) * (b.x - a.x) +
-        (points[0].y - centre.y) * (b.y - a.y) >=
-      0;
-    return towardsB ? 1 : 0;
-  }
-  return tkzFirstIndex(points, a, centre);
+function isThroughCentre(line: Line2, circle: Circle2): boolean {
+  const { x, y } = circle.center;
+  const distance = Math.abs(line.a * x + line.b * y - line.c) / Math.hypot(line.a, line.b);
+  return distance < 1e-3 * circle.radius;
 }
 
 /**
@@ -269,6 +276,22 @@ function tkzLineCircleFirst(
 function tkzCircleCircleFirst(points: Point2[], c1: Point2, c2: Point2): number {
   return tkzFirstIndex(points, c1, c2);
 }
+
+/** Which of tkz-euclide's two points `p` is, given the pair and its first. */
+function tkzGetCommand(p: Point2, points: Point2[], first: number): string {
+  if (points.length !== 2) return '\\tkzGetFirstPoint'; // tangent: both are equal
+  const distance = (q: Point2): number => Math.hypot(p.x - q.x, p.y - q.y);
+  const index = distance(points[0]) <= distance(points[1]) ? 0 : 1;
+  return index === first ? '\\tkzGetFirstPoint' : '\\tkzGetSecondPoint';
+}
+
+/** A length in cm (the TikZ unit), to four significant digits. */
+function formatCm(value: number): string {
+  return String(Number(value.toPrecision(4)));
+}
+
+/** Angles below this (radians) get no arc: TeX's rounding may turn it into a full circle. */
+const MIN_ARC_SWEEP = 1e-3;
 
 class TkzExporter {
   private readonly byLabel = new Map<string, GeoObject>();
@@ -313,9 +336,13 @@ class TkzExporter {
   private comments = true;
   /** Pt per canvas px for dragged-label offsets (from the viewport scale). */
   private labelPtPerPx = PT_PER_UNIT / DEFAULT_VIEWPORT_SCALE;
+  /** Cm per canvas px for angle marks (from the viewport scale). */
+  private cmPerPx = 1 / DEFAULT_VIEWPORT_SCALE;
+  private measurementPrecision: number | undefined;
+  private rightAngleStyle: RightAngleStyle = 'square';
 
   constructor(objects: GeoObject[]) {
-    for (const object of objects) {
+    for (const object of inDependencyOrder(objects)) {
       this.byLabel.set(object.label, object);
       this.taken.add(object.label);
     }
@@ -331,8 +358,16 @@ class TkzExporter {
         ? options.viewportScale
         : DEFAULT_VIEWPORT_SCALE;
     this.labelPtPerPx = PT_PER_UNIT / scale;
+    this.cmPerPx = 1 / scale;
+    this.measurementPrecision = options.measurementPrecision;
+    this.rightAngleStyle = options.rightAngleStyle ?? 'square';
     for (const object of this.byLabel.values()) {
+      const drawn = [this.draws, this.segmentPairs, this.pointLabels];
+      const before = drawn.map((list) => list.length);
       this.emitObject(object);
+      // A hidden object is defined, because others may be built on it, but
+      // neither drawn nor labelled.
+      if (object.hidden) drawn.forEach((list, i) => list.splice(before[i]));
     }
     if (this.segmentPairs.length > 0) {
       const list = this.segmentPairs.map(([a, b]) => `${a},${b}`).join(' ');
@@ -399,17 +434,60 @@ class TkzExporter {
       case 'circle':
         this.emitCircle(object);
         break;
-      case 'number':
+      case 'number': {
+        const mark = angleMarkOf(object, this.byLabel);
+        if (mark) {
+          this.emitAngleMark(object, mark);
+          break;
+        }
         this.comment(
           `${object.definition} — numbers are inlined into the drawings that need them`,
         );
         break;
+      }
       case 'function':
         this.comment(
           `${object.definition} — functions are not part of tkz-euclide`,
         );
         break;
     }
+  }
+
+  /**
+   * An angle measurement's mark, the same as on the canvas: an arc with the
+   * degree value, or the right-angle mark in the chosen style.
+   */
+  private emitAngleMark(object: GeoObject, mark: AngleMark): void {
+    const points = `(${mark.labels.join(',')})`;
+    const cm = (px: number): string => formatCm(px * this.cmPerPx);
+    if (mark.isRight) {
+      const options =
+        this.rightAngleStyle === 'arc-dot'
+          ? `german,size=${cm(ANGLE_ARC_RADIUS_PX)},dotsize=${cm(2 * RIGHT_ANGLE_DOT_RADIUS_PX)}cm`
+          : `size=${cm(RIGHT_ANGLE_SQUARE_PX)}`;
+      this.pushDraw(`\\tkzMarkRightAngle[${options}]${points}`);
+      return;
+    }
+    if (mark.sweep > MIN_ARC_SWEEP) {
+      this.pushDraw(`\\tkzMarkAngle[size=${cm(ANGLE_ARC_RADIUS_PX)}]${points}`);
+    }
+    // The text does not scale with the zoom, so neither does the gap that
+    // keeps it off the arc. `\textdegree` rather than `^\circ`: the offline
+    // bundle has no scalable font for the latter.
+    const value = formatMeasurement(object, this.measurementPrecision).replace('°', '');
+    const text = `{$${value}$\\textdegree}`;
+    const distance = ANGLE_ARC_RADIUS_PX * this.cmPerPx + ANGLE_LABEL_GAP_PX / DEFAULT_VIEWPORT_SCALE;
+    const drag = object.labelOffset;
+    if (!drag && mark.sweep > MIN_ARC_SWEEP) {
+      this.pushDraw(`\\tkzLabelAngle[dist=${formatCm(distance)}]${points}${text}`);
+      return;
+    }
+    const bisector = mark.start + mark.sweep / 2;
+    const dx = PT_PER_UNIT * distance * Math.cos(bisector) + (drag?.dx ?? 0) * this.labelPtPerPx;
+    const dy = PT_PER_UNIT * distance * Math.sin(bisector) - (drag?.dy ?? 0) * this.labelPtPerPx;
+    this.pushDraw(
+      `\\node[label angle style] at ($(${mark.labels[1]})+(${formatPt(dx)},${formatPt(dy)})$) ${text};`,
+    );
   }
 
   /**
@@ -588,51 +666,10 @@ class TkzExporter {
       const first = this.byLabel.get(indexed[1]);
       const second = this.byLabel.get(indexed[2]);
       if (first && second) {
-        // This object's index in the kernel-ordered point list ([1] is
-        // the first point).
-        const myIndex = indexed[3] === '1' ? 0 : 1;
-        const lineCircle = this.lineCircleArgs(first, second);
-        if (lineCircle) {
-          const a = this.pointAt(lineCircle.line[0]);
-          const b = this.pointAt(lineCircle.line[1]);
-          const centre = this.pointAt(lineCircle.circle[0]);
-          const points = intersectLineCircle(
-            lineCircle.lineObject.value as Line2,
-            lineCircle.circleObject.value as Circle2,
-          );
-          let getPoint = myIndex === 0 ? 'FirstPoint' : 'SecondPoint';
-          if (points.length === 2 && a && b && centre) {
-            getPoint =
-              tkzLineCircleFirst(points, a, b, centre) === myIndex
-                ? 'FirstPoint'
-                : 'SecondPoint';
-          }
-          return [
-            `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
-              `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
-              `\\tkzGet${getPoint}{${object.label}}`,
-          ];
-        }
-        const circleCircle = this.circleCircleArgs(first, second);
-        if (circleCircle) {
-          const c1 = this.pointAt(circleCircle[0][0]);
-          const c2 = this.pointAt(circleCircle[1][0]);
-          const points = intersectCircles(
-            first.value as Circle2,
-            second.value as Circle2,
-          );
-          let getPoint = myIndex === 0 ? 'FirstPoint' : 'SecondPoint';
-          if (points.length === 2 && c1 && c2) {
-            getPoint =
-              tkzCircleCircleFirst(points, c1, c2) === myIndex
-                ? 'FirstPoint'
-                : 'SecondPoint';
-          }
-          return [
-            `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
-              `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
-              `\\tkzGet${getPoint}{${object.label}}`,
-          ];
+        const native = this.circleIntersection(first, second);
+        if (native) {
+          const get = tkzGetCommand(object.value as Point2, native.points, native.first);
+          return [`${native.command} ${get}{${object.label}}`];
         }
       }
     }
@@ -697,57 +734,61 @@ class TkzExporter {
     return `${label}${n}`;
   }
 
-  /**
-   * Native tkz for a line∩circle / circle∩circle point list. The label
-   * binding follows tkz-euclide's own first/second-point convention
-   * (see {@link tkzLineCircleFirst}), not the kernel's polar-angle
-   * order — the two differ in roughly a third of all configurations,
-   * and a positional binding would label the compiled drawing's points
-   * differently from the canvas.
-   */
+  /** Native tkz for a line∩circle / circle∩circle point list. */
   private nativeIntersection(object: GeoObject, secondLabel: string | null): string | null {
     const args = callArgs(object.rhs, 'Intersection');
     if (!args) return null;
-    const [first, second] = args.map((label) => this.byLabel.get(label));
-    if (!first || !second) return null;
+    const [a, b] = args.map((label) => this.byLabel.get(label));
+    const native = a && b ? this.circleIntersection(a, b) : null;
+    if (!native) return null;
+    const labels = secondLabel ? [object.label, secondLabel] : [object.label];
+    const gets = (object.value as Point2[]).slice(0, labels.length).map(
+      (p, i) => `${tkzGetCommand(p, native.points, native.first)}{${labels[i]}}`,
+    );
+    return [native.command, ...gets].join(' ');
+  }
 
-    const points = object.value as Point2[];
-    const twoPoints = points.length === 2;
-
-    const lineCircle = this.lineCircleArgs(first, second);
+  /**
+   * The tkz command that intersects a line or segment with a circle, or two
+   * circles, together with the points it finds and the index of the one tkz
+   * calls first (see {@link tkzFirstIndex}). Which of them an object is, is
+   * decided by its position: tkz intersects the whole supporting line of a
+   * segment, so the kernel's numbering does not carry over. Null when there
+   * is no native command, or none that reliably tells the points apart.
+   */
+  private circleIntersection(
+    a: GeoObject,
+    b: GeoObject,
+  ): { command: string; points: Point2[]; first: number } | null {
+    const lineCircle = this.lineCircleArgs(a, b);
     if (lineCircle) {
-      const a = this.pointAt(lineCircle.line[0]);
-      const b = this.pointAt(lineCircle.line[1]);
-      const centre = this.pointAt(lineCircle.circle[0]);
-      // tkz's first point among the two, or -1 when the geometry cannot
-      // be resolved (then keep the kernel order — the old behaviour).
-      const tkzFirst =
-        twoPoints && a && b && centre ? tkzLineCircleFirst(points, a, b, centre) : -1;
-      const objectIsFirst = tkzFirst === -1 || tkzFirst === 0;
-      return (
-        `\\tkzInterLC(${lineCircle.line[0]},${lineCircle.line[1]})` +
-        `(${lineCircle.circle[0]},${lineCircle.circle[1]}) ` +
-        `\\tkzGet${objectIsFirst ? 'First' : 'Second'}Point{${object.label}}` +
-        (secondLabel
-          ? ` \\tkzGet${objectIsFirst ? 'Second' : 'First'}Point{${secondLabel}}`
-          : '')
-      );
+      const { line, circle } = lineCircle;
+      const p1 = this.pointAt(line[0]);
+      const p2 = this.pointAt(line[1]);
+      const centre = this.pointAt(circle[0]);
+      const support = supportingLine(lineCircle.lineObject.value);
+      if (!p1 || !p2 || !centre || !support) return null;
+      const circleValue = lineCircle.circleObject.value as Circle2;
+      const points = intersectLineCircle(support, circleValue);
+      if (isThroughCentre(support, circleValue)) return null; // computed coordinates instead
+      return {
+        command: `\\tkzInterLC(${line[0]},${line[1]})(${circle[0]},${circle[1]})`,
+        points,
+        first: points.length === 2 ? tkzFirstIndex(points, p1, centre) : 0,
+      };
     }
-    const circleCircle = this.circleCircleArgs(first, second);
-    if (circleCircle) {
-      const c1 = this.pointAt(circleCircle[0][0]);
-      const c2 = this.pointAt(circleCircle[1][0]);
-      const tkzFirst =
-        twoPoints && c1 && c2 ? tkzCircleCircleFirst(points, c1, c2) : -1;
-      const objectIsFirst = tkzFirst === -1 || tkzFirst === 0;
-      return (
-        `\\tkzInterCC(${circleCircle[0][0]},${circleCircle[0][1]})` +
-        `(${circleCircle[1][0]},${circleCircle[1][1]}) ` +
-        `\\tkzGet${objectIsFirst ? 'First' : 'Second'}Point{${object.label}}` +
-        (secondLabel
-          ? ` \\tkzGet${objectIsFirst ? 'Second' : 'First'}Point{${secondLabel}}`
-          : '')
-      );
+    const circles = this.circleCircleArgs(a, b);
+    if (circles) {
+      const [c1, c2] = circles;
+      const centre1 = this.pointAt(c1[0]);
+      const centre2 = this.pointAt(c2[0]);
+      if (!centre1 || !centre2) return null;
+      const points = intersectCircles(a.value as Circle2, b.value as Circle2);
+      return {
+        command: `\\tkzInterCC(${c1[0]},${c1[1]})(${c2[0]},${c2[1]})`,
+        points,
+        first: points.length === 2 ? tkzCircleCircleFirst(points, centre1, centre2) : 0,
+      };
     }
     return null;
   }
@@ -776,6 +817,7 @@ class TkzExporter {
           `\\tkzDefTriangleCenter[in](${armA},${vertex},${armC}) ` +
             `\\tkzGetPoint{${aux}}`,
         );
+        this.pointCoords.set(aux, incenter(pa.value, pv.value, pc.value));
         this.pushDraw(`\\tkzDrawLine(${vertex},${aux})`);
         this.lineRefs.set(object.label, [vertex, aux]);
         return;
@@ -789,6 +831,15 @@ class TkzExporter {
         `\\tkzDefLine[${derived.command}=through ${derived.through}]` +
           `(${derived.base[0]},${derived.base[1]}) \\tkzGetPoint{${aux}}`,
       );
+      // Where tkz-euclide puts that point (measured with the bundled
+      // version): `through` plus the vector of the base, turned by 90° for a
+      // perpendicular. Intersections need it to tell their points apart.
+      const [from, to, through] = [...derived.base, derived.through].map((l) => this.pointAt(l));
+      if (from && to && through) {
+        const [dx, dy] = [to.x - from.x, to.y - from.y];
+        const [vx, vy] = derived.command === 'parallel' ? [dx, dy] : [-dy, dx];
+        this.pointCoords.set(aux, { kind: 'point', x: through.x + vx, y: through.y + vy });
+      }
       this.pushDraw(`\\tkzDrawLine(${derived.through},${aux})`);
       this.lineRefs.set(object.label, [derived.through, aux]);
       return;

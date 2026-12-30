@@ -171,7 +171,7 @@ function ObjectRow({
             {object.value === null ? (
               <span
                 className="nonexistent-value"
-                title="Does not exist — the intersection is empty; the point reappears when the geometry intersects again"
+                title="Does not exist in the current position (nothing intersects, or points coincide or line up) — it reappears when the geometry allows it"
               >
                 does not exist
               </span>
@@ -269,12 +269,12 @@ function PointControls({ object }: { object: GeoObject }) {
   const point = object.value as Point2 | null;
 
   if (point === null) {
-    // A nonexistent point (its intersection is empty) has no coordinates —
+    // A nonexistent point (e.g. an empty intersection) has no coordinates —
     // it reappears with values when the geometry intersects again.
     return (
       <span
         className="dependent-badge"
-        title="Does not exist — the intersection is empty; the point reappears when the geometry intersects again"
+        title="Does not exist in the current position (nothing intersects, or points coincide or line up) — it reappears when the geometry allows it"
       >
         does not exist
       </span>

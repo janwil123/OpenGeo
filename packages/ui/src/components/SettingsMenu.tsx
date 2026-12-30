@@ -16,7 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useSyncExternalStore, useEffect, useRef } from 'react';
+import { useSyncExternalStore, useEffect, useRef, type ReactNode } from 'react';
+import type { RightAngleStyle } from 'renderer';
 import { settingsStore } from '../settingsStore';
 import './SettingsMenu.css';
 
@@ -27,7 +28,7 @@ interface SettingsMenuProps {
 /**
  * Settings dropdown menu — opened by the gear icon in the header.
  * 
- * Shows precision options and can be extended with more settings in the future.
+ * Shows the precision and right-angle mark options and can be extended with more settings in the future.
  */
 export function SettingsMenu({ onClose }: SettingsMenuProps) {
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSettings);
@@ -71,6 +72,25 @@ export function SettingsMenu({ onClose }: SettingsMenuProps) {
 
   const precisionOptions = [0, 1, 2, 3, 4, 5];
 
+  const handleRightAngleSelect = (style: RightAngleStyle) => {
+    settingsStore.setSettings({ rightAngleStyle: style });
+    onClose();
+  };
+
+  const rightAngleOptions: { style: RightAngleStyle; name: string; icon: ReactNode }[] = [
+    { style: 'square', name: 'Square', icon: <path d="M4 3v17h17M4 12h8v8" /> },
+    {
+      style: 'arc-dot',
+      name: 'Arc and dot',
+      icon: (
+        <>
+          <path d="M4 3v17h17M4 9a11 11 0 0 1 11 11" />
+          <circle cx="8" cy="16" r="1" fill="currentColor" />
+        </>
+      ),
+    },
+  ];
+
   return (
     <div ref={menuRef} className="settings-menu">
       <div className="settings-menu-header">
@@ -94,6 +114,34 @@ export function SettingsMenu({ onClose }: SettingsMenuProps) {
           </div>
           <div className="settings-description">
             Decimal places for displayed numbers
+          </div>
+        </div>
+        <div className="settings-section">
+          <div className="settings-section-title">Right Angle Mark</div>
+          <div className="settings-precision-options">
+            {rightAngleOptions.map(({ style, name, icon }) => (
+              <button
+                key={style}
+                type="button"
+                className={`settings-precision-option${settings.rightAngleStyle === style ? ' active' : ''}`}
+                onClick={() => handleRightAngleSelect(style)}
+              >
+                <svg
+                  className="settings-option-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                >
+                  {icon}
+                </svg>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="settings-description">
+            How measured 90° angles are drawn, on the canvas and in the tkz export
           </div>
         </div>
       </div>

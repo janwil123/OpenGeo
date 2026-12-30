@@ -410,12 +410,11 @@ describe('intersectLineCircle', () => {
     expect(intersectLineCircle(l, c)).toHaveLength(0);
   });
 
-  it('orders the points by angle on the circle (counterclockwise from east)', () => {
-    const l: Line2 = { kind: 'line', a: 0, b: 1, c: 0 }; // y = 0 through the center
-    const pts = intersectLineCircle(l, c);
-    // (1, 0) has angle 0°, (−1, 0) has angle 180° → (1, 0) comes first.
-    expect(pts[0]).toEqual({ kind: 'point', x: 1, y: 0 });
-    expect(pts[1]).toEqual({ kind: 'point', x: -1, y: 0 });
+  it('orders the points along the line, from its first point to its second', () => {
+    const west: Point2 = { kind: 'point', x: -5, y: 0 };
+    const east: Point2 = { kind: 'point', x: 5, y: 0 };
+    expect(intersectLineCircle(lineThrough(west, east), c).map((p) => p.x)).toEqual([-1, 1]);
+    expect(intersectLineCircle(lineThrough(east, west), c).map((p) => p.x)).toEqual([1, -1]);
   });
 });
 
@@ -607,9 +606,9 @@ describe('intersectSegmentCircle', () => {
     const wide = { kind: 'segment' as const, p1: { kind: 'point' as const, x: -2, y: 0 }, p2: { kind: 'point' as const, x: 2, y: 0 } };
     const pts = intersectSegmentCircle(wide, c);
     expect(pts).toHaveLength(2);
-    // Angle order on the circle: (1, 0) at 0° before (−1, 0) at 180°.
-    expect(pts[0].x).toBeCloseTo(1);
-    expect(pts[1].x).toBeCloseTo(-1);
+    // In the direction of the segment, from p1 to p2.
+    expect(pts[0].x).toBeCloseTo(-1);
+    expect(pts[1].x).toBeCloseTo(1);
   });
 
   it('finds nothing when the supporting line misses the circle', () => {

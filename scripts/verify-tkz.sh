@@ -52,6 +52,16 @@ echo "compiling with tectonic (cold cache, offline bundle) ..."
   # an empty directory here forces the cold-cache path on every OS.
   TECTONIC_CACHE_DIR="$WORK/cache" "$TECTONIC" --bundle "$BUNDLE" construction.tex
 )
+# Once more with the other right-angle mark.
+node scripts/tex-probe.mjs "$WORK/arc-dot.tex" arc-dot
+(
+  cd "$WORK"
+  TECTONIC_CACHE_DIR="$WORK/cache" "$TECTONIC" --bundle "$BUNDLE" arc-dot.tex
+)
+grep -qF '\tkzMarkRightAngle[german' "$WORK/arc-dot.tex" || {
+  echo "error: arc-and-dot right-angle mark missing from the export" >&2
+  exit 1
+}
 [ -f "$WORK/construction.pdf" ] || { echo "error: no PDF produced" >&2; exit 1; }
 
 # The export must contain the native constructions, not fallbacks. (If
@@ -66,6 +76,9 @@ for pattern in \
   '\tkzDefPointBy[rotation=' \
   '\tkzDefPointBy[projection=onto' \
   '\tkzDefMidPoint' \
+  '\tkzMarkAngle[' \
+  '\tkzLabelAngle[' \
+  '\tkzMarkRightAngle[size=' \
   '\tkzDrawSegments(' \
   '\node[label style] at ($(Q)+(-11.34pt,11.34pt)$) {$Q$}'
 do

@@ -325,32 +325,60 @@ describe('renderObjects — measurement marks', () => {
   it('renders an angle arc and a degree label at the vertex', () => {
     const arm1 = object('point', point(1, 0));
     const vertex = object('point', point(0, 0));
+    const arm2 = object('point', point(-1, 1));
+    const a = measurement(135, [arm1.label, vertex.label, arm2.label], 'angle');
+    const [arc, label] = renderObjects([arm1, vertex, arm2, a], VP, SIZE)[3].primitives;
+    if (arc.type !== 'polyline' || label.type !== 'label') throw new Error('expected arc and label');
+    // Vertex (200,200), arm1 east, arm2 north-west, the short way.
+    expect(arc.points).toHaveLength(25);
+    expect(arc.points[0].x).toBeCloseTo(226);
+    expect(arc.points[0].y).toBeCloseTo(200);
+    expect(arc.points[24].x).toBeCloseTo(200 - 26 * Math.SQRT1_2);
+    expect(arc.points[24].y).toBeCloseTo(200 - 26 * Math.SQRT1_2);
+    expect(label.text).toBe('135°');
+    expect(label.anchor).toBe('middle');
+    // On the bisector, 40px from the vertex.
+    expect(label.position.x).toBeCloseTo(200 + 40 * Math.cos((67.5 * Math.PI) / 180));
+    expect(label.position.y).toBeCloseTo(200 - 40 * Math.sin((67.5 * Math.PI) / 180));
+  });
+
+  describe('right angles', () => {
+    const arm1 = object('point', point(1, 0));
+    const vertex = object('point', point(0, 0));
     const arm2 = object('point', point(0, 1));
-    const a = measurement(90, [arm1.label, vertex.label, arm2.label], 'angle');
-    const primitives = renderObjects([arm1, vertex, arm2, a], VP, SIZE)[3].primitives;
-    expect(primitives).toHaveLength(2);
+    const mark = (value: number, options = {}, deps = [arm1, vertex, arm2]) => {
+      const a = measurement(value, deps.map((d) => d.label), 'angle');
+      return renderObjects([arm1, vertex, arm2, a], VP, SIZE, options)[3].primitives;
+    };
 
-    const arc = primitives[0];
-    expect(arc.type).toBe('polyline');
-    if (arc.type === 'polyline') {
-      // Screen: vertex (200,200), arm1 east, arm2 north → arc from (226,200)
-      // to (200,174), the short (counter-clockwise on screen) way.
-      expect(arc.points).toHaveLength(25);
-      expect(arc.points[0].x).toBeCloseTo(226);
-      expect(arc.points[0].y).toBeCloseTo(200);
-      expect(arc.points[arc.points.length - 1].x).toBeCloseTo(200);
-      expect(arc.points[arc.points.length - 1].y).toBeCloseTo(174);
-    }
+    it('get a square without a value by default, whatever the order of the arms', () => {
+      for (const deps of [[arm1, vertex, arm2], [arm2, vertex, arm1]]) {
+        const primitives = mark(90, {}, deps);
+        expect(primitives.map((p) => p.type)).toEqual(['polyline', 'polyline']);
+        const [corner, sides] = primitives;
+        if (corner.type !== 'polyline' || sides.type !== 'polyline') throw new Error();
+        const expected = [[214, 200], [214, 186], [200, 186]];
+        corner.points.forEach((p, i) => {
+          expect(p.x).toBeCloseTo(expected[i][0]);
+          expect(p.y).toBeCloseTo(expected[i][1]);
+        });
+        expect(sides.passive).toBe(true); // clicks go to the arms
+      }
+    });
 
-    const label = primitives[1];
-    expect(label.type).toBe('label');
-    if (label.type === 'label') {
-      // Bisector direction (north-east), 40px from the vertex.
-      expect(label.position.x).toBeCloseTo(200 + 40 * Math.SQRT1_2);
-      expect(label.position.y).toBeCloseTo(200 - 40 * Math.SQRT1_2);
-      expect(label.text).toBe('90°');
-      expect(label.anchor).toBe('middle');
-    }
+    it('get an arc with a dot inside in the other style', () => {
+      const [arc, dot] = mark(90, { rightAngleStyle: 'arc-dot' });
+      expect(arc.type).toBe('polyline');
+      if (dot.type !== 'dot') throw new Error('expected a dot');
+      expect(dot.center.x).toBeCloseTo(200 + 13 * Math.SQRT1_2);
+      expect(dot.center.y).toBeCloseTo(200 - 13 * Math.SQRT1_2);
+    });
+
+    it('tolerate rounding noise, but not angles that only display as 90', () => {
+      expect(mark(90 - 1e-10).some((p) => p.type === 'label')).toBe(false);
+      const label = mark(89.999).find((p) => p.type === 'label');
+      expect(label?.type === 'label' && label.text).toBe('90°');
+    });
   });
 
   it('draws nothing when the measured geometry cannot be resolved', () => {

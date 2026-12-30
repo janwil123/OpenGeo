@@ -28,6 +28,14 @@
 import { formatMeasurement, isCircle, isLine, isPoint, isSegment, segmentEndpointLabel } from 'kernel';
 import type { GeoObject, Line2, ObjectKind, Point2, Segment2 } from 'kernel';
 import {
+  ANGLE_ARC_RADIUS_PX,
+  ANGLE_LABEL_GAP_PX,
+  RIGHT_ANGLE_DOT_RADIUS_PX,
+  RIGHT_ANGLE_SQUARE_PX,
+  angleMarkOf,
+  type RightAngleStyle,
+} from './angleMark.js';
+import {
   worldBounds,
   worldToScreen,
   type Bounds,
@@ -38,7 +46,8 @@ import {
 
 export type Primitive =
   | { type: 'segment'; a: ScreenPoint; b: ScreenPoint }
-  | { type: 'polyline'; points: ScreenPoint[] }
+  /** `passive` shapes take no clicks. */
+  | { type: 'polyline'; points: ScreenPoint[]; passive?: boolean }
   | {
       type: 'circle';
       center: ScreenPoint;
@@ -54,7 +63,7 @@ export type Primitive =
    * measurement (`Area(p1, p2, ...)`): the region between its vertices.
    */
   | { type: 'polygon'; points: ScreenPoint[] }
-  | { type: 'dot'; center: ScreenPoint; radius: number }
+  | { type: 'dot'; center: ScreenPoint; radius: number; passive?: boolean }
   | {
       type: 'label';
       position: ScreenPoint;
@@ -72,6 +81,8 @@ export interface RenderOptions {
   evalFunction?: (object: GeoObject, x: number) => number;
   /** Number of decimal places for measurement values (lengths and angles). Defaults to 2. */
   measurementPrecision?: number;
+  /** How right angles are marked. Defaults to `square`. */
+  rightAngleStyle?: RightAngleStyle;
 }
 
 export interface RenderedObject {
@@ -91,12 +102,8 @@ const POINT_RADIUS = 4;
  * labels alike.
  */
 const DEFAULT_LABEL_OFFSET = { x: 8, y: 12 };
-/** Radius (px) of the angle measurement arc (screen space). */
-const ANGLE_ARC_RADIUS_PX = 26;
 /** Number of segments the angle arc polyline is sampled with. */
 const ANGLE_ARC_STEPS = 24;
-/** Extra (px) from the arc center where the angle value label sits. */
-const ANGLE_LABEL_GAP_PX = 14;
 /** Perpendicular offset (px) of a length label from the measured segment. */
 const LENGTH_LABEL_OFFSET_PX = 12;
 /** One function sample every N screen pixels. */
@@ -231,8 +238,8 @@ function renderObject(
 
 /**
  * The on-canvas mark of a measurement object: a value label next to the
- * measured segment (length), an arc with the degree value at the vertex
- * (angle), or a filled region with the value inside (area). The measured
+ * measured segment (length), an arc with the degree value or a right-angle
+ * mark at the vertex (angle), or a filled region with the value inside (area). The measured
  * geometry is resolved from `deps`; when it cannot be resolved (deps
  * changed shape, missing objects), no mark is drawn.
  */
@@ -368,7 +375,10 @@ function areaMark(
   ];
 }
 
-/** Angle mark: an arc between the arms and the degree value at the vertex. */
+/**
+ * Angle mark: an arc between the arms with the degree value, or for a right
+ * angle the standard mark in the chosen style, which needs no value.
+ */
 function angleMark(
   object: GeoObject,
   vp: Viewport,
@@ -376,43 +386,52 @@ function angleMark(
   byLabel: Map<string, GeoObject>,
   options: RenderOptions,
 ): Primitive[] {
-  // deps are [arm, vertex, arm] — the definition order of `Angle(A, B, C)`.
-  if (object.deps.length !== 3) return [];
-  const arm1 = byLabel.get(object.deps[0]);
-  const vertex = byLabel.get(object.deps[1]);
-  const arm2 = byLabel.get(object.deps[2]);
-  if (!arm1 || !vertex || !arm2) return [];
-  if (!isPoint(arm1.value) || !isPoint(vertex.value) || !isPoint(arm2.value)) return [];
+  const mark = angleMarkOf(object, byLabel);
+  if (!mark) return [];
+  const vertex = worldToScreen(mark.vertex, vp, size);
+  // Screen y grows downwards, the mark's directions are y-up.
+  const at = (radius: number, direction: number): ScreenPoint => ({
+    x: vertex.x + radius * Math.cos(direction),
+    y: vertex.y - radius * Math.sin(direction),
+  });
+  const bisector = mark.start + mark.sweep / 2;
 
-  const va = worldToScreen(arm1.value, vp, size);
-  const vv = worldToScreen(vertex.value, vp, size);
-  const vb = worldToScreen(arm2.value, vp, size);
-
-  // Angles in screen space (y grows downwards). The arc takes the short way
-  // from one arm to the other — the angle is always ≤ 180°.
-  const angleToArm1 = Math.atan2(va.y - vv.y, va.x - vv.x);
-  const angleToArm2 = Math.atan2(vb.y - vv.y, vb.x - vv.x);
-  let sweep = angleToArm2 - angleToArm1;
-  while (sweep > Math.PI) sweep -= 2 * Math.PI;
-  while (sweep < -Math.PI) sweep += 2 * Math.PI;
+  if (mark.isRight && options.rightAngleStyle !== 'arc-dot') {
+    const a = at(RIGHT_ANGLE_SQUARE_PX, mark.start);
+    const b = at(RIGHT_ANGLE_SQUARE_PX, mark.start + mark.sweep);
+    const corner = at(RIGHT_ANGLE_SQUARE_PX * Math.SQRT2, bisector);
+    return [
+      { type: 'polyline', points: [a, corner, b] },
+      // The sides on the arms: visible when the arms themselves are not
+      // drawn, but they must not take the clicks meant for the arms.
+      { type: 'polyline', points: [a, vertex, b], passive: true },
+    ];
+  }
 
   const points: ScreenPoint[] = [];
   for (let i = 0; i <= ANGLE_ARC_STEPS; i++) {
-    const t = angleToArm1 + (sweep * i) / ANGLE_ARC_STEPS;
-    points.push({
-      x: vv.x + ANGLE_ARC_RADIUS_PX * Math.cos(t),
-      y: vv.y + ANGLE_ARC_RADIUS_PX * Math.sin(t),
-    });
+    points.push(at(ANGLE_ARC_RADIUS_PX, mark.start + (mark.sweep * i) / ANGLE_ARC_STEPS));
   }
-  const midAngle = angleToArm1 + sweep / 2;
-  const userOffset = object.labelOffset;
+  if (mark.isRight) {
+    return [
+      { type: 'polyline', points },
+      {
+        type: 'dot',
+        center: at(ANGLE_ARC_RADIUS_PX / 2, bisector),
+        radius: RIGHT_ANGLE_DOT_RADIUS_PX,
+        passive: true,
+      },
+    ];
+  }
+
+  const label = at(ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX, bisector);
   return [
     { type: 'polyline', points },
     {
       type: 'label',
       position: {
-        x: vv.x + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.cos(midAngle) + (userOffset?.dx ?? 0),
-        y: vv.y + (ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX) * Math.sin(midAngle) + (userOffset?.dy ?? 0),
+        x: label.x + (object.labelOffset?.dx ?? 0),
+        y: label.y + (object.labelOffset?.dy ?? 0),
       },
       text: formatMeasurement(object, options.measurementPrecision),
       // Centered on the mark position along the angle bisector.

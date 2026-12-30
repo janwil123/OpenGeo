@@ -54,6 +54,8 @@ import {
   extractDependencies,
   findUndefinedSymbols,
   parseDefinition,
+  renameReferences,
+  resultKind,
   type ParsedDefinition,
 } from './parser.js';
 import { foot, isCircle, isLine, isPoint, isSegment } from './geometry.js';
@@ -119,28 +121,6 @@ const INTERSECTION_PATTERN = /^\s*Intersection\s*\([^()]*\)\s*$/;
 const INDEXED_INTERSECTION_PATTERN = /^\s*Intersection\s*\(([\s\S]+)\)\s*\[\s*(\d+)\s*\]\s*$/;
 
 /**
- * The kind a definition produces, inferred from its head. Used when a
- * definition cannot be evaluated because a dependency does not exist (yet):
- * the object is created *nonexistent* with this kind and springs to life
- * when the dependency does. Vocabulary heads only — anything else throws,
- * because its kind is unknown without evaluating it.
- */
-const RHS_HEAD_KINDS: ReadonlyArray<readonly [RegExp, ObjectKind]> = [
-  [/^Point\s*\(/, 'point'],
-  [/^Midpoint\s*\(/, 'point'],
-  [/^Foot\s*\(/, 'point'],
-  [/^Line\s*\(/, 'line'],
-  [/^Parallel\s*\(/, 'line'],
-  [/^Perpendicular\s*\(/, 'line'],
-  [/^Segment\s*\(/, 'segment'],
-  [/^Circle\s*\(/, 'circle'],
-  [/^Distance\s*\(/, 'number'],
-  [/^Slope\s*\(/, 'number'],
-  [/^Angle\s*\(/, 'number'],
-  [/^Area\s*\(/, 'number'],
-];
-
-/**
  * A `Foot(object, x, y)` definition with plain numeric anchor coordinates —
  * the shape the canvas point tool creates when it attaches a point to a
  * line, segment or circle. Only such points can be slid along their object
@@ -199,6 +179,16 @@ interface ObjectPlan {
   measurement?: 'length' | 'angle' | 'area';
   /** Slider limits (only for `Slider(...)` declarations). */
   slider?: SliderLimits;
+}
+
+export interface DefineOptions {
+  /**
+   * Accept a definition whose geometry is degenerate right now (a circle
+   * through three collinear points, …): the object is created nonexistent.
+   * For replaying saved constructions, which may be in such a state; a user
+   * typing a definition gets an error instead.
+   */
+  allowDegenerate?: boolean;
 }
 
 export class Kernel {
@@ -351,7 +341,7 @@ export class Kernel {
    * point: recorded, recomputed like any other object, drawn nowhere — and
    * appearing as soon as the objects meet (see the kernel README).
    */
-  define(input: string): GeoObject {
+  define(input: string, options: DefineOptions = {}): GeoObject {
     const parsed = parseDefinition(input);
     const label = parsed.label ?? this.nextAutoLabel(parsed.rhs);
     this.assertLabelAvailable(label);
@@ -365,7 +355,7 @@ export class Kernel {
       if (created) return created[0];
     }
 
-    const plan = this.planObject(parsed, label);
+    const plan = this.planObject(parsed, label, options);
     const object: GeoObject = {
       id: `obj_${this.nextId++}`,
       label,
@@ -428,13 +418,10 @@ export class Kernel {
       }
       points = [null, null];
     } else {
-      const result = this.evaluateRhs(parsed.rhs, deps);
-      if (!Array.isArray(result)) {
-        // Single point (line∩line, segment∩line) — or nothing — goes
-        // through the ordinary single-object path.
-        return null;
-      }
-      points = [result[0] ?? null, result[1] ?? null];
+      // Single points (line∩line, segment∩line) go through the ordinary
+      // single-object path.
+      if (!kinds.includes('circle')) return null;
+      points = [1, 2].map((n) => this.evaluateRhs(`${parsed.rhs}[${n}]`, deps) as Point2 | null);
     }
 
     // One mutation (one undo step) for all created points.
@@ -505,8 +492,29 @@ export class Kernel {
       }
     }
 
-    // All validation passed — mutate.
+    // Dependents may not accept the new definition (a midpoint of what is
+    // now a line): undo everything then, so that nothing is half-updated.
+    const before = this.snapshot();
+    const { undoStack, redoStack, transactionChanged } = this;
+    this.undoStack = [...undoStack];
     this.recordMutation();
+    try {
+      this.applyPlan(object, input, parsed, plan);
+    } catch (err) {
+      this.restore(before);
+      Object.assign(this, { undoStack, redoStack, transactionChanged });
+      throw err;
+    }
+    this.notify();
+    return object;
+  }
+
+  private applyPlan(
+    object: GeoObject,
+    input: string,
+    parsed: ParsedDefinition,
+    plan: ObjectPlan,
+  ): void {
     for (const dep of object.deps) {
       const depId = this.byLabel.get(dep);
       if (depId !== undefined) this.graph.removeDependency(object.id, depId);
@@ -535,10 +543,8 @@ export class Kernel {
       this.graph.addDependency(object.id, this.byLabel.get(dep)!);
     }
 
-    this.recomputeDownstream(object.id);
+    this.recomputeDownstream(object.id, true);
     this.rederiveCas(object.label);
-    this.notify();
-    return object;
   }
 
   /**
@@ -807,7 +813,11 @@ export class Kernel {
   // Planning (define/update share this)
   // -------------------------------------------------------------------------
 
-  private planObject(parsed: ParsedDefinition, selfLabel: string): ObjectPlan {
+  private planObject(
+    parsed: ParsedDefinition,
+    selfLabel: string,
+    options: DefineOptions = {},
+  ): ObjectPlan {
     // CAS command?
     const casMatch = CAS_PATTERN.exec(parsed.rhs);
     if (casMatch) {
@@ -891,26 +901,30 @@ export class Kernel {
     }
 
     // A dependency that does not exist (yet): the new object cannot be
-    // evaluated. Its kind follows from the definition's head, and it is
-    // created nonexistent — recomputation brings it to life when the
-    // dependency does.
-    const missingDep = deps.find((dep) => this.isNullValued(dep));
-    if (missingDep !== undefined) {
-      return {
-        kind: kindForRhsHead(parsed.rhs, missingDep),
-        value: null,
-        deps,
-        measurement: measurementKind(parsed.rhs, 'number'),
-      };
-    }
+    // evaluated. Its kind follows from the syntax, and it is created
+    // nonexistent — recomputation brings it to life when the dependency
+    // does.
+    const nonexistent = (): ObjectPlan => ({
+      kind: resultKind(parsed.rhs, (label) =>
+        this.byLabel.has(label) ? this.getObject(label).kind : undefined,
+      ),
+      value: null,
+      deps,
+      measurement: measurementKind(parsed.rhs, 'number'),
+    });
+    if (deps.some((dep) => this.isNullValued(dep))) return nonexistent();
 
-    const value = this.evaluateRhs(parsed.rhs, deps);
-    if (value === null) {
+    let value: ObjectValue | null;
+    let kind: ObjectKind;
+    try {
+      value = this.evaluateRhs(parsed.rhs, deps);
       // A bare Intersection whose result is nothing at all (parallel
       // lines): the object exists, but has no value until they meet.
-      return { kind: 'point', value: null, deps };
+      kind = value === null ? 'point' : inferKind(value);
+    } catch (err) {
+      if (options.allowDegenerate && deps.length > 0 && !isUsageError(err)) return nonexistent();
+      throw err;
     }
-    const kind = inferKind(value);
     // A bare measurement call (`Distance(...)` / `Angle(...)` /
     // `Area(...)`) marks the number object as a measurement, so the
     // renderer can draw its mark. The measured geometry is recovered from
@@ -1079,13 +1093,11 @@ export class Kernel {
     index: number,
     deps: string[],
   ): Point2 | null {
-    const result = evaluateExpression(`Intersection(${argsSource})`, this.buildScope(deps));
-    if (Array.isArray(result)) {
-      const point = result[index - 1];
-      return isPoint(point) ? point : null;
-    }
-    if (isPoint(result)) return index === 1 ? result : null;
-    return null; // parallel lines, a miss, or nothing
+    const candidates = evaluateExpression(
+      `IntersectionCandidates(${argsSource})`,
+      this.buildScope(deps),
+    ) as (Point2 | null)[];
+    return candidates[index - 1] ?? null;
   }
 
   private buildScope(deps: string[]): Record<string, unknown> {
@@ -1137,7 +1149,15 @@ export class Kernel {
     throw new Error(`Cannot resolve CAS reference "${ref}"`);
   }
 
-  private recomputeDownstream(rootId: string): void {
+  /**
+   * Recompute everything that depends on `rootId`. An object whose geometry
+   * became degenerate (the center of a circle through three points that are
+   * now collinear) does not exist until the geometry recovers, like a
+   * missing intersection. With `strict`, a dependent that cannot be built on
+   * the new kind of object at all is an error; only a redefinition can cause
+   * that.
+   */
+  private recomputeDownstream(rootId: string, strict = false): void {
     for (const id of this.graph.downstreamOf(rootId)) {
       const object = this.objects.get(id);
       if (!object || object.kind === 'function') continue; // functions are lazy
@@ -1150,7 +1170,17 @@ export class Kernel {
         object.value = null;
         continue;
       }
-      object.value = this.evaluateRhs(object.rhs, object.deps);
+      try {
+        const value = this.evaluateRhs(object.rhs, object.deps);
+        if (value !== null) object.kind = inferKind(value);
+        object.value = value;
+      } catch (err) {
+        if (strict && isUsageError(err)) {
+          const reason = err instanceof Error ? err.message : String(err);
+          throw new Error(`"${object.label}" depends on this object — ${reason}`);
+        }
+        object.value = null;
+      }
     }
   }
 
@@ -1259,16 +1289,17 @@ export class Kernel {
     this.assertLabelAvailable(newLabel);
 
     const oldLabel = object.label;
-    // A reference is the label surrounded by non-label characters. Plain
-    // `\b` cannot express that: Greek letters are not `\w` characters, so
-    // `\bα\b` would never match. Labels contain only letters, digits and
-    // underscores, so the label itself needs no regex escaping.
-    const labelChar = '[A-Za-z0-9_\\u0391-\\u03A9\\u03B1-\\u03C9]';
-    const rewrite = (text: string): string =>
-      text.replace(
-        new RegExp(`(?<!${labelChar})${oldLabel}(?!${labelChar})`, 'g'),
-        newLabel,
-      );
+    const rewrite = (text: string): string => renameReferences(text, oldLabel, newLabel);
+
+    // The new name must not already mean something else in a definition: the
+    // variable of a function (`f(x) = a * x` with a → x) or a built-in
+    // (`y = e + 1` with a → e).
+    for (const other of this.objects.values()) {
+      const variable = other.kind === 'function' ? (other.value as FunctionValue).variable : null;
+      if (variable === newLabel || extractDependencies(other.rhs, [newLabel]).length > 0) {
+        throw new Error(`"${newLabel}" already has a meaning in the definition of "${other.label}"`);
+      }
+    }
 
     // Everything that references the old label: direct dependents plus CAS
     // objects whose target is the renamed object.
@@ -1352,22 +1383,12 @@ function intersectionCandidateCount(kinds: ObjectKind[]): number {
 }
 
 /**
- * The kind a definition produces, inferred from its head — used when the
- * definition cannot be evaluated because a dependency does not exist (yet).
- * Throws when the head is not a vocabulary call whose result kind is known
- * without evaluating it.
+ * True for a mistake in a definition (an argument of the wrong type or a
+ * wrong number of them), as opposed to geometry that happens to be
+ * degenerate — see `expectFinite` in geometry.ts.
  */
-function kindForRhsHead(rhs: string, missingDep: string): ObjectKind {
-  // A bare `Intersection(a, b)` is a point (a list result is split into
-  // point objects before planning ever sees it).
-  if (INTERSECTION_PATTERN.test(rhs)) return 'point';
-  for (const [pattern, kind] of RHS_HEAD_KINDS) {
-    if (pattern.test(rhs)) return kind;
-  }
-  throw new Error(
-    `Cannot define "${rhs}" while "${missingDep}" does not exist — ` +
-      `the definition can only be evaluated once the intersection appears`,
-  );
+function isUsageError(err: unknown): boolean {
+  return err instanceof TypeError || (err instanceof Error && err.name === 'ArgumentsError');
 }
 
 /**

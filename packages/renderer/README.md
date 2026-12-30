@@ -43,6 +43,12 @@ keeps all the interesting math unit-testable.
   curve into separate branches (so `1/x` renders as two branches), and
   extreme values are clamped so screen coordinates stay sane
 
+### `angleMark.ts` — angle marks
+- `angleMarkOf(object, byLabel)` — geometry of an `Angle(...)` measurement's
+  mark, and the mark sizes, shared by `scene.ts` and `tkz.ts` so that both
+  draw the same thing. Right angles get a square or an arc with a dot
+  (`rightAngleStyle` option of both), without a value.
+
 ### `tkz.ts` — tkz-euclide (LaTeX) export
 - `toTkzEuclid(objects, options?)` — translates kernel objects into
   tkz-euclide code. Where the definition maps cleanly, the *construction*
@@ -52,7 +58,9 @@ keeps all the interesting math unit-testable.
   indexed references like `I[1]`, unresolvable chains) falls back to helper
   points computed from the object's current value, so the picture is always
   geometrically correct. Functions and numbers cannot be represented in
-  tkz-euclide and are skipped with a comment.
+  tkz-euclide and are skipped with a comment, except angle measurements,
+  which are drawn as marks (`\tkzMarkAngle`, `\tkzMarkRightAngle`).
+- Hidden objects are defined (others may be built on them) but not drawn.
 - Point labels follow the canvas placement: untouched labels stay in one
   bulk `\tkzLabelPoints` (tkz's default below-right); a label the user
   dragged on the canvas is exported as a TikZ node at the drag's offset
@@ -84,7 +92,7 @@ keeps all the interesting math unit-testable.
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (121: viewport, scene, tkz export, latex)
+npm test           # vitest unit tests (134: viewport, scene, tkz export, latex)
 npm run typecheck  # strict type-check, including tests
 ```
 

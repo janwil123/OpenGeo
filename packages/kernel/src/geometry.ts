@@ -72,23 +72,40 @@ export function isCircle(value: unknown): value is Circle2 {
   );
 }
 
+/**
+ * Errors in this module come in two kinds. Arguments of the wrong type are
+ * a mistake in the definition: `TypeError`. Arguments of the right type
+ * that do not determine a result (coincident points, a radius of zero, …)
+ * throw a plain `Error`: the kernel treats an object that gets there while
+ * the construction moves as *nonexistent*, not as an error.
+ */
+function expectFinite(value: unknown, message: string): number {
+  if (typeof value === 'number') {
+    if (Number.isFinite(value)) return value;
+    throw new Error(message);
+  }
+  // mathjs yields a complex number for e.g. the root of a negative one.
+  const isComplex = (value as { isComplex?: unknown } | null | undefined)?.isComplex === true;
+  throw isComplex ? new Error(message) : new TypeError(message);
+}
+
 function expectPoint(value: unknown, context: string): Point2 {
   if (!isPoint(value)) {
-    throw new Error(`${context}: expected a point`);
+    throw new TypeError(`${context}: expected a point`);
   }
   return value;
 }
 
 function expectLine(value: unknown, context: string): Line2 {
   if (!isLine(value)) {
-    throw new Error(`${context}: expected a line`);
+    throw new TypeError(`${context}: expected a line`);
   }
   return value;
 }
 
 function expectCircle(value: unknown, context: string): Circle2 {
   if (!isCircle(value)) {
-    throw new Error(`${context}: expected a circle`);
+    throw new TypeError(`${context}: expected a circle`);
   }
   return value;
 }
@@ -99,10 +116,8 @@ function expectCircle(value: unknown, context: string): Circle2 {
 
 /** Create a point from numeric coordinates. */
 export function point(x: number, y: number): Point2 {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    throw new Error('Point: coordinates must be finite numbers');
-  }
-  return { kind: 'point', x, y };
+  const message = 'Point: coordinates must be finite numbers';
+  return { kind: 'point', x: expectFinite(x, message), y: expectFinite(y, message) };
 }
 
 /** Create a segment between two points. */
@@ -125,7 +140,7 @@ export function circle(...args: unknown[]): Circle2 {
     return circumcircle(args[0], args[1], args[2]);
   }
   if (args.length !== 2) {
-    throw new Error('Circle: expected a center with a radius or point, or three points');
+    throw new TypeError('Circle: expected a center with a radius or point, or three points');
   }
   const [center, radiusOrPoint] = args;
   const c = expectPoint(center, 'Circle');
@@ -134,6 +149,9 @@ export function circle(...args: unknown[]): Circle2 {
       throw new Error('Circle: radius must be a positive number');
     }
     return { kind: 'circle', center: c, radius: radiusOrPoint };
+  }
+  if (!isPoint(radiusOrPoint)) {
+    expectFinite(radiusOrPoint, 'Circle: expected a point or a positive radius');
   }
   const onCircle = expectPoint(radiusOrPoint, 'Circle');
   const radius = distance(c, onCircle);
@@ -249,7 +267,7 @@ export function midpoint(...args: unknown[]): Point2 {
     return midpoint(args[0].p1, args[0].p2);
   }
   if (args.length !== 2) {
-    throw new Error('Midpoint: expected a segment, or two points');
+    throw new TypeError('Midpoint: expected a segment, or two points');
   }
   const a = expectPoint(args[0], 'Midpoint');
   const b = expectPoint(args[1], 'Midpoint');
@@ -268,14 +286,11 @@ export function midpoint(...args: unknown[]): Point2 {
  * that object moves.
  */
 export function foot(object: unknown, x: unknown, y: unknown): Point2 {
-  if (
-    typeof x !== 'number' ||
-    !Number.isFinite(x) ||
-    typeof y !== 'number' ||
-    !Number.isFinite(y)
-  ) {
-    throw new Error('Foot: expected a line, segment or circle and two numbers');
-  }
+  const message = 'Foot: expected a line, segment or circle and two numbers';
+  return footAt(object, expectFinite(x, message), expectFinite(y, message));
+}
+
+function footAt(object: unknown, x: number, y: number): Point2 {
   if (isCircle(object)) {
     const { center, radius } = object;
     const dx = x - center.x;
@@ -292,7 +307,7 @@ export function foot(object: unknown, x: unknown, y: unknown): Point2 {
   }
   if (isSegment(object)) {
     const { p1, p2 } = object;
-    const support = lineFrom(object);
+    const support = supportingLine(object);
     if (!support) {
       // Degenerate (zero-length) segment: its only point is p1.
       return { kind: 'point', x: p1.x, y: p1.y };
@@ -312,7 +327,7 @@ export function foot(object: unknown, x: unknown, y: unknown): Point2 {
     return { kind: 'point', x: p1.x + dx * clamped, y: p1.y + dy * clamped };
   }
   if (!isLine(object)) {
-    throw new Error('Foot: expected a line, segment or circle');
+    throw new TypeError('Foot: expected a line, segment or circle');
   }
   const l = object;
   const normSquared = l.a * l.a + l.b * l.b;
@@ -338,14 +353,14 @@ export function distance(a: unknown, b?: unknown): number {
     if (isSegment(a)) {
       return Math.hypot(a.p2.x - a.p1.x, a.p2.y - a.p1.y);
     }
-    throw new Error('Distance: expected two points, a point and a line, or a segment');
+    throw new TypeError('Distance: expected two points, a point and a line, or a segment');
   }
   if (isPoint(a) && isPoint(b)) {
     return Math.hypot(b.x - a.x, b.y - a.y);
   }
   if (isPoint(a) && isLine(b)) return distancePointLine(a, b);
   if (isLine(a) && isPoint(b)) return distancePointLine(b, a);
-  throw new Error('Distance: expected two points, a point and a line, or a segment');
+  throw new TypeError('Distance: expected two points, a point and a line, or a segment');
 }
 
 /** Perpendicular distance from a point to a line `a·x + b·y = c`. */
@@ -410,7 +425,7 @@ export function area(...args: unknown[]): number {
     return Math.PI * args[0].radius * args[0].radius;
   }
   if (args.length < 3 || !args.every(isPoint)) {
-    throw new Error('Area: expected a circle, or three or more points (the polygon vertices)');
+    throw new TypeError('Area: expected a circle, or three or more points (the polygon vertices)');
   }
   // Shoelace formula: half the absolute sum of the cross products of
   // consecutive vertices (the last wraps around to the first).
@@ -433,12 +448,19 @@ export function area(...args: unknown[]): number {
  * direction.
  */
 export function parallel(lineOrPoint: unknown, pointOrLine: unknown): Line2 {
-  const line = lineFrom(lineOrPoint) ?? lineFrom(pointOrLine);
+  const line = supportingLine(lineOrPoint) ?? supportingLine(pointOrLine);
   const point = isPoint(lineOrPoint) ? lineOrPoint : isPoint(pointOrLine) ? pointOrLine : null;
   if (line && point) {
     return parallelThrough(line, point);
   }
-  throw new Error('Parallel: expected a line or segment and a point');
+  throw lineArgumentError('Parallel', lineOrPoint, pointOrLine);
+}
+
+/** A zero-length segment is degenerate; anything else is a wrong argument. */
+function lineArgumentError(name: string, a: unknown, b: unknown): Error {
+  const message = `${name}: expected a line or segment and a point`;
+  const isDegenerate = (isPoint(a) && isSegment(b)) || (isSegment(a) && isPoint(b));
+  return isDegenerate ? new Error(message) : new TypeError(message);
 }
 
 function parallelThrough(l: Line2, p: Point2): Line2 {
@@ -451,12 +473,12 @@ function parallelThrough(l: Line2, p: Point2): Line2 {
  * direction.
  */
 export function perpendicular(lineOrPoint: unknown, pointOrLine: unknown): Line2 {
-  const line = lineFrom(lineOrPoint) ?? lineFrom(pointOrLine);
+  const line = supportingLine(lineOrPoint) ?? supportingLine(pointOrLine);
   const point = isPoint(lineOrPoint) ? lineOrPoint : isPoint(pointOrLine) ? pointOrLine : null;
   if (line && point) {
     return perpendicularThrough(line, point);
   }
-  throw new Error('Perpendicular: expected a line or segment and a point');
+  throw lineArgumentError('Perpendicular', lineOrPoint, pointOrLine);
 }
 
 /**
@@ -464,7 +486,7 @@ export function perpendicular(lineOrPoint: unknown, pointOrLine: unknown): Line2
  * the line through its endpoints. Returns null for anything else (and for
  * degenerate zero-length segments, which have no direction).
  */
-function lineFrom(value: unknown): Line2 | null {
+export function supportingLine(value: unknown): Line2 | null {
   if (isLine(value)) return value;
   if (isSegment(value)) {
     const { p1, p2 } = value;
@@ -494,7 +516,7 @@ function perpendicularThrough(l: Line2, p: Point2): Line2 {
  */
 export function projection(pointOrLine: unknown, lineOrPoint: unknown): Point2 {
   const point = isPoint(pointOrLine) ? pointOrLine : isPoint(lineOrPoint) ? lineOrPoint : null;
-  const line = lineFrom(isPoint(pointOrLine) ? lineOrPoint : pointOrLine);
+  const line = supportingLine(isPoint(pointOrLine) ? lineOrPoint : pointOrLine);
   if (point && line) {
     // Move from the point along the normal direction (a, b) until the
     // line equation a·x + b·y = c is satisfied.
@@ -502,7 +524,7 @@ export function projection(pointOrLine: unknown, lineOrPoint: unknown): Point2 {
       (line.c - line.a * point.x - line.b * point.y) / (line.a * line.a + line.b * line.b);
     return { kind: 'point', x: point.x + t * line.a, y: point.y + t * line.b };
   }
-  throw new Error('Projection: expected a line or segment and a point');
+  throw lineArgumentError('Projection', pointOrLine, lineOrPoint);
 }
 
 /**
@@ -555,10 +577,8 @@ export function bisector(a: unknown, b: unknown, c: unknown): Line2 {
 export function rotate(p: unknown, center: unknown, degrees: unknown): Point2 {
   const point = expectPoint(p, 'Rotate');
   const c = expectPoint(center, 'Rotate');
-  if (typeof degrees !== 'number' || !Number.isFinite(degrees)) {
-    throw new Error('Rotate: expected two points and an angle in degrees');
-  }
-  const rad = (degrees * Math.PI) / 180;
+  const angle = expectFinite(degrees, 'Rotate: expected two points and an angle in degrees');
+  const rad = (angle * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
   const dx = point.x - c.x;
@@ -588,7 +608,12 @@ export function intersectLines(l1: Line2, l2: Line2): Point2 | null {
   };
 }
 
-/** Intersection of a line and a circle: 0, 1 (tangent) or 2 points. */
+/**
+ * Intersection of a line and a circle: 0, 1 (tangent) or 2 points, ordered
+ * along the line — for `Line(A, B)`, in the direction from A to B. Unlike an
+ * order by angle on the circle, this never jumps while the line or the
+ * circle moves, so `Intersection(l, c)[1]` stays the same point.
+ */
 export function intersectLineCircle(l: Line2, c: Circle2): Point2[] {
   const n = Math.hypot(l.a, l.b);
   if (n === 0) {
@@ -606,31 +631,20 @@ export function intersectLineCircle(l: Line2, c: Circle2): Point2[] {
   if (hSq < -EPSILON) return [];
   const h = Math.sqrt(Math.max(hSq, 0));
   if (h <= EPSILON) return [foot]; // tangent
-  // Unit direction vector along the line.
+  // Unit direction vector along the line — from B to A for `Line(A, B)`.
   const ux = -l.b / n;
   const uy = l.a / n;
-  return orderByAngleOn(
-    [
-      { kind: 'point', x: foot.x + ux * h, y: foot.y + uy * h },
-      { kind: 'point', x: foot.x - ux * h, y: foot.y - uy * h },
-    ],
-    c.center,
-  );
+  return [
+    { kind: 'point', x: foot.x + ux * h, y: foot.y + uy * h },
+    { kind: 'point', x: foot.x - ux * h, y: foot.y - uy * h },
+  ];
 }
 
 /**
- * Order intersection points by their polar angle on `center`, measured
- * counterclockwise from the positive x-direction (ascending, in
- * (−180°, 180°]): the first point has the smallest angle. This gives
- * line∩circle and circle∩circle results a stable, geometrically
- * meaningful order — `I[1]` is the first, `I[2]` the second.
+ * Intersection of two circles: 0, 1 (tangent) or 2 points. Looking from the
+ * first center to the second, the first point is on the right and the second
+ * on the left — an order that does not jump while the circles move.
  */
-function orderByAngleOn(points: Point2[], center: Point2): Point2[] {
-  const angle = (p: Point2) => Math.atan2(p.y - center.y, p.x - center.x);
-  return [...points].sort((a, b) => angle(a) - angle(b));
-}
-
-/** Intersection of two circles: 0, 1 (tangent) or 2 points. */
 export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
   const d = distance(c1.center, c2.center);
   const r1 = c1.radius;
@@ -649,13 +663,10 @@ export function intersectCircles(c1: Circle2, c2: Circle2): Point2[] {
     y: c1.center.y + uy * a,
   };
   if (h <= EPSILON) return [base]; // tangent
-  return orderByAngleOn(
-    [
-      { kind: 'point', x: base.x - uy * h, y: base.y + ux * h },
-      { kind: 'point', x: base.x + uy * h, y: base.y - ux * h },
-    ],
-    c1.center,
-  );
+  return [
+    { kind: 'point', x: base.x + uy * h, y: base.y - ux * h },
+    { kind: 'point', x: base.x - uy * h, y: base.y + ux * h },
+  ];
 }
 
 /**
@@ -699,7 +710,7 @@ export function pointOnSegment(p: Point2, s: Segment2): boolean {
  * intersects.
  */
 export function intersectSegmentLine(s: Segment2, l: Line2): Point2 | null {
-  const support = lineFrom(s);
+  const support = supportingLine(s);
   if (!support) return null;
   const p = intersectLines(support, l);
   if (!p) return null;
@@ -710,11 +721,11 @@ export function intersectSegmentLine(s: Segment2, l: Line2): Point2 | null {
  * Intersection of a segment and a circle: the points where the segment's
  * supporting line meets the circle *and* lie on the segment (0, 1 or 2
  * points) — a segment effectively acts as a line, but only the part of
- * the meeting that falls on the segment counts. The order is the angle
- * order of {@link intersectLineCircle} (the filter preserves it).
+ * the meeting that falls on the segment counts. The points are ordered from
+ * the segment's first endpoint to the second.
  */
 export function intersectSegmentCircle(s: Segment2, c: Circle2): Point2[] {
-  const support = lineFrom(s);
+  const support = supportingLine(s);
   if (!support) return [];
   return intersectLineCircle(support, c).filter((p) => pointOnSegment(p, s));
 }
@@ -728,8 +739,8 @@ export function intersectSegmentCircle(s: Segment2, c: Circle2): Point2[] {
  * supporting line and never intersects.
  */
 export function intersectSegments(s1: Segment2, s2: Segment2): Point2 | null {
-  const support1 = lineFrom(s1);
-  const support2 = lineFrom(s2);
+  const support1 = supportingLine(s1);
+  const support2 = supportingLine(s2);
   if (!support1 || !support2) return null;
   const p = intersectLines(support1, support2);
   if (!p) return null; // parallel (or collinear) supporting lines
@@ -754,11 +765,10 @@ export function intersectSegments(s1: Segment2, s2: Segment2): Point2 | null {
  * stays well-defined while its geometry moves through non-intersecting
  * configurations (see the kernel's nonexistent-point semantics).
  *
- * Point lists are ordered by the polar angle on the circle they lie on
- * (counterclockwise from the positive x-direction): for line∩circle the
- * circle's angle; for circle∩circle the *first* circle's angle. So
- * `I[1]` is the first and `I[2]` the second point — the same pair tkz-euclide
- * exposes as \tkzGetFirstPoint/\tkzGetSecondPoint.
+ * Point lists have an order that is stable while the objects move: along
+ * the line or segment for line∩circle, and right before left of the line
+ * between the centers for circle∩circle. (tkz-euclide's own first/second
+ * point follows another rule; the exporter translates.)
  */
 export function intersect(a: unknown, b: unknown): Point2 | Point2[] | null {
   if (isLine(a) && isLine(b)) {
@@ -789,5 +799,22 @@ export function intersect(a: unknown, b: unknown): Point2 | Point2[] | null {
   if (isCircle(a) && isCircle(b)) {
     return intersectCircles(a, b);
   }
-  throw new Error('Intersection: supported for lines, segments and circles');
+  throw new TypeError('Intersection: supported for lines, segments and circles');
+}
+
+/**
+ * The points an indexed `Intersection(a, b)[n]` selects from: like
+ * {@link intersect}, but always a list, and a point that lies off a segment
+ * leaves a `null` in its place. The other point thus keeps its index when a
+ * segment gets too short to reach both.
+ */
+export function intersectionCandidates(a: unknown, b: unknown): (Point2 | null)[] {
+  const [segment, circle] = isSegment(a) ? [a, b] : [b, a];
+  if (isSegment(segment) && isCircle(circle)) {
+    const support = supportingLine(segment);
+    if (!support) return [];
+    return intersectLineCircle(support, circle).map((p) => (pointOnSegment(p, segment) ? p : null));
+  }
+  const result = intersect(a, b);
+  return Array.isArray(result) ? result : [result];
 }

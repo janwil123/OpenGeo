@@ -19,19 +19,24 @@
 /**
  * User-configurable display settings.
  *
- * Currently just display precision, but designed to be extensible with more
+ * Display precision and the right-angle mark; designed to be extensible with more
  * settings later. Stored in localStorage for persistence across sessions.
  */
+
+import type { RightAngleStyle } from 'renderer';
 
 export interface Settings {
   /** Number of decimal places for displayed numbers (default: 2). */
   displayPrecision: number;
+  /** How right angles are marked (default: a small square). */
+  rightAngleStyle: RightAngleStyle;
 }
 
 const STORAGE_KEY = 'opengeo-settings';
 
 const DEFAULT_SETTINGS: Settings = {
   displayPrecision: 2,
+  rightAngleStyle: 'square',
 };
 
 /**

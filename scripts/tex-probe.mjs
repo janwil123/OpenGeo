@@ -30,7 +30,7 @@
  * vocabulary is fixed, so regenerating the bundle after exporter changes
  * keeps everything offline and deterministic.
  *
- * Usage: node scripts/tex-probe.mjs [outfile]   (default: construction.tex)
+ * Usage: node scripts/tex-probe.mjs [outfile] [square|arc-dot]   (default: construction.tex square)
  *
  * Note the ordering: every explicitly labelled object is defined before
  * the intersections, because a bare two-point `Intersection(...)` also
@@ -67,6 +67,7 @@ kernel.define('s3 = Segment(Point(-1, -1), Point(0, 0))');
 // Lines.
 kernel.define('L1 = Line(A, B)');
 kernel.define('L3 = Line(Q, C)');
+kernel.define('L4 = Line(Q, R)');
 
 // Derived lines: through a point of a line and of a segment.
 kernel.define('par = Parallel(L1, Q)');
@@ -86,6 +87,13 @@ kernel.define('rot2 = Rotate(C, A, v)'); // slider-driven angle (inlined)
 kernel.define('ProjA = Projection(P, L1)');
 kernel.define('ProjB = Projection(P, s2)');
 
+// Angle marks: an arc with its value (both orientations, and dragged), and
+// a right angle.
+kernel.define('ang1 = Angle(B, A, C)');
+kernel.define('ang2 = Angle(D, A, C)');
+kernel.setLabelOffset('ang2', { dx: 10, dy: -10 });
+kernel.define('ang3 = Angle(A, B, C)');
+
 // Circles: through a point and by radius.
 kernel.define('c = Circle(A, R)');
 kernel.define('c2 = Circle(B, R2)');
@@ -98,12 +106,13 @@ kernel.define('r = 2.5');
 kernel.define('X = Intersection(L1, L3)'); // line∩line
 kernel.define('Y = Intersection(par, L3)'); // line∩line on a derived line
 kernel.define('U = Intersection(s1, s2)'); // segment∩segment (they share B)
-kernel.define('V = Intersection(L1, c)'); // line∩circle, two points
+kernel.define('V = Intersection(L4, c)'); // line∩circle, two points
+kernel.define('T = Intersection(L1, c)[1]'); // through the center: coordinates
 kernel.define('J = Intersection(c, c2)'); // circle∩circle, two points
 kernel.define('W = Intersection(L3, c)'); // misses the circle: nonexistent
 kernel.define('Z = Intersection(s1, L3)'); // misses the segment: nonexistent
 
 const objects = kernel.listObjects();
 const outfile = process.argv[2] ?? 'construction.tex';
-writeFileSync(outfile, toTkzEuclid(objects));
+writeFileSync(outfile, toTkzEuclid(objects, { rightAngleStyle: process.argv[3] ?? 'square' }));
 console.log(`probe: ${objects.length} objects exported to ${outfile}`);

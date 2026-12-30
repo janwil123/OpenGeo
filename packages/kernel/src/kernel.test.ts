@@ -754,15 +754,15 @@ describe('Kernel', () => {
         `${first.label} = Intersection(L, c)[1]`,
       );
       expect(firstObject.deps).toEqual(['L', 'c']);
-      // Angle order: (3, 0) at 0° comes before (−3, 0) at 180°.
-      expect(asPoint(firstObject.value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      // Along the line: A is in the west, so (−3, 0) comes before (3, 0).
+      expect(asPoint(firstObject.value)).toEqual({ kind: 'point', x: -3, y: 0 });
 
       const second = kernel.getObject(createdLabels[1]);
       expect(second.definition).toBe(
         `${second.label} = Intersection(L, c)[2]`,
       );
       expect(second.deps).toEqual(['L', 'c']);
-      expect(asPoint(second.value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(second.value)).toEqual({ kind: 'point', x: 3, y: 0 });
     });
 
     it('gives an explicit label to the first point', () => {
@@ -800,14 +800,14 @@ describe('Kernel', () => {
     it('supports the indexed form as an ordinary, reactive definition', () => {
       const f = kernel.define('F = Intersection(L, c)[1]');
       expect(f.kind).toBe('point');
-      expect(asPoint(f.value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      expect(asPoint(f.value)).toEqual({ kind: 'point', x: -3, y: 0 });
       expect(f.deps).toEqual(['L', 'c']);
       // Reactive: moving the circle's centre moves the point — the circle
       // is defined through R, so its radius grows to dist((0,1), (3,0)) =
       // √10, and the intersections with y = 0 move to (±3, 0).
       kernel.movePoint('O', 0, 1);
       const moved = asPoint(kernel.getObject('F').value);
-      expect(moved.x).toBeCloseTo(-3); // angle-ordered first point
+      expect(moved.x).toBeCloseTo(-3); // still the first point from A to B
       expect(moved.y).toBeCloseTo(0);
       expect(Math.hypot(moved.x, moved.y - 1)).toBeCloseTo(Math.sqrt(10));
     });
@@ -861,8 +861,8 @@ describe('Kernel', () => {
     it('disappears when the line moves out of the circle and reappears when it moves back', () => {
       kernel.define('F = Intersection(L, c)[1]');
       kernel.define('G = Intersection(L, c)[2]');
-      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: 3, y: 0 });
-      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: 3, y: 0 });
 
       // Drag the line up, out of the circle: the points become nonexistent.
       // The move must not throw — the old behaviour (mathjs "index out of
@@ -875,8 +875,8 @@ describe('Kernel', () => {
       // …and back down into the circle: the points reappear.
       kernel.movePoint('A', -5, 0);
       kernel.movePoint('B', 5, 0);
-      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: 3, y: 0 });
-      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: 3, y: 0 });
     });
 
     it('keeps the second candidate nonexistent while the line is tangent', () => {
@@ -892,7 +892,7 @@ describe('Kernel', () => {
       kernel.movePoint('T1', -2, 0);
       kernel.movePoint('T2', 2, 0);
       expect(isPoint(kernel.getObject('G').value)).toBe(true);
-      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: 3, y: 0 });
     });
 
     it('makes a line∩line point nonexistent when the lines turn parallel, and back', () => {
@@ -940,8 +940,9 @@ describe('Kernel', () => {
       const l3 = kernel.define('L3 = Line(F, B)');
       expect(l3.kind).toBe('line');
       expect(l3.value).toBeNull();
-      // An expression without a vocabulary head cannot be planned — it throws.
-      expect(() => kernel.define('Q = 2 * F.x + 1')).toThrow(/does not exist/i);
+      expect(kernel.define('Q = 2 * F.x + 1')).toMatchObject({ kind: 'number', value: null });
+      expect(kernel.define('R9 = Rotate(F, B, 90)')).toMatchObject({ kind: 'point', value: null });
+      expect(kernel.define('L9 = Bisector(F, B, P9)')).toMatchObject({ kind: 'line', value: null });
 
       // When the intersection appears, the dependents spring to life.
       kernel.movePoint('P9', 0, 1);
@@ -984,13 +985,14 @@ describe('Kernel', () => {
       kernel.define('F = Intersection(s, c)[1]');
       kernel.define('G = Intersection(s, c)[2]');
       // The supporting line y = 0 meets the circle at (±3, 0); only (3, 0)
-      // lies on the segment — the segment acts as a line, filtered to itself.
-      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: 3, y: 0 });
-      expect(kernel.getObject('G').value).toBeNull();
+      // lies on the segment. It is the second point from S1 to S2, and keeps
+      // that number although the first one does not exist.
+      expect(kernel.getObject('F').value).toBeNull();
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: 3, y: 0 });
       // Extend the segment over the whole circle: both points appear.
       kernel.movePoint('S1', -5, 0);
-      expect(isPoint(kernel.getObject('G').value)).toBe(true);
-      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('F').value)).toEqual({ kind: 'point', x: -3, y: 0 });
+      expect(asPoint(kernel.getObject('G').value)).toEqual({ kind: 'point', x: 3, y: 0 });
     });
 
     it('intersects a segment with a line: the meeting point must lie on the segment', () => {
@@ -1678,6 +1680,107 @@ describe('Kernel', () => {
     it('rejects invalid point coordinates in CAS expressions', () => {
       kernel.define('A = Point(1, 2)');
       expect(() => kernel.define('g(x) = Derivative(A.z + x)')).toThrow(/coordinate/i);
+    });
+  });
+
+  describe('degenerate geometry while moving', () => {
+    it('makes the object nonexistent until the geometry recovers', () => {
+      for (const d of ['A = Point(0, 0)', 'B = Point(4, 0)', 'C = Point(1, 3)']) kernel.define(d);
+      for (const d of ['c = Circle(A, B, C)', 'q = Area(c)', 'N = Midpoint(B, C)']) kernel.define(d);
+      let notified = 0;
+      kernel.subscribe(() => notified++);
+      kernel.movePoint('C', 2, 0);
+      expect(notified).toBe(1);
+      expect(kernel.getObject('c').value).toBeNull();
+      expect(kernel.getObject('q').value).toBeNull();
+      expect(asPoint(kernel.getObject('N').value)).toEqual({ kind: 'point', x: 3, y: 0 });
+      kernel.movePoint('C', 2, 2);
+      expect(kernel.getObject('q').value).toBeCloseTo(4 * Math.PI);
+    });
+
+    it('still rejects typing a degenerate definition', () => {
+      kernel.define('A = Point(1, 1)');
+      expect(() => kernel.define('Line(A, A)')).toThrow(/distinct/);
+    });
+
+    it('rolls back a redefinition that a dependent cannot follow', () => {
+      for (const d of ['A = Point(0, 0)', 'B = Point(4, 0)', 'C = Point(1, 3)', 'l = Line(A, B)', 'M = Midpoint(A, C)'])
+        kernel.define(d);
+      kernel.undo();
+      kernel.undo();
+      const before = JSON.stringify(kernel.listObjects());
+      kernel.define('M = Midpoint(A, C)');
+      kernel.undo();
+      expect(JSON.stringify(kernel.listObjects())).toBe(before);
+      kernel.define('M = Midpoint(A, C)');
+      const state = JSON.stringify(kernel.listObjects());
+      expect(() => kernel.update('C', 'C = Line(A, B)')).toThrow(/"M" depends on this object/);
+      expect(JSON.stringify(kernel.listObjects())).toBe(state);
+      kernel.undo(); // undoes the definition of M, not the failed update
+      expect(kernel.hasObject('M')).toBe(false);
+      expect(kernel.hasObject('C')).toBe(true);
+    });
+  });
+
+  describe('renaming and property names', () => {
+    it('does not touch the coordinates of a point when renaming an object x', () => {
+      for (const d of ['A = Point(2, 3)', 'x = 5', 's = A.x + x', 'f(t) = Derivative(A.x * t + x * t)'])
+        kernel.define(d);
+      kernel.rename('x', 'k');
+      expect(kernel.getObject('s').rhs).toBe('A.x + k');
+      kernel.movePoint('A', 1, 1);
+      expect(kernel.getObject('s').value).toBe(6);
+      expect(kernel.evalFunction('f', 0)).toBe(6);
+    });
+
+    it('refuses a name that already means something else in a definition', () => {
+      for (const d of ['a = 2', 'f(x) = a * x', 'y = e + 1']) kernel.define(d);
+      expect(() => kernel.rename('a', 'x')).toThrow(/already has a meaning/);
+      expect(() => kernel.rename('a', 'e')).toThrow(/already has a meaning/);
+      expect(kernel.rename('a', 'b').label).toBe('b');
+    });
+  });
+
+  describe('intersection points keep their identity', () => {
+    beforeEach(() => {
+      for (const d of ['O = Point(0, 0)', 'R = Point(2, 0)', 'c = Circle(O, R)']) kernel.define(d);
+    });
+
+    it('while a line moves all the way around the circle', () => {
+      for (const d of ['A = Point(-3, 1)', 'B = Point(3, 1)', 'l = Line(A, B)', 'P = Intersection(l, c)[1]'])
+        kernel.define(d);
+      let previous = asPoint(kernel.getObject('P').value);
+      expect(previous.x).toBeLessThan(0); // first in the direction from A to B
+      for (let degrees = 0; degrees <= 720; degrees++) {
+        const t = (degrees * Math.PI) / 180;
+        kernel.movePoint('A', -3 * Math.cos(t), -3 * Math.sin(t));
+        kernel.movePoint('B', 3 * Math.cos(t), 3 * Math.sin(t));
+        const p = asPoint(kernel.getObject('P').value);
+        if (degrees > 0) expect(Math.hypot(p.x - previous.x, p.y - previous.y)).toBeLessThan(0.1);
+        previous = p;
+      }
+    });
+
+    it('while one circle travels around the other', () => {
+      for (const d of ['C = Point(3, 0)', 'd = Circle(C, 2)', 'P = Intersection(c, d)[1]'])
+        kernel.define(d);
+      let previous = asPoint(kernel.getObject('P').value);
+      for (let degrees = 1; degrees <= 360; degrees++) {
+        const t = (degrees * Math.PI) / 180;
+        kernel.movePoint('C', 3 * Math.cos(t), 3 * Math.sin(t));
+        const p = asPoint(kernel.getObject('P').value);
+        expect(Math.hypot(p.x - previous.x, p.y - previous.y)).toBeLessThan(0.1);
+        previous = p;
+      }
+    });
+
+    it('while a segment gets too short for one of them', () => {
+      for (const d of ['A = Point(-3, 1)', 'B = Point(3, 1)', 's = Segment(A, B)', 'P = Intersection(s, c)'])
+        kernel.define(d);
+      const other = kernel.listObjects().at(-1)!.label;
+      kernel.movePoint('A', 0, 1);
+      expect(kernel.getObject('P').value).toBeNull();
+      expect(asPoint(kernel.getObject(other).value).x).toBeCloseTo(Math.sqrt(3));
     });
   });
 });

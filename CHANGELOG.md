@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Right-angle marks** — a measured angle of 90° gets the standard mark
+  instead of an arc with its value: a small square, or an arc with a dot,
+  selectable in the settings (⚙).
+- **Angle marks in the tkz-euclide export** — measured angles used to be left
+  out; they are now drawn as on the canvas, with the same size, value and
+  right-angle style.
+
+### Changed
+
+- **Order of intersection points** — `Intersection(a, b)[1]` and `[2]` were
+  numbered by their angle on the circle, so a small drag could swap them.
+  They now follow the line from its first point to its second; for two
+  circles, first the point to the right of the line between the centers.
+  When a segment reaches only one of the points, that one keeps its number.
+  Saved files carry a `# format 2` line; older files are converted on
+  loading. (Hand-written files without that line count as old ones.)
+
+### Fixed
+
+- **Saved files that could not be opened again** — after renaming a point
+  used in `|AB|`; after renaming or deleting auto-labelled objects; after
+  redefining an object in terms of a newer one; and while an intersection
+  was missing or the geometry was degenerate.
+- **Dragging through degenerate positions** — e.g. a circle's third point
+  into line with the other two left the construction half-updated. The
+  circle now disappears until the geometry recovers.
+- **Redefinitions are all-or-nothing** — one that a dependent object cannot
+  follow is refused without changing anything.
+- **Renaming** — renaming an object `x` also rewrote coordinates (`A.x`),
+  and renaming to a function's variable changed the function's meaning; the
+  latter is now refused.
+- **Line∩circle in the tkz-euclide export** — could draw the wrong one of
+  the two points for segments, parallels, perpendiculars and bisectors, and
+  (now exported as coordinates) for lines through the circle's center.
+- **Hidden objects** — no longer attract clicks of the construction tools,
+  and are no longer drawn in the tkz-euclide export.
+
 ## [0.1.12] - 2026-12-30
 
 ### Security

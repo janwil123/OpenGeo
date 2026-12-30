@@ -21,8 +21,7 @@
  *
  * The format is deliberately simple and human-readable: every non-comment
  * line is a kernel definition command (`A = Point(1, 2)`,
- * `M = Midpoint(A, B)`, `f(x) = x^2`, `g(x) = Derivative(f)`, ...), in
- * creation order. A file is therefore a construction script that can be
+ * `M = Midpoint(A, B)`, `f(x) = x^2`, `g(x) = Derivative(f)`, ...). A file is therefore a construction script that can be
  * read, edited and replayed with {@link loadConstruction} — or by hand
  * through the input bar.
  *
@@ -33,9 +32,14 @@
  *   from their *current* value the same way (`Label = Slider(v, min, max,
  *   step)`), so a dragged slider survives save/load.
  * - Everything else (dependent points, lines, circles, functions, CAS
- *   objects, numbers) is written as its stored definition; replaying in
- *   creation order re-derives the same auto-labels and recomputes the same
- *   values.
+ *   objects, numbers) is written as its stored definition, always with its
+ *   label: an auto label derived again on replay could be a different one.
+ *
+ * Objects are written in creation order, but after the ones they depend on.
+ *
+ * `# format 2` marks the order of `Intersection(a, b)[n]` points (see
+ * geometry.ts). Files without it number them by their angle on the circle;
+ * {@link loadConstruction} converts those.
  *
  * Labels the user has dragged away from their default position are stored
  * as `# labelOffset <label> <dx> <dy>` directive lines after the object's
@@ -45,14 +49,18 @@
  */
 
 import { formatNumber } from './format.js';
+import { isCircle } from './geometry.js';
+import { inDependencyOrder } from './graph.js';
 import { Kernel } from './kernel.js';
-import type { GeoObject, Point2 } from './types.js';
+import { parseDefinition } from './parser.js';
+import type { FunctionValue, GeoObject, Point2 } from './types.js';
 
 /** Header written at the top of every saved file. */
 const FILE_HEADER = [
   '# OpenGeo — construction file',
   '# One definition per line; lines starting with # are comments.',
   '# Reload with loadConstruction(kernel, text) or the Open button.',
+  '# format 2',
 ].join('\n');
 
 /**
@@ -66,7 +74,7 @@ const FILE_HEADER = [
  */
 export function serializeConstruction(kernel: Kernel): string {
   const lines: string[] = [];
-  for (const object of kernel.listObjects()) {
+  for (const object of inDependencyOrder(kernel.listObjects())) {
     lines.push(definitionFor(object));
     if (object.labelOffset) {
       lines.push(
@@ -105,7 +113,23 @@ function definitionFor(object: GeoObject): string {
   }
   // Definitions never contain newlines in practice; collapse whitespace
   // defensively so one object always occupies exactly one line.
-  return object.definition.replace(/\s*\n\s*/g, ' ');
+  return labelledDefinition(object).replace(/\s*\n\s*/g, ' ');
+}
+
+/**
+ * The definition as the user wrote it, with the object's label — or, should
+ * that text not reproduce the object, one built from the expression that the
+ * kernel evaluates.
+ */
+function labelledDefinition(object: GeoObject): string {
+  const { definition, label, rhs } = object;
+  const parsed = parseDefinition(definition);
+  if (parsed.rhs === rhs && parsed.label === label) return definition;
+  if (parsed.rhs === rhs && parsed.label === null) return `${label} = ${definition}`;
+  if (object.kind === 'function') {
+    return `${label}(${(object.value as FunctionValue).variable}) = ${rhs}`;
+  }
+  return `${label} = ${rhs}`;
 }
 
 /**
@@ -196,6 +220,34 @@ export function parseHidden(text: string): string[] {
   return labels;
 }
 
+/** The file's format version (1 when it has no `# format` line). */
+function parseFormat(text: string): number {
+  return Number(/^#\s*format\s+(\d+)\s*$/m.exec(text)?.[1] ?? 1);
+}
+
+/**
+ * Format 1 numbered the points of `Intersection(a, b)[n]` by their angle on
+ * the circle (the first one, for two circles), counting only points on the
+ * segment. Returns the definition of the same point in today's numbering,
+ * or null when it does not change. While the objects do not meet there is
+ * nothing to compare, and the number stays.
+ */
+function convertIntersection(kernel: Kernel, object: GeoObject): string | null {
+  const match = /^Intersection\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)\s*\[\s*([12])\s*\]$/.exec(object.rhs);
+  if (!match) return null;
+  const [, a, b, n] = match;
+  const circle = [a, b].map((label) => kernel.getObject(label).value).find(isCircle);
+  if (!circle || object.deps.some((dep) => kernel.getObject(dep).value === null)) return null;
+
+  const candidates = kernel.evaluate(`IntersectionCandidates(${a}, ${b})`) as (Point2 | null)[];
+  const angle = (p: Point2) => Math.atan2(p.y - circle.center.y, p.x - circle.center.x);
+  const byAngle = candidates.filter((p) => p !== null).sort((p, q) => angle(p) - angle(q));
+  if (byAngle.length === 0) return null;
+  const first = candidates.indexOf(byAngle[0]);
+  const index = n === '1' ? first : 1 - first;
+  return index === Number(n) - 1 ? null : `${object.label} = Intersection(${a}, ${b})[${index + 1}]`;
+}
+
 /**
  * Load a construction file into `kernel`, replacing its contents.
  *
@@ -213,8 +265,16 @@ export function loadConstruction(kernel: Kernel, text: string): number {
   // Validate first (syntax, labels, geometry, dependency order, label
   // offsets, text anchors, hidden flags) without touching the target kernel.
   const scratch = new Kernel();
-  for (const definition of definitions) {
-    scratch.define(definition);
+  const convert = parseFormat(text) < 2;
+  for (const [i, definition] of definitions.entries()) {
+    const object = scratch.define(definition, { allowDegenerate: true });
+    // (A bare `Intersection(a, b)` has no number to convert.)
+    const isIndexed = parseDefinition(definition).rhs === object.rhs;
+    const converted = convert && isIndexed ? convertIntersection(scratch, object) : null;
+    if (converted !== null) {
+      scratch.update(object.id, converted);
+      definitions[i] = converted;
+    }
   }
   for (const offset of offsets) {
     scratch.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });
@@ -229,7 +289,7 @@ export function loadConstruction(kernel: Kernel, text: string): number {
   kernel.beginTransaction();
   kernel.clear();
   for (const definition of definitions) {
-    kernel.define(definition);
+    kernel.define(definition, { allowDegenerate: true });
   }
   for (const offset of offsets) {
     kernel.setLabelOffset(offset.label, { dx: offset.dx, dy: offset.dy });

@@ -22,9 +22,11 @@
  *
  * - `viewport.ts` — camera math: world ↔ screen, zoom/pan, adaptive grid
  * - `scene.ts` — object → primitive rendering, line clipping, function sampling
+ * - `angleMark.ts` — the angle mark both outputs share
  * - `tkz.ts` — construction export as tkz-euclide (LaTeX/TikZ) code
  */
 
+export type { RightAngleStyle } from './angleMark.js';
 export * from './viewport.js';
 export * from './scene.js';
 export * from './tkz.js';

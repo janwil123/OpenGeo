@@ -19,7 +19,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Kernel } from './kernel.js';
 import { loadConstruction, parseConstruction, serializeConstruction } from './serialize.js';
-import type { Circle2, Line2, Point2 } from './types.js';
+import type { Circle2, GeoObject, Line2, Point2 } from './types.js';
 
 function asPoint(value: unknown): Point2 {
   const p = value as Point2;
@@ -167,7 +167,7 @@ describe('serialize / load', () => {
       expect(loadedBox?.label).toBe(box.label);
       expect(loadedBox?.value).toBeCloseTo(5);
       expect(loadedBox?.textAnchor).toEqual({ x: 1.5, y: -2.25 });
-      expect(loadedBox?.definition).toBe('|AB|');
+      expect(loadedBox?.definition).toBe(`${box.label} = |AB|`);
     });
 
     it('rejects a # textAnchor directive for a non-number object', () => {
@@ -306,5 +306,110 @@ describe('serialize / load', () => {
     const file = 'x = 1 # hi\r\\input{evil}\n';
     expect(() => loadConstruction(kernel, file)).toThrow('control character');
     expect(kernel.hasObject('A')).toBe(true); // the target is untouched
+  });
+
+  describe('constructions that used to be saved in a form that did not load', () => {
+    const build = (...definitions: string[]) => definitions.forEach((d) => kernel.define(d));
+    const reload = (): Kernel => {
+      const loaded = new Kernel();
+      loadConstruction(loaded, serializeConstruction(kernel));
+      // (A free point is saved with its current coordinates.)
+      const isFree = (o: GeoObject) => o.kind === 'point' && o.deps.length === 0;
+      const state = (k: Kernel) =>
+        Object.fromEntries(
+          k.listObjects().map((o) => [o.label, [o.kind, o.value, isFree(o) ? null : o.rhs]]),
+        );
+      expect(state(loaded)).toEqual(state(kernel));
+      return loaded;
+    };
+
+    it('a renamed point in pipe notation', () => {
+      build('A = Point(0, 0)', 'B = Point(3, 4)', 'd = |AB|', 'x = 2 * |AB| + A.x');
+      kernel.rename('A', 'P');
+      expect(kernel.getObject('d').definition).toBe('d = |PB|');
+      kernel.rename('P', 'P1');
+      expect(kernel.getObject('x').definition).toBe('x = 2 * Distance(P1, B) + P1.x');
+      reload().movePoint('P1', 3, 0);
+    });
+
+    it('a segment renamed to two capitals, which pipes would read as two points', () => {
+      build('A = Point(0, 0)', 'B = Point(3, 4)', 's = Segment(A, B)', 'd = |s|');
+      kernel.rename('s', 'AB');
+      expect(kernel.getObject('d').definition).toBe('d = Distance(AB)');
+      reload();
+    });
+
+    it('auto-labelled objects after a rename or a deletion', () => {
+      build('A = Point(0, 0)', 'B = Point(3, 4)', 'C = Point(5, 0)', 'Line(A, B)', 'Line(B, C)');
+      build('Foot(b, 1, 1)');
+      kernel.removeObject('a');
+      reload();
+      kernel.rename('b', 'L');
+      reload();
+    });
+
+    it('an object redefined in terms of a newer one', () => {
+      build('A = Point(0, 0)', 'M = Point(2, 2)', 'N = Midpoint(A, M)', 'C = Point(5, 1)');
+      kernel.update('M', 'M = Midpoint(A, C)');
+      reload();
+    });
+
+    it('expressions over a missing intersection', () => {
+      build('A = Point(0, 0)', 'B = Point(1, 0)', 'C = Point(0, 1)', 'D = Point(1, 2)');
+      build('s = Line(A, B)', 't = Line(C, D)', 'X = Intersection(s, t)');
+      build('y = X.x + 1', 'R = Rotate(X, A, 90)', 'f(x) = X.x * x');
+      kernel.movePoint('D', 1, 1);
+      const loaded = reload();
+      loaded.movePoint('D', 1, 2);
+      expect(loaded.getObject('y').value).toBe(0);
+    });
+
+    it('degenerate geometry', () => {
+      build('A = Point(0, 0)', 'B = Point(4, 0)', 'C = Point(1, 3)');
+      build('c = Circle(A, B, C)', 'q = Area(c) / 2', 'l = Line(A, C)', 'r = sqrt(C.y)');
+      kernel.movePoint('C', 0, 0);
+      const loaded = reload();
+      expect(loaded.getObject('l').value).toBeNull();
+      loaded.movePoint('C', 1, -3);
+      expect(loaded.getObject('q').value).toBeCloseTo((Math.PI * 5) / 2);
+      expect(loaded.getObject('r').value).toBeNull(); // the root of −3
+    });
+
+    it('still rejects a definition with wrong arguments', () => {
+      expect(() =>
+        loadConstruction(kernel, 'A = Point(1, 2)\nB = Point(3, 4)\nl = Line(A, B)\nm = Line(A, l)'),
+      ).toThrow(/expected a point/);
+    });
+  });
+
+  describe('files from before `# format 2`', () => {
+    // The points of an intersection were numbered by angle on the circle.
+    const objects = ['O = Point(0, 0)', 'R = Point(2, 0)', 'c = Circle(O, R)'];
+    const load = (...lines: string[]): Kernel => {
+      const loaded = new Kernel();
+      loadConstruction(loaded, [...objects, ...lines].join('\n'));
+      return loaded;
+    };
+
+    it('keeps every point where it was', () => {
+      const line = ['A = Point(-3, 0)', 'B = Point(3, 0)', 'l = Line(A, B)'];
+      const loaded = load(...line, 'P = Intersection(l, c)[1]', 'Q = Intersection(l, c)[2]');
+      expect(asPoint(loaded.getObject('P').value).x).toBeCloseTo(2);
+      expect(asPoint(loaded.getObject('Q').value).x).toBeCloseTo(-2);
+      expect(loaded.getObject('P').definition).toBe('P = Intersection(l, c)[2]');
+      const text = serializeConstruction(loaded);
+      const again = new Kernel();
+      loadConstruction(again, text);
+      expect(serializeConstruction(again)).toBe(text);
+    });
+
+    it('converts a segment that reaches only one of the points', () => {
+      const segment = ['A = Point(0, 0)', 'B = Point(3, 0)', 's = Segment(A, B)'];
+      const loaded = load(...segment, 'P = Intersection(s, c)[1]', 'Q = Intersection(s, c)[2]');
+      expect(asPoint(loaded.getObject('P').value).x).toBeCloseTo(2);
+      expect(loaded.getObject('Q').value).toBeNull();
+      loaded.movePoint('A', -3, 0);
+      expect(asPoint(loaded.getObject('Q').value).x).toBeCloseTo(-2);
+    });
   });
 });

@@ -37,6 +37,7 @@ import {
   foot,
   incenter,
   intersect,
+  intersectionCandidates,
   lineThrough,
   midpoint,
   parallel,
@@ -47,31 +48,9 @@ import {
   segment,
   slope,
 } from './geometry.js';
+import type { ObjectKind } from './types.js';
 
 const math = create(all);
-
-/** Names reserved for the geometric vocabulary; cannot be used as labels. */
-export const GEOMETRY_FUNCTIONS = [
-  'Point',
-  'Line',
-  'Segment',
-  'Circle',
-  'Midpoint',
-  'Distance',
-  'Slope',
-  'Angle',
-  'Area',
-  'Foot',
-  'Parallel',
-  'Perpendicular',
-  'Bisector',
-  'Incenter',
-  'Circumcenter',
-  'Projection',
-  'Intersection',
-  'Slider',
-  'Rotate',
-] as const;
 
 /**
  * `Slider(value, min, max, step)` evaluates to its value — the kernel
@@ -90,27 +69,42 @@ function sliderValue(...args: unknown[]): number {
   return args[0] as number;
 }
 
+/**
+ * The geometric vocabulary: every function of the input language with the
+ * kind of object it produces. This is the one place to register a new
+ * function. (`Intersection` with a circle produces up to two points; see
+ * {@link resultKind}.)
+ */
+const VOCABULARY = {
+  Point: { fn: point, kind: 'point' },
+  Line: { fn: lineThrough, kind: 'line' },
+  Segment: { fn: segment, kind: 'segment' },
+  Circle: { fn: circle, kind: 'circle' },
+  Midpoint: { fn: midpoint, kind: 'point' },
+  Distance: { fn: distance, kind: 'number' },
+  Slope: { fn: slope, kind: 'number' },
+  Angle: { fn: angle, kind: 'number' },
+  Area: { fn: area, kind: 'number' },
+  Foot: { fn: foot, kind: 'point' },
+  Parallel: { fn: parallel, kind: 'line' },
+  Perpendicular: { fn: perpendicular, kind: 'line' },
+  Bisector: { fn: bisector, kind: 'line' },
+  Incenter: { fn: incenter, kind: 'point' },
+  Circumcenter: { fn: circumcenter, kind: 'point' },
+  Projection: { fn: projection, kind: 'point' },
+  Intersection: { fn: intersect, kind: 'point' },
+  Slider: { fn: sliderValue, kind: 'number' },
+  Rotate: { fn: rotate, kind: 'point' },
+} as const satisfies Record<string, { fn: unknown; kind: ObjectKind }>;
+
+/** Names reserved for the geometric vocabulary; cannot be used as labels. */
+export const GEOMETRY_FUNCTIONS = Object.keys(VOCABULARY) as (keyof typeof VOCABULARY)[];
+
 math.import(
   {
-    Point: point,
-    Line: lineThrough,
-    Segment: segment,
-    Circle: circle,
-    Midpoint: midpoint,
-    Distance: distance,
-    Slope: slope,
-    Angle: angle,
-    Area: area,
-    Foot: foot,
-    Parallel: parallel,
-    Perpendicular: perpendicular,
-    Bisector: bisector,
-    Incenter: incenter,
-    Circumcenter: circumcenter,
-    Projection: projection,
-    Intersection: intersect,
-    Slider: sliderValue,
-    Rotate: rotate,
+    ...Object.fromEntries(Object.entries(VOCABULARY).map(([name, { fn }]) => [name, fn])),
+    // Internal: what the kernel evaluates for `Intersection(a, b)[n]`.
+    IntersectionCandidates: intersectionCandidates,
   },
   { override: true },
 );
@@ -225,6 +219,35 @@ export function desugarPipes(expression: string): string {
 }
 
 /**
+ * Replace every reference to the object `oldLabel` in a definition or
+ * expression. Property names stay (`A.x` does not refer to an object `x`),
+ * and so does the pipe notation where the new name still fits it:
+ * `|AB|` becomes `|PB|` for `P`, but `Distance(P1, B)` for `P1`.
+ */
+export function renameReferences(text: string, oldLabel: string, newLabel: string): string {
+  // Plain `\b` would not do: Greek letters are not `\w` characters. Labels
+  // contain no regex-special characters, so no escaping is needed.
+  const reference = new RegExp(
+    `(?<![${LABEL_BODY}]|\\.\\s*)${oldLabel}(?![${LABEL_BODY}])`,
+    'g',
+  );
+  const rename = (part: string): string => part.replace(reference, newLabel);
+
+  let result = '';
+  let end = 0;
+  for (const match of text.matchAll(PIPES_PATTERN)) {
+    result += rename(text.slice(end, match.index));
+    end = match.index + match[0].length;
+    const before = desugarPipes(match[0]);
+    const after = rename(before);
+    const pipes = `|${after.slice('Distance('.length, -1).replace(', ', '')}|`;
+    if (after === before) result += match[0];
+    else result += LABEL_PATTERN.test(pipes.slice(1, -1)) && desugarPipes(pipes) === after ? pipes : after;
+  }
+  return result + rename(text.slice(end));
+}
+
+/**
  * Validate a user-chosen label: syntax and reserved-name rules. Shared by
  * the definition parser and the kernel's rename command.
  */
@@ -318,6 +341,49 @@ const JS_LITERALS = new Set(['true', 'false', 'null', 'undefined']);
 
 function isMathjsName(name: string): boolean {
   return JS_LITERALS.has(name) || Object.prototype.hasOwnProperty.call(math, name);
+}
+
+/** The parts of a mathjs syntax node that {@link resultKind} looks at. */
+interface SyntaxNode {
+  type: string;
+  name?: string;
+  fn?: { name?: string };
+  args?: SyntaxNode[];
+  content?: SyntaxNode;
+  object?: SyntaxNode;
+  index?: { isObjectProperty(): boolean };
+}
+
+/**
+ * The kind of object an expression produces, from its syntax alone — for
+ * definitions that cannot be evaluated because something they depend on does
+ * not exist at the moment. `kindOf` gives the kind of an object by label.
+ */
+export function resultKind(
+  expression: string,
+  kindOf: (label: string) => ObjectKind | undefined,
+): ObjectKind {
+  const visit = (node: SyntaxNode | undefined): ObjectKind => {
+    switch (node?.type) {
+      case 'ParenthesisNode':
+        return visit(node.content);
+      case 'SymbolNode':
+        return kindOf(node.name ?? '') ?? 'number';
+      case 'AccessorNode': // `A.x` is a number, `I[1]` a point
+        return node.index?.isObjectProperty() ? 'number' : 'point';
+      case 'FunctionNode': {
+        const name = node.fn?.name ?? '';
+        if (!Object.hasOwn(VOCABULARY, name)) return 'number';
+        if (name === 'Intersection' && node.args?.some((arg) => visit(arg) === 'circle')) {
+          return 'points';
+        }
+        return VOCABULARY[name as keyof typeof VOCABULARY].kind;
+      }
+      default:
+        return 'number';
+    }
+  };
+  return visit(math.parse(expression) as unknown as SyntaxNode);
 }
 
 function collectSymbols(node: unknown, out: Set<string>): void {

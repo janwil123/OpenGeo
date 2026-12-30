@@ -21,6 +21,7 @@ import { toTkzEuclid } from 'renderer';
 import { compileTex } from '../compileClient';
 import { downloadTextFile } from '../download';
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
+import { settingsStore } from '../settingsStore';
 import { PdfPreview } from './PdfPreview';
 
 /** How many compiled results are kept around (source → PDF). */
@@ -50,26 +51,25 @@ export function TkzPreview({
   const [open, setOpen] = useState(true);
   const [view, setView] = useState<'preview' | 'source'>('preview');
   const version = useSyncExternalStore(subscribeKernel, getKernelVersion);
+  const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSettings);
+  const exportSource = () =>
+    toTkzEuclid(kernel.listObjects(), {
+      viewportScale: viewportScaleRef.current,
+      measurementPrecision: settings.displayPrecision,
+      rightAngleStyle: settings.rightAngleStyle,
+    });
 
   // Recompute the export with a short debounce so that dragging or typing
   // does not run the exporter on every frame; the pane settles ~250 ms
   // after the last change. The current viewport scale is read at recompute
   // time, so dragged-label offsets are world-faithful at the zoom the user
   // is working at.
-  const [source, setSource] = useState(() =>
-    toTkzEuclid(kernel.listObjects(), { viewportScale: viewportScaleRef.current }),
-  );
+  const [source, setSource] = useState(exportSource);
   useEffect(() => {
-    const timer = setTimeout(
-      () =>
-        setSource(
-          toTkzEuclid(kernel.listObjects(), { viewportScale: viewportScaleRef.current }),
-        ),
-      250,
-    );
+    const timer = setTimeout(() => setSource(exportSource()), 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version]);
+  }, [version, settings]);
 
   // Compilation state, with a small source → PDF cache.
   const [pdf, setPdf] = useState<Uint8Array | null>(null);

@@ -765,14 +765,15 @@ export function Canvas({
 
   // Scene (re)rendering: the version counter is the kernel-change signal.
   const grid = useMemo(() => buildGrid(viewport, size), [viewport, size]);
-  const settings = settingsStore.getSettings();
+  const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSettings);
   const rendered = useMemo(
     () =>
       renderObjects(kernel.listObjects(), viewport, size, {
         evalFunction: (object, x) => kernel.evalFunction(object.id, x) as number,
         measurementPrecision: settings.displayPrecision,
+        rightAngleStyle: settings.rightAngleStyle,
       }),
-    [version, viewport, size, settings.displayPrecision],
+    [version, viewport, size, settings.displayPrecision, settings.rightAngleStyle],
   );
 
   // Ids of points the select tool can grab: free points, and points
@@ -789,6 +790,10 @@ export function Canvas({
 
   // --- tool helpers ---------------------------------------------------------
 
+  /** The objects that are on the canvas: neither hidden nor nonexistent. */
+  const objectsOnCanvas = (): GeoObject[] =>
+    kernel.listObjects().filter((object) => !object.hidden && object.value !== null);
+
   /**
    * Nearest existing point within the snap radius. Returns an expression
    * reference: a plain label for points, or `Label[i]` (1-based, mathjs
@@ -797,11 +802,8 @@ export function Canvas({
   const snapPoint = (screen: ScreenPoint): string | null => {
     let bestRef: string | null = null;
     let bestDist = SNAP_RADIUS_PX;
-    for (const object of kernel.listObjects()) {
+    for (const object of objectsOnCanvas()) {
       if (object.kind === 'point') {
-        // A nonexistent point (its intersection is empty) is not on the
-        // canvas: nothing to snap to.
-        if (object.value === null) continue;
         const s = worldToScreen(object.value as Point2, viewport, size);
         const d = Math.hypot(s.x - screen.x, s.y - screen.y);
         if (d <= bestDist) {
@@ -840,9 +842,8 @@ export function Canvas({
     const maxDist = radius / viewport.scale;
     let best: GeoObject | null = null;
     let bestDist = maxDist;
-    for (const object of kernel.listObjects()) {
+    for (const object of objectsOnCanvas()) {
       let distance = Infinity;
-      if (object.value === null) continue; // nonexistent: not on the canvas
       if (object.kind === 'line') {
         if (!kinds.includes('line')) continue;
         const l = object.value as Line2;
@@ -1374,14 +1375,8 @@ export function Canvas({
   const nearestPointWithin = (screen: ScreenPoint, radius: number, movableOnly = true): GeoObject | null => {
     let best: GeoObject | null = null;
     let bestDist = radius;
-    for (const object of kernel.listObjects()) {
+    for (const object of objectsOnCanvas()) {
       if (object.kind !== 'point') continue;
-      // Hidden points are not part of the canvas: no dragging, no snapping,
-      // no right-click target — they are managed from the algebra pane.
-      if (object.hidden) continue;
-      // Nonexistent points (their intersection is empty) are not on the
-      // canvas either — same rules as hidden points.
-      if (object.value === null) continue;
       if (movableOnly && object.deps.length > 0 && !kernel.canMoveAlong(object)) continue;
       const s = worldToScreen(object.value as Point2, viewport, size);
       const d = Math.hypot(s.x - screen.x, s.y - screen.y);
@@ -1410,9 +1405,8 @@ export function Canvas({
     const world = screenToWorld(screen, viewport, size);
     let best: GeoObject | null = null;
     let bestDist = radius / viewport.scale;
-    for (const object of kernel.listObjects()) {
+    for (const object of objectsOnCanvas()) {
       if (object.kind !== 'circle') continue;
-      if (object.value === null) continue;
       const c = object.value as Circle2;
       const distance = Math.abs(Math.hypot(world.x - c.center.x, world.y - c.center.y) - c.radius);
       if (distance <= bestDist) {
@@ -1432,9 +1426,8 @@ export function Canvas({
     const world = screenToWorld(screen, viewport, size);
     const maxDist = radius / viewport.scale;
     const found: { object: GeoObject; distance: number }[] = [];
-    for (const object of kernel.listObjects()) {
+    for (const object of objectsOnCanvas()) {
       if (object.kind !== 'line') continue;
-      if (object.value === null) continue; // nonexistent: not on the canvas
       const l = object.value as Line2;
       const norm = Math.hypot(l.a, l.b);
       if (norm === 0) continue;
@@ -2340,6 +2333,7 @@ function hitShapes(primitives: Primitive[]) {
           />
         );
       case 'polyline':
+        if (primitive.passive) return null;
         return (
           <polyline
             key={`hit${i}`}
@@ -2365,6 +2359,7 @@ function hitShapes(primitives: Primitive[]) {
           />
         );
       case 'dot':
+        if (primitive.passive) return null;
         return (
           <circle
             key={`hit${i}`}

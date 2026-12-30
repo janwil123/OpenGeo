@@ -82,11 +82,12 @@ points, `i`, `o` for curves.
   get auto labels); each is defined as `Intersection(a, b)[n]`, so the
   points can be referenced, moved and deleted on their own. The indexed form
   `Intersection(a, b)[1]` is an ordinary definition selecting a single
-  point. Point lists are ordered by the polar angle on the circle they lie
-  on (counterclockwise from the positive x-direction; for circle∩circle the
-  first circle's angle), so the naming is stable and meaningful — the
+  point. The points have an order that does not change while the
+  objects move: along the line from its first point to its second (likewise
+  for a segment), and for circle∩circle first the point to the right, then
+  the one to the left of the line from the first center to the second. The
   tkz-euclide export maps each point to
-  `\tkzGetFirstPoint`/`\tkzGetSecondPoint`. A segment acts as a line: the
+  `\tkzGetFirstPoint`/`\tkzGetSecondPoint`, which follow another rule. A segment acts as a line: the
   meeting is computed on its supporting line, but only the points that lie
   *on the segment* are returned — for two segments, on *both* (see
   *Nonexistent intersection points* below).
@@ -121,7 +122,8 @@ points, `i`, `o` for curves.
   are marked as `|AB| = …`, referencing the segment's endpoints (the UI
   shows them on the segment's own algebra row rather than as a separate
   row); angles are auto-labelled with Greek letters (α, β, …) and drawn as
-  an arc with the degree value at the vertex; areas are drawn as the
+  an arc with the degree value at the vertex, or the right-angle mark at
+  90°; areas are drawn as the
   measured region filled — a disc for a circle, a polygon for
   `Area(p1, p2, ...)` — with the value inside. Measurement values are
   shown with two decimals.
@@ -227,8 +229,14 @@ is **recorded as a nonexistent point** (`value: null`) rather than rejected:
   without evaluating or erroring — and recomputes to life when the point
   does. Defining a new object on a nonexistent point is allowed too: its
   kind follows from the definition's head (`Midpoint(…)` → point,
-  `Line(…)` → line, …) and it starts nonexistent. Definitions without a
-  vocabulary head (`2 * F.x + 1`) cannot be planned and throw.
+  `Line(…)` → line, …; other expressions are numbers) and it starts
+  nonexistent.
+- **Degenerate geometry is nonexistent too**: when dragging a point makes a
+  circle's three points collinear or a line's two points coincide, that
+  object and its dependents disappear until the geometry recovers. *Typing*
+  such a definition is still an error.
+- **A segment keeps the numbering**: with one of the two points off the
+  segment, that point is nonexistent and the other keeps its index.
 - **Functions are lazy** and stay definable over nonexistent points; the
   renderer plots nothing for a function whose dependency is missing.
 - Nonexistent points are not drawn, not pickable, not draggable and not
@@ -351,6 +359,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (320: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
+npm test           # vitest unit tests (339: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
 npm run typecheck  # strict type-check, including tests
 ```

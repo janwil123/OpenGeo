@@ -180,3 +180,25 @@ export class DependencyGraph {
     return [...seen].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
   }
 }
+
+/**
+ * The objects in their given (creation) order, except that every object
+ * comes after the ones it depends on. The two differ once an object has been
+ * redefined in terms of a newer one.
+ */
+export function inDependencyOrder<T extends { label: string; deps: string[] }>(objects: T[]): T[] {
+  const byLabel = new Map(objects.map((object) => [object.label, object]));
+  const done = new Set<T>();
+  const visit = (object: T): void => {
+    if (done.has(object)) return;
+    done.add(object); // before the recursion; the graph has no cycles
+    for (const dep of object.deps) {
+      const target = byLabel.get(dep);
+      if (target) visit(target);
+    }
+    result.push(object);
+  };
+  const result: T[] = [];
+  objects.forEach(visit);
+  return result;
+}

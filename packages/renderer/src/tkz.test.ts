@@ -460,7 +460,7 @@ describe('toTkzEuclid', () => {
         k.define('L2 = Parallel(L, Q)'); // y = 2, cuts the circle twice
         k.define('I = Intersection(L2, c)');
       });
-      expect(tex).toContain('\\tkzInterLC(Q,aux1)(O,R) \\tkzGetFirstPoint{I}');
+      expect(tex).toContain('\\tkzInterLC(Q,aux1)(O,R) \\tkzGetSecondPoint{I}');
     });
   });
 
@@ -470,17 +470,12 @@ describe('toTkzEuclid', () => {
         k.define('O = Point(0, 0)');
         k.define('P = Point(3, 0)');
         k.define('c = Circle(O, P)');
-        k.define('A = Point(-5, 0)');
-        k.define('B = Point(5, 0)');
+        k.define('A = Point(-5, 1)');
+        k.define('B = Point(5, 1)');
         k.define('L = Line(A, B)');
         k.define('F = Intersection(L, c)[1]');
         k.define('G = Intersection(L, c)[2]');
       });
-      // The line passes through the centre — the degenerate case where
-      // tkz-euclide makes the point on the centre's side towards B the
-      // *second* point (verified on the bundle's tkz-euclide). The
-      // kernel's first point is (3, 0) (F), so tkz's first point is G's
-      // (-3, 0): the binding must follow tkz, not the kernel order.
       expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetSecondPoint{F}');
       expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetFirstPoint{G}');
       expect(tex).toContain('\\tkzDrawPoints(O,P,A,B,F,G)');
@@ -491,16 +486,28 @@ describe('toTkzEuclid', () => {
         k.define('O = Point(0, 0)');
         k.define('P = Point(3, 0)');
         k.define('c = Circle(O, P)');
-        k.define('A = Point(-5, 0)');
-        k.define('B = Point(5, 0)');
+        k.define('A = Point(-5, 1)');
+        k.define('B = Point(5, 1)');
         k.define('L = Line(A, B)');
         k.define('I = Intersection(L, c)'); // explodes into I + an auto-labelled point
       });
-      // Degenerate (line through the centre) — see the indexed test:
-      // tkz's first point is the kernel's second, so I takes
-      // \tkzGetSecondPoint and the auto-labelled point the first.
       expect(tex).toContain('\\tkzInterLC(A,B)(O,P) \\tkzGetSecondPoint{I}');
       expect(tex).toMatch(/\\tkzInterLC\(A,B\)\(O,P\) \\tkzGetFirstPoint\{[A-Z]\}/);
+    });
+
+    it('computes the points of a line through the centre, which tkz cannot tell apart', () => {
+      const tex = exportTkz((k) => {
+        k.define('O = Point(0, 0)');
+        k.define('P = Point(3, 0)');
+        k.define('c = Circle(O, P)');
+        k.define('A = Point(-5, 0)');
+        k.define('L = Line(A, O)');
+        k.define('F = Intersection(L, c)[1]');
+        k.define('G = Intersection(L, c)[2]');
+      });
+      expect(tex).not.toContain('\\tkzInterLC');
+      expect(tex).toContain('\\tkzDefPoint(-3, 0){F}');
+      expect(tex).toContain('\\tkzDefPoint(3, 0){G}');
     });
 
     it('binds First/Second by tkz order in a divergent non-degenerate config', () => {
@@ -514,7 +521,7 @@ describe('toTkzEuclid', () => {
         k.define('I = Intersection(L, c)');
       });
       // This exact configuration was compiled with tkz-euclide to settle
-      // the convention: the kernel's first point (polar angle around O)
+      // the convention: the kernel's first point (from A to B)
       // is (-7.42, -0.48) — I's point — but tkz's first point is
       // (-6.01, 4.24), the auto-labelled point. So I takes
       // \tkzGetSecondPoint and the auto-labelled point the FirstPoint;
@@ -536,8 +543,8 @@ describe('toTkzEuclid', () => {
       });
       // tkz's first point is the TOP one here (the oriented-angle rule
       // at X from X→first-centre to X→second-centre — verified against
-      // the bundle's tkz-euclide), while the kernel orders by polar
-      // angle around the first centre (bottom first): the binding
+      // the bundle's tkz-euclide), while the kernel has the
+      // bottom one first (right of the line from centre to centre): the binding
       // follows tkz, so G (the kernel's second point, on top) is
       // \tkzGetFirstPoint and F the second.
       expect(tex).toContain('\\tkzInterCC(A,Q)(B,P) \\tkzGetSecondPoint{F}');
@@ -571,11 +578,11 @@ describe('toTkzEuclid', () => {
       });
       expect(tex).toContain('\\tkzDefMidPoint(M,B) \\tkzGetPoint{N}');
       // I/J: the circle is defined by a radius, so InterLC's point form
-      // does not apply — fallback to the computed points, ordered by
-      // angle on the circle: (2, 0) (angle 0°) before (−2, 0) (180°).
+      // does not apply — fallback to the computed points, ordered
+      // from A to B: (−2, 0) before (2, 0).
       expect(tex).toContain('% I = Intersection(L, c)[1]');
-      expect(tex).toContain('\\tkzDefPoint(2, 0){I}');
-      expect(tex).toContain('\\tkzDefPoint(-2, 0){J}');
+      expect(tex).toContain('\\tkzDefPoint(-2, 0){I}');
+      expect(tex).toContain('\\tkzDefPoint(2, 0){J}');
     });
 
     it('avoids aux labels that collide with kernel labels', () => {
@@ -730,12 +737,47 @@ describe('toTkzEuclid — nonexistent objects', () => {
       setupMissing(k);
       k.define('F = Intersection(L, c)[1]');
       // Move the line down into the circle: the intersection exists now.
-      k.movePoint('A', -5, 0);
-      k.movePoint('B', 5, 0);
+      k.movePoint('A', -5, 1);
+      k.movePoint('B', 5, 1);
     });
     expect(tex).not.toContain('does not exist');
     expect(tex).toContain('\\tkzInterLC');
     expect(tex).toContain('{F}');
+  });
+});
+
+describe('toTkzEuclid with segments and circles', () => {
+  // Compiled with the bundled tkz-euclide, \tkzGetFirstPoint is the point at
+  // x = 1.91 here — for the line and the segment alike.
+  const setup = ['O = Point(0, 0)', 'R = Point(2, 0)', 'c = Circle(O, R)', 'B = Point(3, 0.5)'];
+
+  it('binds the points like those of the supporting line', () => {
+    for (const command of ['Line', 'Segment']) {
+      const k = new Kernel();
+      for (const d of [...setup, 'A = Point(-3, 1)', `s = ${command}(A, B)`]) k.define(d);
+      k.define('P = Intersection(s, c)[1]');
+      k.define('Q = Intersection(s, c)[2]');
+      const tex = toTkzEuclid(k.listObjects());
+      expect(tex).toContain('\\tkzGetSecondPoint{P}');
+      expect(tex).toContain('\\tkzGetFirstPoint{Q}');
+    }
+  });
+
+  it('binds the only point on the segment by its position', () => {
+    const k = new Kernel();
+    for (const d of [...setup, 'A = Point(0, 0.75)', 's = Segment(A, B)']) k.define(d);
+    k.define('Q = Intersection(s, c)[2]');
+    expect(toTkzEuclid(k.listObjects())).toContain('\\tkzGetFirstPoint{Q}');
+  });
+
+  it('declares a redefined object after the newer ones it depends on', () => {
+    const k = new Kernel();
+    for (const d of ['A = Point(0, 0)', 'M = Point(1, 1)', 'C = Point(4, 0)']) k.define(d);
+    k.update('M', 'M = Midpoint(A, C)');
+    k.define('N = Midpoint(A, M)');
+    k.update('A', 'A = Midpoint(Point(0, 0), C)');
+    const tex = toTkzEuclid(k.listObjects());
+    expect(tex.indexOf('{A}')).toBeLessThan(tex.indexOf('{M}'));
   });
 });
 
@@ -751,5 +793,84 @@ describe('toTkzEuclid with hostile definitions', () => {
       expect(lines).toHaveLength(1);
       expect(lines[0]).toMatch(/^% /);
     }
+  });
+});
+
+describe('angle marks', () => {
+  const angle = (c: string, options = {}, setup?: (k: Kernel) => void) =>
+    exportTkz(
+      (k) => {
+        for (const d of ['A = Point(4, 0)', 'B = Point(0, 0)', `C = ${c}`, 'w = Angle(A, B, C)']) {
+          k.define(d);
+        }
+        setup?.(k);
+      },
+      { document: false, ...options },
+    );
+
+  it('exports an arc with the value, counterclockwise between the arms', () => {
+    const above = angle('Point(3, 3)');
+    expect(above).toContain('\\tkzMarkAngle[size=0.52](A,B,C)');
+    expect(above).toContain('\\tkzLabelAngle[dist=0.8](A,B,C){$45$\\textdegree}');
+    expect(angle('Point(3, -3)')).toContain('\\tkzMarkAngle[size=0.52](C,B,A)');
+  });
+
+  it('marks right angles in the chosen style, without a value', () => {
+    const square = angle('Point(0, 3)');
+    expect(square).toContain('\\tkzMarkRightAngle[size=0.28](A,B,C)');
+    expect(square).not.toContain('\\textdegree');
+    expect(angle('Point(0, 3)', { rightAngleStyle: 'arc-dot' })).toContain(
+      '\\tkzMarkRightAngle[german,size=0.52,dotsize=0.1cm](A,B,C)',
+    );
+  });
+
+  it('follows the canvas zoom, the precision and the dragged value', () => {
+    const tex = angle('Point(3, 1)', { viewportScale: 100, measurementPrecision: 0 });
+    expect(tex).toContain('\\tkzMarkAngle[size=0.26](A,B,C)');
+    expect(tex).toContain('{$18$\\textdegree}');
+    // 0.8cm along the bisector (north-east), then 50px = 1cm right and up.
+    const dragged = angle('Point(0, 3)', {}, (k) => {
+      k.movePoint('C', -4, 0);
+      k.setLabelOffset('w', { dx: 50, dy: -50 });
+    });
+    expect(dragged).toContain('\\node[label angle style] at ($(B)+(28.35pt,51.02pt)$) {$180$\\textdegree};');
+  });
+
+  it('draws no arc for a zero angle, and nothing when a point is hidden', () => {
+    const zero = angle('Point(2, 0)');
+    expect(zero).not.toContain('\\tkzMarkAngle');
+    expect(zero).toContain('{$0$\\textdegree}');
+    const hidden = angle('Point(3, 3)', {}, (k) => k.setHidden('A', true));
+    expect(hidden).not.toContain('\\tkzMarkAngle');
+  });
+});
+
+describe('hidden objects', () => {
+  it('are defined for the objects built on them, but not drawn or labelled', () => {
+    const tex = exportTkz((k) => {
+      for (const d of [
+        'A = Point(0, 0)',
+        'B = Point(3, 0)',
+        'C = Point(1, 2)',
+        's = Segment(A, B)',
+        't = Segment(A, C)',
+        'l = Line(A, C)',
+        'p = Perpendicular(l, B)',
+        'c = Circle(A, B)',
+        'X = Intersection(l, p)',
+      ]) {
+        k.define(d);
+      }
+      k.setLabelOffset('C', { dx: 5, dy: 5 });
+      for (const label of ['C', 't', 'l', 'p', 'c']) k.setHidden(label, true);
+    });
+    expect(tex).toContain('\\tkzDefPoint(1, 2){C}');
+    expect(tex).toContain('\\tkzInterLL(A,C)(B,aux1) \\tkzGetPoint{X}');
+    const drawing = tex.split('\n').filter((line) => /^\\(tkzDraw|tkzLabel|node)/.test(line));
+    expect(drawing).toEqual([
+      '\\tkzDrawSegments(A,B)',
+      '\\tkzDrawPoints(A,B,X)',
+      '\\tkzLabelPoints(A,B,X)',
+    ]);
   });
 });
