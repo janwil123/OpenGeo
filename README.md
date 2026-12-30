@@ -90,6 +90,11 @@ logic (no DOM), the **renderer** translates kernel objects into visual
 primitives, and the **UI** maps user events onto kernel commands. See
 [docs/architecture.md](./docs/architecture.md).
 
+## Credits
+
+OpenGeo is developed by Jan Willemson with the help of AI models: the
+original version was written with Qwen4, and later work with Claude.
+
 ## License
 
 GPL-3.0-or-later — see [LICENSE](./LICENSE).
