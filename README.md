@@ -1,9 +1,37 @@
 # OpenGeo
 
-A modern, web-native dynamic geometry tool — in the spirit of GeoGebra — that
-bridges geometry, algebra, and calculus through a unified, dependency-driven
-engine. Define points, lines, circles, and functions in an algebraic input
-language; drag them around and watch every dependent construction follow.
+**Draw a geometric figure, get clean LaTeX.** OpenGeo is a free dynamic
+geometry app in the spirit of GeoGebra. Drag a point and the whole
+construction follows, while a live pane shows the same figure typeset with
+[tkz-euclide](https://ctan.org/pkg/tkz-euclide), ready for your paper,
+worksheet or exam.
+
+![OpenGeo: a triangle in a semicircle, on the canvas and typeset in the tkz-euclide pane](./docs/images/screenshot.png)
+
+**[Try it in your browser](https://opengeo.varamu.eu)**, no installation or
+account needed. You can also
+[download it for Linux or Windows](https://github.com/janwil123/OpenGeo/releases/latest)
+(AppImage, .deb, installer or portable .exe) or [run it from source](#quick-start).
+
+Wherever it can, the export keeps your construction instead of computed
+coordinates, so the code stays readable and easy to edit. This is a right
+triangle in a semicircle (Thales's theorem):
+
+```latex
+\tkzDefPoint(-4, 0){A}
+\tkzDefPoint(4, 0){B}
+\tkzDefMidPoint(A,B) \tkzGetPoint{O}
+\tkzDefPointBy[rotation= center O angle 110](B) \tkzGetPoint{C}
+\tkzDrawCircle(O,A)
+\tkzMarkRightAngle[size=0.28](A,C,B)
+\tkzDrawSegments(A,B A,C B,C)
+\tkzDrawPoints(A,B,O,C)
+\tkzLabelPoints(A,B,O,C)
+```
+
+Besides drawing with the tools, you can type definitions such as
+`M = Midpoint(A, B)` or `f(x) = x^2`. Geometry, algebra and calculus share one
+engine, so everything updates together.
 
 ## Features
 
