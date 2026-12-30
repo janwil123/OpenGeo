@@ -16,4 +16,4 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-export { compileTex, type CompileOptions, type CompileResult } from './core.js';
+export { compileTex, type CompileOptions, type CompileResult, type SandboxOptions } from './core.js';

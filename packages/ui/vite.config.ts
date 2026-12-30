@@ -64,6 +64,13 @@ async function handleCompileRequest(
   res.end(Buffer.from(result.pdf))
 }
 
+/** True unless the browser says the request comes from another origin. */
+function isSameOrigin(req: IncomingMessage): boolean {
+  const { origin, host } = req.headers
+  if (origin === undefined) return true // not a browser fetch (e.g. curl)
+  return URL.canParse(origin) && new URL(origin).host === host
+}
+
 /** Mounts the compile endpoint on a Vite server's middleware stack. */
 function mountCompileMiddleware(server: { middlewares: Connect.Server }): void {
   server.middlewares.use('/api/compile', (req, res) => {
@@ -71,6 +78,15 @@ function mountCompileMiddleware(server: { middlewares: Connect.Server }): void {
       res.statusCode = 405
       res.setHeader('content-type', 'text/plain; charset=utf-8')
       res.end('method not allowed')
+      return
+    }
+    // TeX can read and write files, and this endpoint runs as the
+    // developer: refuse requests that another website makes the browser
+    // send here (a text/plain POST needs no CORS preflight).
+    if (!isSameOrigin(req)) {
+      res.statusCode = 403
+      res.setHeader('content-type', 'text/plain; charset=utf-8')
+      res.end('cross-origin request refused')
       return
     }
     void handleCompileRequest(req, res).catch((err: unknown) => {
@@ -119,9 +135,11 @@ export default defineConfig(({ command }) => ({
   // inside the Electron shell (see build/src/main.ts).
   base: command === 'build' ? './' : '/',
   server: {
-    // Listen on all interfaces so the dev server is reachable from outside
-    // the container (docker), not just localhost.
-    host: true,
+    // Localhost only: the compile endpoint runs TeX — which can read and
+    // write files — as the current user, so it must not be reachable from
+    // the network. Inside a container, set OPENGEO_DEV_HOST=0.0.0.0 and
+    // publish the port on the host's loopback only.
+    host: process.env.OPENGEO_DEV_HOST ?? '127.0.0.1',
   },
   resolve: {
     alias: {

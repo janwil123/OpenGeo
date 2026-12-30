@@ -21,6 +21,11 @@ separately per environment:
 - `scripts/build-tex-bundle.sh` — the offline mini-bundle (→ `.tools/bundle`)
 - `scripts/verify-tkz.sh` — end-to-end check (probe construction compiles)
 
-The package has no runtime dependencies and no tests of its own: it is
+On Linux, `compileTex()` can run tectonic in a bubblewrap sandbox (the
+`sandbox` option). The VPS service always does, because it compiles input
+from strangers; `scripts/verify-sandbox.mjs` tests the isolation with the
+real toolchain. The desktop apps and the dev middleware do not use it.
+
+The package has no runtime dependencies and no unit tests of its own: it is
 verified through `scripts/verify-tkz.sh`, which exercises the whole
 export → compile path.

@@ -87,53 +87,94 @@ the VPS it is [compile-service.mjs](./compile-service.mjs) behind Caddy.
 Both use the same compilation core (`packages/compile`) — one
 implementation everywhere.
 
+The endpoint is public and TeX can read and write files, so every compile
+runs in a **bubblewrap sandbox**: an empty filesystem with only the
+tectonic binary, the bundle and the format cache (all read-only) plus a
+temporary work directory, and no network. The service refuses to start if
+the sandbox does not work. It also limits the queue, the requests per
+client, and (through systemd) memory and CPU. `scripts/verify-sandbox.mjs`
+tests the isolation.
+
+### Upgrading from `/srv/opengeo/compile-service`
+
+Earlier versions ran **unsandboxed**, from inside the web root, as a user
+that could change the service's own code. Stop the old service, follow the
+setup below, then remove the old directory (the next `deploy.sh` also
+deletes it, as it no longer excludes it):
+
+```bash
+sudo systemctl disable --now opengeo-compile
+# ... the setup below ...
+sudo rm -r /srv/opengeo/compile-service
+```
+
 ### One-time server setup
 
-1. **Node.js** — the service is a plain Node script (no `npm install` on
-   the server): install Node ≥ 20 with your package manager (`sudo apt
-   install nodejs`, `sudo pacman -S nodejs`, or NodeSource) and make sure
-   it lands at `/usr/bin/node` (the unit's `ExecStart`; adjust the unit if
-   not).
+1. **Packages** — Node.js ≥ 20 at `/usr/bin/node` and bubblewrap at
+   `/usr/bin/bwrap` (`sudo apt install nodejs bubblewrap`, or `sudo pacman
+   -S nodejs bubblewrap`). There is no `npm install` on the server.
 
-2. **Compile stack** — from the repository root (this needs `.tools/`
+2. **User and directory** — the code belongs to the deploy user; the
+   service runs as a separate user that cannot change it:
+
+   ```bash
+   sudo useradd --system --no-create-home --shell /usr/sbin/nologin opengeo-compile
+   sudo install -d -o deployuser -m 755 /srv/opengeo-compile
+   ```
+
+3. **Compile stack** — from the repository root (this needs `.tools/`
    locally: `scripts/get-tectonic.sh` + `scripts/build-tex-bundle.sh`):
 
    ```bash
    ./deploy/deploy-compile.sh
    ```
 
-   This rsyncs the service, the compile core, the tectonic binary and the
-   bundle to `$DEPLOY_DIR/compile-service/`. App deploys (`deploy.sh`)
-   never touch that directory — its rsync excludes it from the
-   `--delete` sweep — so the two stacks are independent.
-
-3. **systemd unit** — `deploy-compile.sh` also copied the unit to
-   `$DEPLOY_DIR/compile-service/`. Adjust user/paths inside it if needed
-   (`User=`, the `Environment=` and `ExecStart=` lines — they assume
-   `DEPLOY_DIR=/srv/opengeo`), then:
+   To use another directory, set `COMPILE_DIR` in `deploy/config.sh` (not
+   inside `DEPLOY_DIR`, which Caddy serves) and adjust the unit's paths.
+   Then, on the VPS:
 
    ```bash
-   sudo cp /srv/opengeo/compile-service/opengeo-compile.service /etc/systemd/system/
+   sudo cp /srv/opengeo-compile/opengeo-compile.service /etc/systemd/system/
    sudo systemctl daemon-reload
    sudo systemctl enable --now opengeo-compile
    curl -s http://127.0.0.1:8799/health   # → "opengeo compile service ok"
    ```
 
+   The first start takes a little longer: it generates the LaTeX format.
+
 4. **Caddy** — add the `/api/compile*` reverse-proxy from
    [Caddyfile.snippet](./Caddyfile.snippet) to your site block, then
    `sudo caddy validate --config /etc/caddy/Caddyfile` and reload.
 
+### Troubleshooting the sandbox
+
+If the service does not start, `sudo journalctl -u opengeo-compile -n 50`
+shows why. bubblewrap needs unprivileged user namespaces; Ubuntu 23.10 and
+later restrict them through AppArmor ("setting up uid map: Permission
+denied"). Allow them for bubblewrap only, with a profile:
+
+```bash
+sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
+```
+
 ### Keeping the toolchain in sync
 
 The tectonic binary and the bundle are *pinned artifacts* under
-`$DEPLOY_DIR/compile-service/`, not system packages — OS updates never
+`/srv/opengeo-compile/`, not system packages — OS updates never
 touch them. When the exporter's vocabulary grows (new tkz commands),
 refresh and redeploy:
 
 ```bash
 ./scripts/verify-tkz.sh          # the gate: the probe compiles offline
 ./scripts/build-tex-bundle.sh    # refresh the bundle for the new vocabulary
-./deploy/deploy-compile.sh       # ship it
+./deploy/deploy-compile.sh       # ship it, then restart the service
 ```
 
 `scripts/verify-tkz.sh` (also available as `deploy.sh --verify`) is the

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **TeX injection through `.geo` files** — a bare carriage return hidden in
+  a definition ended the `%` comment it is exported in, so the rest ran as
+  TeX, which can read and write files. The preview compiles automatically:
+  opening a malicious file was enough, in the desktop apps too. Definitions
+  with control characters are now rejected, and the exporter strips them.
+- **Compile service sandbox** — the VPS service ran TeX from the internet
+  unsandboxed. Every compile now runs under bubblewrap, without network or
+  access to other files; the service moved out of the web root, can no
+  longer write to its own code, and limits its queue, request rate, memory
+  and CPU. **Existing deployments must be migrated** — see
+  `deploy/README.md`.
+- **Dev server** — listens on localhost only (`OPENGEO_DEV_HOST` overrides
+  it), and its compile endpoint refuses cross-origin requests.
+
 ### Changed
 
 - **Label placement — canvas and tkz-euclide now agree** — the canvas

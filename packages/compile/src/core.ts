@@ -17,7 +17,8 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -49,6 +50,26 @@ export interface CompileOptions {
   cacheDir?: string;
   /** Hard timeout in milliseconds; the tectonic process is killed on expiry. Default 30 s. */
   timeoutMs?: number;
+  /**
+   * Run tectonic inside a bubblewrap sandbox (Linux only). TeX can read and
+   * write any file its process can — tectonic's `--untrusted` does not
+   * prevent that — so a service that compiles input from strangers must set
+   * this. The desktop apps leave it unset: they compile their own export.
+   * There is no fallback: when bubblewrap cannot run, the compile fails.
+   */
+  sandbox?: SandboxOptions;
+}
+
+/** See {@link CompileOptions.sandbox}. Requires `cacheDir`. */
+export interface SandboxOptions {
+  /** Path to the bubblewrap binary. */
+  bwrap: string;
+  /**
+   * Mount the cache writable, so that tectonic can store the LaTeX format
+   * it generates on the first run. Only for trusted input: otherwise one
+   * request could tamper with the format every later one loads.
+   */
+  writableCache?: boolean;
 }
 
 /** The compile outcome: PDF bytes, or the (truncated) toolchain error. */
@@ -58,6 +79,58 @@ export type CompileResult =
 
 /** How much of the toolchain output is kept for error reports. */
 const OUTPUT_LIMIT = 8000;
+
+/** Largest accepted PDF (a construction compiles to a few dozen kB). */
+const MAX_PDF_BYTES = 20_000_000;
+
+/**
+ * The bubblewrap command line: an empty filesystem holding only the static
+ * tectonic binary, the bundle and the cache (read-only) and the work
+ * directory; no network, no host processes, no inherited environment.
+ */
+function sandboxArgs(options: CompileOptions, sandbox: SandboxOptions, work: string): string[] {
+  if (options.cacheDir === undefined) {
+    throw new Error('the sandbox needs a cache directory');
+  }
+  return [
+    '--unshare-all',
+    '--die-with-parent',
+    '--new-session',
+    '--cap-drop', 'ALL',
+    '--clearenv',
+    '--setenv', 'HOME', '/work',
+    '--setenv', 'TECTONIC_CACHE_DIR', '/cache',
+    '--dev', '/dev',
+    '--ro-bind', resolve(options.tectonic), '/tectonic',
+    '--ro-bind', resolve(options.bundle), '/bundle',
+    sandbox.writableCache ? '--bind' : '--ro-bind', resolve(options.cacheDir), '/cache',
+    '--bind', work, '/work',
+    '--remount-ro', '/',
+    '--chdir', '/work',
+    '--',
+    '/tectonic', '--untrusted', '--bundle', 'file:///bundle', 'construction.tex',
+  ];
+}
+
+/**
+ * Read the compiled PDF. The work directory is writable by the compile, so
+ * the output is not trusted: a symlink (which would be followed outside the
+ * sandbox), a non-regular file or an oversized one is refused.
+ */
+async function readPdf(path: string): Promise<Uint8Array> {
+  // O_NOFOLLOW/O_NONBLOCK do not exist on Windows (undefined → 0).
+  const flags =
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const file = await open(path, flags);
+  try {
+    const info = await file.stat();
+    if (!info.isFile()) throw new Error('the compiled PDF is not a regular file');
+    if (info.size > MAX_PDF_BYTES) throw new Error('the compiled PDF is too large');
+    return new Uint8Array(await file.readFile());
+  } finally {
+    await file.close();
+  }
+}
 
 /**
  * Compile tkz-euclide LaTeX with tectonic against the local mini-bundle.
@@ -69,7 +142,7 @@ export async function compileTex(
   tex: string,
   options: CompileOptions,
 ): Promise<CompileResult> {
-  const { tectonic, cacheDir, timeoutMs = 30_000 } = options;
+  const { tectonic, cacheDir, sandbox, timeoutMs = 30_000 } = options;
   let work: string;
   try {
     work = await mkdtemp(join(tmpdir(), 'opengeo-tex-'));
@@ -100,11 +173,15 @@ export async function compileTex(
         // unambiguous on every platform — tectonic's to_file_path()
         // turns it back into a native path, drive letter included.
         const bundleArg = pathToFileURL(resolve(options.bundle)).href;
-        const child = spawn(
-          tectonic,
-          ['--bundle', bundleArg, 'construction.tex'],
-          { cwd: work, env },
-        );
+        const command = sandbox ? sandbox.bwrap : tectonic;
+        const args = sandbox
+          ? sandboxArgs(options, sandbox, work)
+          : ['--bundle', bundleArg, 'construction.tex'];
+        const child = spawn(command, args, {
+          cwd: work,
+          env: sandbox ? {} : env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
         const timer = setTimeout(() => {
           if (!settled) {
             child.kill('SIGKILL');
@@ -120,7 +197,7 @@ export async function compileTex(
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            resolve_({ code: null, output: `cannot run ${tectonic}: ${message(err)}` });
+            resolve_({ code: null, output: `cannot run ${command}: ${message(err)}` });
           }
         });
         child.on('close', (code) => {
@@ -141,8 +218,7 @@ export async function compileTex(
       return { ok: false, error: `${reason}\n${run.output.trim()}`.trim() };
     }
 
-    const pdf = await readFile(join(work, 'construction.pdf'));
-    return { ok: true, pdf: new Uint8Array(pdf) };
+    return { ok: true, pdf: await readPdf(join(work, 'construction.pdf')) };
   } catch (err) {
     return { ok: false, error: message(err) };
   } finally {

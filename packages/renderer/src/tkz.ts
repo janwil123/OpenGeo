@@ -1067,9 +1067,16 @@ class TkzExporter {
     this.draws.push(text);
   }
 
+  /**
+   * A one-line `%` comment. The text is user input (definitions), so
+   * control characters are replaced: TeX ends a line — and with it the
+   * comment — at a bare carriage return too, and whatever followed would
+   * run as TeX code.
+   */
   private comment(text: string): void {
     if (!this.comments) return;
-    this.depDefs.push(`% ${text.replace(/%/g, '\\%')}`);
+    const line = text.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').replace(/%/g, '\\%');
+    this.depDefs.push(`% ${line}`);
   }
 }
 

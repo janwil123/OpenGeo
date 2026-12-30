@@ -143,6 +143,14 @@ const ASSIGNMENT_PATTERN = new RegExp(`^([${LABEL_START}][${LABEL_BODY}]*)\\s*=\
 const TUPLE_PATTERN = /^\(\s*([^,()]+)\s*,\s*([^,()]+)\s*\)$/;
 
 /**
+ * Control characters and Unicode line separators, except tab and newline.
+ * They have no place in a definition, and a bare carriage return hidden in
+ * a `.geo` file would be taken for a line break by other consumers of the
+ * text (TeX ends a comment there).
+ */
+const FORBIDDEN_CHARACTERS = /[^\P{Cc}\t\n]|[\u2028\u2029]/u;
+
+/**
  * Parse user input into a definition. Supported forms:
  *
  * - `A = Point(1, 2)`   (assignment)
@@ -154,6 +162,9 @@ export function parseDefinition(input: string): ParsedDefinition {
   const trimmed = input.trim();
   if (trimmed.length === 0) {
     throw new Error('Empty definition');
+  }
+  if (FORBIDDEN_CHARACTERS.test(trimmed)) {
+    throw new Error('Invalid control character in definition');
   }
 
   const fn = FUNCTION_PATTERN.exec(trimmed);

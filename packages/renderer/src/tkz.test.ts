@@ -738,3 +738,18 @@ describe('toTkzEuclid — nonexistent objects', () => {
     expect(tex).toContain('{F}');
   });
 });
+
+describe('toTkzEuclid with hostile definitions', () => {
+  it('keeps a definition on one comment line, whatever it contains', () => {
+    const k = new Kernel();
+    const object = k.define('x = 1');
+    // The parser rejects these; the exporter must not rely on that.
+    for (const br of ['\r', '\n', '\r\n', '\x0b', '\x0c', '\x85', '\u2028']) {
+      const hostile = { ...object, definition: `x = 1 # a${br}\\input{evil}` };
+      const tex = toTkzEuclid([hostile], { document: false });
+      const lines = tex.trim().split(/[\p{Cc}\u2028\u2029]/u);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^% /);
+    }
+  });
+});

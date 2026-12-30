@@ -300,4 +300,11 @@ describe('serialize / load', () => {
       expect(asPoint(loaded.getObject('I').value)).toEqual({ kind: 'point', x: 0, y: 0 });
     });
   });
+
+  it('rejects a file that hides a carriage return in a definition', () => {
+    kernel.define('A = Point(1, 2)');
+    const file = 'x = 1 # hi\r\\input{evil}\n';
+    expect(() => loadConstruction(kernel, file)).toThrow('control character');
+    expect(kernel.hasObject('A')).toBe(true); // the target is untouched
+  });
 });

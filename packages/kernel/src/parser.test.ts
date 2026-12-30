@@ -25,6 +25,14 @@ import {
 } from './parser.js';
 
 describe('parseDefinition', () => {
+  it('rejects control characters other than tab and newline', () => {
+    for (const char of ['\r', '\0', '\x0b', '\x0c', '\x1b', '\x7f', '\x85', '\u2028']) {
+      expect(() => parseDefinition(`x = 1 # a${char}b`)).toThrow('control character');
+    }
+    expect(parseDefinition('x =\t1 +\n2').label).toBe('x');
+    expect(parseDefinition('x = 1\r\n').rhs).toBe('1');
+  });
+
   it('parses assignments', () => {
     const parsed = parseDefinition('A = Point(1, 2)');
     expect(parsed).toEqual({

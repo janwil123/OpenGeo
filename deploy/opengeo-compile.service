@@ -1,14 +1,11 @@
 # OpenGeo — tkz-euclide compile service (systemd unit)
 #
-# One-time setup on the VPS (adjust paths if DEPLOY_DIR differs):
-#
-#   sudo cp deploy/opengeo-compile.service /etc/systemd/system/
-#   sudo systemctl daemon-reload
-#   sudo systemctl enable --now opengeo-compile
-#
-# The unit expects the compile stack under $DEPLOY_DIR/compile-service
-# (deployed by deploy/deploy-compile.sh) and Node.js on the system.
-# See deploy/README.md for the full setup.
+# See deploy/README.md for the setup. The unit expects:
+#   - the compile stack in /srv/opengeo-compile (deploy/deploy-compile.sh),
+#     outside the web root and owned by the deploy user, NOT by the user
+#     below: the service must not be able to change its own code;
+#   - a system user "opengeo-compile" that owns nothing;
+#   - Node.js at /usr/bin/node and bubblewrap at /usr/bin/bwrap.
 
 [Unit]
 Description=OpenGeo tkz-euclide compile service
@@ -17,32 +14,48 @@ After=network.target
 
 [Service]
 Type=simple
-# Adjust the user and paths to your deployment (see deploy/config.sh).
-User=opengeo
-WorkingDirectory=/srv/opengeo/compile-service
+User=opengeo-compile
+WorkingDirectory=/srv/opengeo-compile
 Environment=OPENGEO_COMPILE_HOST=127.0.0.1
 Environment=OPENGEO_COMPILE_PORT=8799
-Environment=OPENGEO_TECTONIC=/srv/opengeo/compile-service/tectonic
-Environment=OPENGEO_BUNDLE=/srv/opengeo/compile-service/bundle
-Environment=OPENGEO_CACHE_DIR=/srv/opengeo/compile-service/cache
-Environment=OPENGEO_COMPILE_CORE=/srv/opengeo/compile-service/compile-core/index.js
-# ProtectHome hides /home/opengeo — give tectonic (and fontconfig) a
-# writable HOME and config dir inside the service directory instead, so
-# runtime files (~/.cache, ~/.config, …) never hit a hidden or
-# read-only path.
-Environment=HOME=/srv/opengeo/compile-service
-Environment=XDG_CONFIG_HOME=/srv/opengeo/compile-service/config
-Environment=XDG_CACHE_HOME=/srv/opengeo/compile-service/cache
-ExecStart=/usr/bin/node /srv/opengeo/compile-service/service.mjs
+Environment=OPENGEO_TECTONIC=/srv/opengeo-compile/tectonic
+Environment=OPENGEO_BUNDLE=/srv/opengeo-compile/bundle
+Environment=OPENGEO_COMPILE_CORE=/srv/opengeo-compile/compile-core/index.js
+Environment=OPENGEO_CACHE_DIR=/var/cache/opengeo-compile
+Environment=OPENGEO_BWRAP=/usr/bin/bwrap
+ExecStart=/usr/bin/node /srv/opengeo-compile/service.mjs
 Restart=on-failure
-RestartSec=2
+RestartSec=10
 
-# Hardening: the service only ever writes its own cache directory.
+# Every compile runs in its own bubblewrap sandbox (packages/compile). The
+# settings below are the second layer, around the service itself. The only
+# persistent directory it can write to is its cache.
+CacheDirectory=opengeo-compile
+CacheDirectoryMode=0700
 NoNewPrivileges=true
-PrivateTmp=true
+CapabilityBoundingSet=
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/srv/opengeo/compile-service
+# A private, size-limited /tmp in memory: a compile cannot fill the disk.
+TemporaryFileSystem=/tmp:size=256M,mode=1777
+PrivateDevices=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+# Loopback only: Caddy connects from there, and nothing needs to go out.
+IPAddressDeny=any
+IPAddressAllow=localhost
+# Do NOT add RestrictNamespaces=, PrivateUsers= or RestrictSUIDSGID=:
+# they block system calls that bubblewrap needs, and nothing would compile.
+
+# Resource limits for the service and all compiles together. A compile
+# that exceeds the memory limit is killed; the service carries on.
+MemoryMax=1G
+MemorySwapMax=0
+OOMPolicy=continue
+CPUQuota=150%
+TasksMax=128
+LimitFSIZE=100M
+LimitCORE=0
 
 [Install]
 WantedBy=multi-user.target
