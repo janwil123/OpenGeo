@@ -21,8 +21,9 @@
  * the tkz-euclide export (`tkz.ts`) so that both draw the same thing.
  */
 
-import { isPoint } from 'kernel';
+import { ANGLE_RADIUS, isPoint } from 'kernel';
 import type { GeoObject, Point2 } from 'kernel';
+import { LINE_WIDTH_FORMS } from './lineStyle.js';
 
 /**
  * How a right angle is marked: with a small square, or with an arc and a
@@ -31,13 +32,26 @@ import type { GeoObject, Point2 } from 'kernel';
 export type RightAngleStyle = 'square' | 'arc-dot';
 
 /** Sizes of the mark in canvas pixels. */
-export const ANGLE_ARC_RADIUS_PX = 26;
-/** Distance of the degree value from the arc. */
-export const ANGLE_LABEL_GAP_PX = 14;
-/** Side of the right-angle square. */
-export const RIGHT_ANGLE_SQUARE_PX = 14;
+/** Distance of a label outside the arc from it. */
+const ANGLE_LABEL_GAP_PX = 14;
+/** Radius from which there is room for the label inside the arc. */
+const LABEL_INSIDE_RADIUS_PX = { name: 54, value: 70 };
+/** Turn below which there is no room for a label between the arms. */
+const LABEL_INSIDE_SWEEP = (25 * Math.PI) / 180;
+/** Side of the right-angle square, relative to the arc's radius. */
+const RIGHT_ANGLE_SQUARE_RATIO = 14 / 26;
 /** Radius of the dot in the arc-and-dot mark; it sits halfway to the arc. */
 export const RIGHT_ANGLE_DOT_RADIUS_PX = 2.5;
+
+/** Ticks reach this far to either side of the arc. */
+const TICK_HALF_LENGTH_PX = 5;
+/** In a narrow angle the arc moves out to make room for ticks, up to here. */
+const TICKED_ARC_MAX_RADIUS_PX = 2 * ANGLE_RADIUS.default;
+/** Space between two arcs or ticks. */
+const MARK_GAP_PX = 2.5;
+
+/** Where the offset of a label that the user drags is measured from. */
+export const DRAGGED_LABEL_DISTANCE_PX = ANGLE_RADIUS.default + ANGLE_LABEL_GAP_PX;
 
 /** Deviation from 90 (degrees) that is only floating-point noise. */
 const RIGHT_ANGLE_TOLERANCE = 1e-6;
@@ -54,6 +68,24 @@ export interface AngleMark {
   /** Counterclockwise turn to the second arm, in [0, π]. */
   sweep: number;
   isRight: boolean;
+  /** Side (px) of a right angle's square. */
+  squareSide: number;
+  /** Radii (px) of the arcs. */
+  arcs: number[];
+  /** Directions (radians, y up) of the ticks across the arc. */
+  ticks: number[];
+  /** Radii (px) between which a tick runs. */
+  tickSpan: [number, number];
+  /**
+   * Distance of the label from the vertex: a radius (px) that scales with the
+   * drawing, plus a gap (px) that, like the text, does not. A label that
+   * the user has dragged is placed relative to a fixed distance, so that it
+   * stays put when the arc grows.
+   */
+  labelRadius: number;
+  labelGap: number;
+  /** What to write; a right angle's value is said by its mark. */
+  label: 'value' | 'name' | null;
 }
 
 /**
@@ -84,11 +116,55 @@ export function angleMarkOf(
   if (turn > Math.PI) turn -= 2 * Math.PI;
   if (turn < -Math.PI) turn += 2 * Math.PI;
   const forward = turn >= 0;
+  const sweep = Math.abs(turn);
+  const start = forward ? direction1 : direction2;
+  const isRight = Math.abs(object.value - 90) < RIGHT_ANGLE_TOLERANCE;
+  const { label = 'value', mark = 'arc', radius = ANGLE_RADIUS.default } = object.angleStyle ?? {};
+
+  const count = mark.startsWith('double') ? 2 : mark.startsWith('triple') ? 3 : 1;
+  const spacing = LINE_WIDTH_FORMS[object.lineStyle?.width ?? 'normal'].px + MARK_GAP_PX;
+  const indices = Array.from({ length: count }, (_, i) => i);
+  const isTicked = !isRight && mark.endsWith('tick');
+  const tickedRadius = Math.min(
+    Math.max(radius, ((count + 1) * spacing) / sweep),
+    Math.max(radius, TICKED_ARC_MAX_RADIUS_PX),
+  );
+  const arcs = isTicked
+    ? [tickedRadius]
+    : isRight
+      ? [radius]
+      : indices.map((i) => radius + i * spacing);
+  // Ticks sit around the bisector, closer together in a narrow angle.
+  const step = Math.min(spacing / tickedRadius, sweep / (count + 1));
+  const ticks = isTicked
+    ? indices.map((i) => start + sweep / 2 + (i - (count - 1) / 2) * step)
+    : [];
+
+  const outerRadius = isTicked ? tickedRadius + TICK_HALF_LENGTH_PX : arcs[arcs.length - 1];
+  const innerRadius = isTicked ? tickedRadius - TICK_HALF_LENGTH_PX : radius;
+  const isLabelInside =
+    !isRight &&
+    label !== 'none' &&
+    sweep >= LABEL_INSIDE_SWEEP &&
+    innerRadius >= LABEL_INSIDE_RADIUS_PX[label];
+  const [labelRadius, labelGap] = object.labelOffset
+    ? [ANGLE_RADIUS.default, ANGLE_LABEL_GAP_PX]
+    : isLabelInside
+      ? [Math.max(40, 0.6 * innerRadius), 0]
+      : [outerRadius, ANGLE_LABEL_GAP_PX];
+
   return {
     vertex,
     labels: forward ? [label1, vertexLabel, label2] : [label2, vertexLabel, label1],
-    start: forward ? direction1 : direction2,
-    sweep: Math.abs(turn),
-    isRight: Math.abs(object.value - 90) < RIGHT_ANGLE_TOLERANCE,
+    start,
+    sweep,
+    isRight,
+    squareSide: radius * RIGHT_ANGLE_SQUARE_RATIO,
+    arcs,
+    ticks,
+    tickSpan: [tickedRadius - TICK_HALF_LENGTH_PX, tickedRadius + TICK_HALF_LENGTH_PX],
+    labelRadius,
+    labelGap,
+    label: label === 'none' || (isRight && label === 'value') ? null : label,
   };
 }

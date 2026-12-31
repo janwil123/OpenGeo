@@ -413,3 +413,44 @@ describe('serialize / load', () => {
     });
   });
 });
+
+describe('line styles in files', () => {
+  it('survive the round trip', () => {
+    const k = new Kernel();
+    for (const d of ['A = Point(0, 0)', 'B = Point(2, 0)', 's = Segment(A, B)', 'β = Line(A, B)', 'f(x) = x^2']) {
+      k.define(d);
+    }
+    k.setLineStyle('s', { dash: 'dash-dotted', width: 'very-thick', color: 'teal' });
+    k.setLineStyle('β', { color: 'red' });
+    k.setLineStyle('f', { dash: 'dotted' });
+    const text = serializeConstruction(k);
+    expect(text).toContain('# style s dash-dotted very-thick teal\n');
+    const copy = new Kernel();
+    loadConstruction(copy, text);
+    for (const label of ['s', 'β', 'f']) {
+      expect(copy.getObject(label).lineStyle).toEqual(k.getObject(label).lineStyle);
+    }
+  });
+
+  it('do not get in the way when they make no sense', () => {
+    const k = new Kernel();
+    const text = ['A = Point(0, 0)', '# style A red', '# style nobody red', '# style guide: see below', '# style A pink'];
+    expect(loadConstruction(k, text.join('\n'))).toBe(1);
+    expect(k.getObject('A').lineStyle).toBeUndefined();
+  });
+});
+
+it('keeps how angles are shown', () => {
+  const k = new Kernel();
+  for (const d of ['A = Point(1, 0)', 'B = Point(0, 0)', 'C = Point(1, 1)', 'α = Angle(A, B, C)']) k.define(d);
+  k.setAngleStyle('α', { label: 'name', mark: 'triple-arc', radius: 76 });
+  k.setLineStyle('α', { width: 'thick' });
+  const text = serializeConstruction(k);
+  expect(text).toContain('# angleStyle α name triple-arc 76\n');
+  const copy = new Kernel();
+  loadConstruction(copy, `${text}\n# angleStyle A tick\n# angleStyle nobody tick\n`);
+  expect(copy.getObject('α')).toMatchObject({
+    angleStyle: { label: 'name', mark: 'triple-arc', radius: 76 },
+    lineStyle: { width: 'thick' },
+  });
+});

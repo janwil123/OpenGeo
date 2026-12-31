@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { expressionToLatex } from './latex.js';
+import { expressionToLatex, labelToLatex } from './latex.js';
 
 describe('expressionToLatex', () => {
   it('renders division as a real fraction, with pipe notation', () => {
@@ -60,5 +60,11 @@ describe('expressionToLatex', () => {
 
   it('falls back to a LaTeX call form for unknown functions', () => {
     expect(expressionToLatex('foo(1)')).toBe('\\mathrm{foo}\\left(1\\right)');
+  });
+});
+describe('labelToLatex', () => {
+  it('writes Greek letters as commands and subscripts in braces', () => {
+    const cases = { A: 'A', α: '\\alpha', A_1: 'A_1', α_12: '\\alpha_{12}', βx: '\\beta x', a_b_c: 'a_{b\\_c}', _a: '\\_a', a_: 'a\\_', ο: 'o' };
+    for (const [label, latex] of Object.entries(cases)) expect(labelToLatex(label)).toBe(latex);
   });
 });

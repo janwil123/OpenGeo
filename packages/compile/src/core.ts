@@ -77,8 +77,23 @@ export type CompileResult =
   | { ok: true; pdf: Uint8Array }
   | { ok: false; error: string };
 
-/** How much of the toolchain output is kept for error reports. */
+/** How much of the toolchain output is kept, and shown in error reports. */
+const RAW_OUTPUT_LIMIT = 200_000;
 const OUTPUT_LIMIT = 8000;
+
+/**
+ * The end of the toolchain output, where the error is, without what every
+ * run prints: complaints about the system's font configuration and about
+ * the `/dev/null` that the TeX packages open.
+ */
+function errorReport(output: string): string {
+  return output
+    .split(/\r?\n/)
+    .filter((line) => !/^Fontconfig (warning|error)|\/dev\/null/.test(line))
+    .join('\n')
+    .trim()
+    .slice(-OUTPUT_LIMIT);
+}
 
 /** Largest accepted PDF (a construction compiles to a few dozen kB). */
 const MAX_PDF_BYTES = 20_000_000;
@@ -188,7 +203,8 @@ export async function compileTex(
           }
         }, timeoutMs);
         const collect = (chunk: Buffer) => {
-          if (output.length < OUTPUT_LIMIT) output += chunk.toString('utf8');
+          // The error is at the end; a runaway log must not fill the memory.
+          output = (output + chunk.toString('utf8')).slice(-RAW_OUTPUT_LIMIT);
         };
         child.stdout.on('data', collect);
         child.stderr.on('data', collect);
@@ -215,7 +231,7 @@ export async function compileTex(
         run.code === null
           ? run.output.trim() || `tectonic was killed after ${timeoutMs} ms`
           : `tectonic exited with code ${run.code}`;
-      return { ok: false, error: `${reason}\n${run.output.trim()}`.trim() };
+      return { ok: false, error: `${reason}\n${errorReport(run.output)}`.trim() };
     }
 
     return { ok: true, pdf: await readPdf(join(work, 'construction.pdf')) };

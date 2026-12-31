@@ -145,3 +145,34 @@ function mapOperator(node: MathNode): string {
       return node.toString();
   }
 }
+
+/** LaTeX's names of the Greek letters; the others look like Latin ones. */
+const GREEK_COMMANDS: Record<string, string> = {
+  α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'varepsilon', ζ: 'zeta', η: 'eta',
+  θ: 'theta', ι: 'iota', κ: 'kappa', λ: 'lambda', μ: 'mu', ν: 'nu', ξ: 'xi', π: 'pi',
+  ρ: 'rho', ς: 'varsigma', σ: 'sigma', τ: 'tau', υ: 'upsilon', φ: 'varphi', χ: 'chi',
+  ψ: 'psi', ω: 'omega', Γ: 'Gamma', Δ: 'Delta', Θ: 'Theta', Λ: 'Lambda', Ξ: 'Xi', Π: 'Pi',
+  Σ: 'Sigma', Υ: 'Upsilon', Φ: 'Phi', Ψ: 'Psi', Ω: 'Omega',
+};
+const LATIN_LOOKALIKES: Record<string, string> = {
+  ο: 'o', Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O',
+  Ρ: 'P', Τ: 'T', Χ: 'X',
+};
+
+/**
+ * An object's label as LaTeX math: Greek letters as commands, and what
+ * follows the first underscore as the subscript (`α_12` → `\alpha_{12}`).
+ */
+export function labelToLatex(label: string): string {
+  const convert = (text: string): string =>
+    text
+      .replace(/[Α-Ωα-ω]/g, (letter) =>
+        GREEK_COMMANDS[letter] ? `\\${GREEK_COMMANDS[letter]} ` : (LATIN_LOOKALIKES[letter] ?? letter),
+      )
+      .replaceAll('_', '\\_')
+      .trim();
+  const split = label.indexOf('_', 1);
+  if (split < 0 || split === label.length - 1) return convert(label);
+  const subscript = convert(label.slice(split + 1));
+  return `${convert(label.slice(0, split))}_${subscript.length === 1 ? subscript : `{${subscript}}`}`;
+}

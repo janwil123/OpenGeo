@@ -59,10 +59,21 @@ import {
   type ParsedDefinition,
 } from './parser.js';
 import { foot, isCircle, isLine, isPoint, isSegment } from './geometry.js';
+import {
+  ANGLE_LABELS,
+  ANGLE_MARKS,
+  ANGLE_RADIUS,
+  LINE_COLORS,
+  LINE_DASHES,
+  LINE_WIDTHS,
+  hasLineStyle,
+} from './types.js';
 import type {
+  AngleStyle,
   CasMetadata,
   FunctionValue,
   GeoObject,
+  LineStyle,
   ObjectKind,
   ObjectValue,
   Point2,
@@ -534,6 +545,8 @@ export class Kernel {
     } else {
       delete object.measurement;
     }
+    if (!hasLineStyle(object)) delete object.lineStyle;
+    if (object.measurement !== 'angle') delete object.angleStyle;
     if (plan.slider) {
       object.slider = plan.slider;
     } else {
@@ -768,6 +781,81 @@ export class Kernel {
       object.hidden = true;
     } else {
       delete object.hidden;
+    }
+    this.notify();
+  }
+
+  /**
+   * Set the line type, width and/or color of a line, segment, circle,
+   * function or measured angle; what `style` leaves out stays as it is.
+   * Undoable, and persisted with the construction. Setting what the object
+   * already has is a no-op.
+   */
+  setLineStyle(idOrLabel: string, style: LineStyle): void {
+    const object = this.getObject(idOrLabel);
+    if (!hasLineStyle(object)) {
+      throw new Error(`"${object.label}" is a ${object.kind} — it has no line style`);
+    }
+    const next: LineStyle = { ...object.lineStyle };
+    if (style.dash) next.dash = style.dash;
+    if (style.width) next.width = style.width;
+    if (style.color) next.color = style.color;
+    if (next.dash && !LINE_DASHES.includes(next.dash)) {
+      throw new Error(`Unknown line type "${next.dash}"`);
+    }
+    if (next.width && !LINE_WIDTHS.includes(next.width)) {
+      throw new Error(`Unknown line width "${next.width}"`);
+    }
+    if (next.color && !LINE_COLORS.includes(next.color)) {
+      throw new Error(`Unknown line color "${next.color}"`);
+    }
+    // Defaults are not stored.
+    if (next.dash === 'solid') delete next.dash;
+    if (next.width === 'normal') delete next.width;
+    if (next.color === 'black') delete next.color;
+    const { dash, width, color } = object.lineStyle ?? {};
+    if (next.dash === dash && next.width === width && next.color === color) return;
+    this.recordMutation();
+    if (next.dash || next.width || next.color) {
+      object.lineStyle = next;
+    } else {
+      delete object.lineStyle;
+    }
+    this.notify();
+  }
+
+  /**
+   * Set what is written at a measured angle, how its arc is marked and/or how
+   * large the arc is (rounded, and kept within `ANGLE_RADIUS`); what `style` leaves out stays as it is. Undoable, and persisted.
+   */
+  setAngleStyle(idOrLabel: string, style: AngleStyle): void {
+    const object = this.getObject(idOrLabel);
+    if (object.measurement !== 'angle') throw new Error(`"${object.label}" is not a measured angle`);
+    const current = object.angleStyle ?? {};
+    const label = style.label ?? current.label ?? 'value';
+    const mark = style.mark ?? current.mark ?? 'arc';
+    const wanted = style.radius ?? current.radius ?? ANGLE_RADIUS.default;
+    if (!ANGLE_LABELS.includes(label)) throw new Error(`Unknown angle label "${label}"`);
+    if (!ANGLE_MARKS.includes(mark)) throw new Error(`Unknown angle mark "${mark}"`);
+    if (!Number.isFinite(wanted)) throw new Error('The radius of an angle must be a finite number');
+    const radius = Math.min(Math.max(Math.round(wanted), ANGLE_RADIUS.min), ANGLE_RADIUS.max);
+    // Defaults are not stored.
+    const next: AngleStyle = {};
+    if (label !== 'value') next.label = label;
+    if (mark !== 'arc') next.mark = mark;
+    if (radius !== ANGLE_RADIUS.default) next.radius = radius;
+    if (
+      next.label === current.label &&
+      next.mark === current.mark &&
+      next.radius === current.radius
+    ) {
+      return;
+    }
+    this.recordMutation();
+    if (next.label || next.mark || next.radius) {
+      object.angleStyle = next;
+    } else {
+      delete object.angleStyle;
     }
     this.notify();
   }

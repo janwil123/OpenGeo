@@ -45,7 +45,10 @@
  * as `# labelOffset <label> <dx> <dy>` directive lines after the object's
  * definition (screen-pixel offsets); see {@link parseLabelOffsets}. Canvas
  * formula boxes get a `# textAnchor <label> <x> <y>` directive the same way
- * (world coordinates); see {@link parseTextAnchors}.
+ * (world coordinates); see {@link parseTextAnchors}. Line styles are
+ * `# style <label> <type> <width> <color>` lines; see {@link parseLineStyles}.
+ * How measured angles are shown is an `# angleStyle <label> <words>` line; see
+ * {@link parseAngleStyles}.
  */
 
 import { formatNumber } from './format.js';
@@ -53,7 +56,15 @@ import { isCircle } from './geometry.js';
 import { inDependencyOrder } from './graph.js';
 import { Kernel } from './kernel.js';
 import { parseDefinition } from './parser.js';
-import type { FunctionValue, GeoObject, Point2 } from './types.js';
+import {
+  ANGLE_LABELS,
+  ANGLE_MARKS,
+  LINE_COLORS,
+  LINE_DASHES,
+  LINE_WIDTHS,
+  hasLineStyle,
+} from './types.js';
+import type { AngleStyle, FunctionValue, GeoObject, LineStyle, Point2 } from './types.js';
 
 /** Header written at the top of every saved file. */
 const FILE_HEADER = [
@@ -88,6 +99,14 @@ export function serializeConstruction(kernel: Kernel): string {
     }
     if (object.hidden) {
       lines.push(`# hidden ${object.label}`);
+    }
+    if (object.lineStyle) {
+      const { dash, width, color } = object.lineStyle;
+      lines.push(['# style', object.label, dash, width, color].filter(Boolean).join(' '));
+    }
+    if (object.angleStyle) {
+      const { label, mark, radius } = object.angleStyle;
+      lines.push(['# angleStyle', object.label, label, mark, radius].filter(Boolean).join(' '));
     }
   }
   return [FILE_HEADER, ...lines, ''].join('\n');
@@ -220,6 +239,73 @@ export function parseHidden(text: string): string[] {
   return labels;
 }
 
+/** A parsed `# style …` directive. */
+export interface LineStyleDirective {
+  label: string;
+  style: LineStyle;
+}
+
+/**
+ * All line styles in a construction file, in order: `# style <label>` and
+ * then a line type, width and/or color, e.g. `# style s dashed thick red`.
+ * Other words are ignored, as is a line without any (it is a comment).
+ */
+export function parseLineStyles(text: string): LineStyleDirective[] {
+  const directives: LineStyleDirective[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const match = /^#\s*style\s+(\S+)\s+(.+)$/.exec(raw.trim());
+    if (!match) continue;
+    const words = match[2].split(/\s+/);
+    const dash = LINE_DASHES.find((name) => words.includes(name));
+    const width = LINE_WIDTHS.find((name) => words.includes(name));
+    const color = LINE_COLORS.find((name) => words.includes(name));
+    if (dash || width || color) {
+      directives.push({ label: match[1], style: { dash, width, color } });
+    }
+  }
+  return directives;
+}
+
+/** A parsed `# angleStyle …` directive. */
+export interface AngleStyleDirective {
+  label: string;
+  style: AngleStyle;
+}
+
+/**
+ * All angle styles in a construction file, in order: `# angleStyle <label>`
+ * and then what is written at the angle, its mark and/or its radius,
+ * e.g. `# angleStyle α none double-arc 56`. Other words are ignored.
+ */
+export function parseAngleStyles(text: string): AngleStyleDirective[] {
+  const directives: AngleStyleDirective[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const match = /^#\s*angleStyle\s+(\S+)\s+(.+)$/.exec(raw.trim());
+    if (!match) continue;
+    const words = match[2].split(/\s+/);
+    const label = ANGLE_LABELS.find((name) => words.includes(name));
+    const mark = ANGLE_MARKS.find((name) => words.includes(name));
+    const number = words.find((word) => /^\d+(\.\d+)?$/.test(word));
+    const radius = number === undefined ? undefined : Number(number);
+    if (label || mark || radius !== undefined) {
+      directives.push({ label: match[1], style: { label, mark, radius } });
+    }
+  }
+  return directives;
+}
+
+/** Apply the styles in a file to the objects that exist and can have one. */
+function applyStyles(kernel: Kernel, text: string): void {
+  const objects = new Map(kernel.listObjects().map((object) => [object.label, object]));
+  for (const { label, style } of parseLineStyles(text)) {
+    const object = objects.get(label);
+    if (object && hasLineStyle(object)) kernel.setLineStyle(label, style);
+  }
+  for (const { label, style } of parseAngleStyles(text)) {
+    if (objects.get(label)?.measurement === 'angle') kernel.setAngleStyle(label, style);
+  }
+}
+
 /** The file's format version (1 when it has no `# format` line). */
 function parseFormat(text: string): number {
   return Number(/^#\s*format\s+(\d+)\s*$/m.exec(text)?.[1] ?? 1);
@@ -300,6 +386,7 @@ export function loadConstruction(kernel: Kernel, text: string): number {
   for (const label of hidden) {
     kernel.setHidden(label, true);
   }
+  applyStyles(kernel, text);
   kernel.endTransaction();
   return definitions.length;
 }

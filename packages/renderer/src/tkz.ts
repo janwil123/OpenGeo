@@ -50,13 +50,13 @@
  * topological order), then the drawing commands.
  * | `s = Segment(A, B)`             | collected into one `\tkzDrawSegments(A,B B,C)` |
  * | `c = Circle(O, P)`              | `\tkzDrawCircle(O,P)`                          |
- * | `c = Circle(O, r)`              | `\tkzDefCircle[R](O,r) \tkzGetPoint{aux} ...`  |
+ * | `c = Circle(O, r)`              | `\tkzDefShiftPoint[O](r,0){aux} ...`           |
  * | `c = Circle(A, B, C)`           | `\tkzDefTriangleCenter[circum](A,B,C) ...`     |
  * | `Q = Rotate(A, O, N)`           | `\tkzDefPointBy[rotation= center O angle N](A) ...` |
  * | `L = Bisector(A, B, C)`         | `\tkzDefTriangleCenter[in](A,B,C) ...` + `\tkzDrawLine(B,aux)` |
  * | `I = Incenter(A, B, C)`         | `\tkzDefTriangleCenter[in](A,B,C) \tkzGetPoint{I}` |
  * | `O = Circumcenter(A, B, C)`     | `\tkzDefTriangleCenter[circum](A,B,C) \tkzGetPoint{O}` |
- * | `α = Angle(A, B, C)`            | `\tkzMarkAngle(A,B,C)` + `\tkzLabelAngle(A,B,C){...}`, or `\tkzMarkRightAngle(A,B,C)` |
+ * | `α = Angle(A, B, C)`            | `\tkzDrawArc[R with nodes](B,r)(A,C)` + `\tkzLabelAngle(A,B,C){...}`, or `\tkzMarkRightAngle(A,B,C)` |
  * | `F = Projection(P, L)`          | `\tkzDefPointBy[projection=onto A--B](P) \tkzGetPoint{F}` |
  *
  * Multi-point intersections bind `\tkzGetFirstPoint`/`\tkzGetSecondPoint`
@@ -101,14 +101,14 @@ import {
 } from 'kernel';
 import type { Circle2, GeoObject, Line2, Point2, Segment2 } from 'kernel';
 import {
-  ANGLE_ARC_RADIUS_PX,
-  ANGLE_LABEL_GAP_PX,
   RIGHT_ANGLE_DOT_RADIUS_PX,
-  RIGHT_ANGLE_SQUARE_PX,
   angleMarkOf,
   type AngleMark,
   type RightAngleStyle,
 } from './angleMark.js';
+
+import { labelToLatex } from './latex.js';
+import { LINE_WIDTH_FORMS, tkzLineOptions } from './lineStyle.js';
 
 /** Options for {@link toTkzEuclid}. */
 export interface TkzOptions {
@@ -305,10 +305,10 @@ class TkzExporter {
   /**
    * Segment endpoint pairs, collected while emitting and flushed into a
    * single `\tkzDrawSegments(A,B C,D)` command (tkz-euclide's plural
-   * form — space-separated pairs) instead of one `\tkzDrawSegment` per
-   * object.
+   * form — space-separated pairs) per line style instead of one
+   * `\tkzDrawSegment` per object.
    */
-  private readonly segmentPairs: [string, string][] = [];
+  private readonly segmentPairs: { pair: [string, string]; options: string }[] = [];
   /**
    * The point labels to emit, in point order: a `null` offset for an
    * untouched label (the bulk `\tkzLabelPoints` default — below right),
@@ -369,9 +369,12 @@ class TkzExporter {
       // neither drawn nor labelled.
       if (object.hidden) drawn.forEach((list, i) => list.splice(before[i]));
     }
-    if (this.segmentPairs.length > 0) {
-      const list = this.segmentPairs.map(([a, b]) => `${a},${b}`).join(' ');
-      this.pushDraw(`\\tkzDrawSegments(${list})`);
+    for (const options of new Set(this.segmentPairs.map((segment) => segment.options))) {
+      const list = this.segmentPairs
+        .filter((segment) => segment.options === options)
+        .map(({ pair: [a, b] }) => `${a},${b}`)
+        .join(' ');
+      this.pushDraw(`\\tkzDrawSegments${options}(${list})`);
     }
     if (this.pointLabels.length > 0) {
       const points = this.pointLabels.map((entry) => entry.label).join(',');
@@ -453,32 +456,59 @@ class TkzExporter {
     }
   }
 
-  /**
-   * An angle measurement's mark, the same as on the canvas: an arc with the
-   * degree value, or the right-angle mark in the chosen style.
-   */
+  /** An angle measurement's mark and label, the same as on the canvas. */
   private emitAngleMark(object: GeoObject, mark: AngleMark): void {
     const points = `(${mark.labels.join(',')})`;
+    const [from, vertex, to] = mark.labels;
     const cm = (px: number): string => formatCm(px * this.cmPerPx);
+    const hasArc = mark.sweep > MIN_ARC_SWEEP;
     if (mark.isRight) {
-      const options =
+      const shape =
         this.rightAngleStyle === 'arc-dot'
-          ? `german,size=${cm(ANGLE_ARC_RADIUS_PX)},dotsize=${cm(2 * RIGHT_ANGLE_DOT_RADIUS_PX)}cm`
-          : `size=${cm(RIGHT_ANGLE_SQUARE_PX)}`;
-      this.pushDraw(`\\tkzMarkRightAngle[${options}]${points}`);
-      return;
+          ? [
+              'german',
+              `size=${cm(mark.arcs[0])}`,
+              `dotsize=${cm(2 * RIGHT_ANGLE_DOT_RADIUS_PX)}cm`,
+            ]
+          : [`size=${cm(mark.squareSide)}`];
+      this.pushDraw(`\\tkzMarkRightAngle${tkzLineOptions(object, ...shape)}${points}`);
+    } else if (hasArc) {
+      // Not `\tkzMarkAngle`: it always decorates the arc, and TeX's
+      // arithmetic overflows in that when the arc is short.
+      const width = object.lineStyle?.width ? [] : [`line width=${LINE_WIDTH_FORMS.normal.pt}pt`];
+      // tkz-euclide's own arcs are gray and thin.
+      const color = object.lineStyle?.color ? [] : ['color=black'];
+      const options = tkzLineOptions(object, 'R with nodes', ...width, ...color);
+      for (const radius of mark.arcs) {
+        this.pushDraw(`\\tkzDrawArc${options}(${vertex},${cm(radius)})(${from},${to})`);
+      }
+      if (mark.ticks.length > 0) {
+        const [inner, outer] = mark.tickSpan.map(cm);
+        const lines = mark.ticks.map((direction) => {
+          const degrees = formatCm((direction * 180) / Math.PI);
+          return `(${degrees}:${inner}) -- (${degrees}:${outer})`;
+        });
+        const options = tkzLineOptions(
+          object,
+          `shift={(${vertex})}`,
+          ...width,
+        );
+        this.pushDraw(`\\draw${options} ${lines.join(' ')};`);
+      }
     }
-    if (mark.sweep > MIN_ARC_SWEEP) {
-      this.pushDraw(`\\tkzMarkAngle[size=${cm(ANGLE_ARC_RADIUS_PX)}]${points}`);
-    }
+    if (mark.label === null) return;
+
+    // `\textdegree` rather than `^\circ`: the offline bundle has no
+    // scalable font for the latter.
+    const text =
+      mark.label === 'name'
+        ? `{$${labelToLatex(object.label)}$}`
+        : `{$${formatMeasurement(object, this.measurementPrecision).replace('°', '')}$\\textdegree}`;
     // The text does not scale with the zoom, so neither does the gap that
-    // keeps it off the arc. `\textdegree` rather than `^\circ`: the offline
-    // bundle has no scalable font for the latter.
-    const value = formatMeasurement(object, this.measurementPrecision).replace('°', '');
-    const text = `{$${value}$\\textdegree}`;
-    const distance = ANGLE_ARC_RADIUS_PX * this.cmPerPx + ANGLE_LABEL_GAP_PX / DEFAULT_VIEWPORT_SCALE;
+    // keeps it off the arc.
+    const distance = mark.labelRadius * this.cmPerPx + mark.labelGap / DEFAULT_VIEWPORT_SCALE;
     const drag = object.labelOffset;
-    if (!drag && mark.sweep > MIN_ARC_SWEEP) {
+    if (!drag && hasArc) {
       this.pushDraw(`\\tkzLabelAngle[dist=${formatCm(distance)}]${points}${text}`);
       return;
     }
@@ -486,7 +516,7 @@ class TkzExporter {
     const dx = PT_PER_UNIT * distance * Math.cos(bisector) + (drag?.dx ?? 0) * this.labelPtPerPx;
     const dy = PT_PER_UNIT * distance * Math.sin(bisector) - (drag?.dy ?? 0) * this.labelPtPerPx;
     this.pushDraw(
-      `\\node[label angle style] at ($(${mark.labels[1]})+(${formatPt(dx)},${formatPt(dy)})$) ${text};`,
+      `\\node[label angle style] at ($(${vertex})+(${formatPt(dx)},${formatPt(dy)})$) ${text};`,
     );
   }
 
@@ -508,7 +538,7 @@ class TkzExporter {
       offset.dxPt === 0 && offset.dyPt === 0
         ? `(${label})`
         : `($(${label})+(${formatPt(offset.dxPt)},${formatPt(offset.dyPt)})$)`;
-    return `\\node[label style] at ${position} {$${label}$};`;
+    return `\\node[label style] at ${position} {$${labelToLatex(label)}$};`;
   }
 
   /**
@@ -531,6 +561,9 @@ class TkzExporter {
         dyPt: -object.labelOffset.dy * this.labelPtPerPx,
       };
     }
+    // `\tkzLabelPoints` prints the name as it is; one that LaTeX would not
+    // understand (`α`, `A_12`) gets a label of its own at the same place.
+    if (!offset && labelToLatex(label) !== label) offset = { dxPt: 0, dyPt: 0 };
     this.pointLabels.push({ label, offset });
   }
 
@@ -797,7 +830,7 @@ class TkzExporter {
     // 1) Line(A, B): draw straight through the two points.
     const pair = this.linePointPair(object);
     if (pair) {
-      this.pushDraw(`\\tkzDrawLine(${pair[0]},${pair[1]})`);
+      this.pushDraw(`\\tkzDrawLine${tkzLineOptions(object)}(${pair[0]},${pair[1]})`);
       this.lineRefs.set(object.label, pair);
       return;
     }
@@ -818,7 +851,7 @@ class TkzExporter {
             `\\tkzGetPoint{${aux}}`,
         );
         this.pointCoords.set(aux, incenter(pa.value, pv.value, pc.value));
-        this.pushDraw(`\\tkzDrawLine(${vertex},${aux})`);
+        this.pushDraw(`\\tkzDrawLine${tkzLineOptions(object)}(${vertex},${aux})`);
         this.lineRefs.set(object.label, [vertex, aux]);
         return;
       }
@@ -840,7 +873,7 @@ class TkzExporter {
         const [vx, vy] = derived.command === 'parallel' ? [dx, dy] : [-dy, dx];
         this.pointCoords.set(aux, { kind: 'point', x: through.x + vx, y: through.y + vy });
       }
-      this.pushDraw(`\\tkzDrawLine(${derived.through},${aux})`);
+      this.pushDraw(`\\tkzDrawLine${tkzLineOptions(object)}(${derived.through},${aux})`);
       this.lineRefs.set(object.label, [derived.through, aux]);
       return;
     }
@@ -849,7 +882,7 @@ class TkzExporter {
     const [p1, p2] = pointsOnLine(object.value as Line2);
     const a1 = this.defineAuxPoint(p1);
     const a2 = this.defineAuxPoint(p2);
-    this.pushDraw(`\\tkzDrawLine(${a1},${a2})`);
+    this.pushDraw(`\\tkzDrawLine${tkzLineOptions(object)}(${a1},${a2})`);
     this.lineRefs.set(object.label, [a1, a2]);
   }
 
@@ -858,7 +891,7 @@ class TkzExporter {
     if (args) {
       const [a, b] = args.map((label) => this.byLabel.get(label));
       if (a?.kind === 'point' && b?.kind === 'point') {
-        this.segmentPairs.push(args);
+        this.segmentPairs.push({ pair: args, options: tkzLineOptions(object) });
         this.lineRefs.set(object.label, args);
         return;
       }
@@ -868,7 +901,7 @@ class TkzExporter {
     const s = object.value as Segment2;
     const a1 = this.defineAuxPoint(s.p1);
     const a2 = this.defineAuxPoint(s.p2);
-    this.segmentPairs.push([a1, a2]);
+    this.segmentPairs.push({ pair: [a1, a2], options: tkzLineOptions(object) });
     this.lineRefs.set(object.label, [a1, a2]);
   }
 
@@ -877,7 +910,7 @@ class TkzExporter {
     const { center, onCircle } = this.circleRefs(object);
     if (center && onCircle) {
       // Circle through a point: center + point on the circle.
-      this.pushDraw(`\\tkzDrawCircle(${center},${onCircle})`);
+      this.pushDraw(`\\tkzDrawCircle${tkzLineOptions(object)}(${center},${onCircle})`);
       return;
     }
     // Three points: the circumcenter is a native tkz construction
@@ -891,11 +924,12 @@ class TkzExporter {
         `\\tkzDefTriangleCenter[circum](${three[0]},${three[1]},${three[2]}) ` +
           `\\tkzGetPoint{${circumcenter}}`,
       );
-      this.pushDraw(`\\tkzDrawCircle(${circumcenter},${three[0]})`);
+      this.pushDraw(`\\tkzDrawCircle${tkzLineOptions(object)}(${circumcenter},${three[0]})`);
       return;
     }
     // Radius form (or unresolvable center): define a point on the circle at
-    // distance r from the center, then draw through it.
+    // distance r from the center, then draw through it. (`\tkzDefCircle[R]`
+    // does not exist in every tkz-euclide version, the bundled one included.)
     let centerRef = center;
     if (centerRef === null) {
       this.comment(object.definition);
@@ -903,9 +937,9 @@ class TkzExporter {
     }
     const aux = this.nextAuxLabel();
     this.pushDef(
-      `\\tkzDefCircle[R](${centerRef},${formatNumber(circle.radius)}) \\tkzGetPoint{${aux}}`,
+      `\\tkzDefShiftPoint[${centerRef}](${formatNumber(circle.radius)},0){${aux}}`,
     );
-    this.pushDraw(`\\tkzDrawCircle(${centerRef},${aux})`);
+    this.pushDraw(`\\tkzDrawCircle${tkzLineOptions(object)}(${centerRef},${aux})`);
   }
 
   // -------------------------------------------------------------------------

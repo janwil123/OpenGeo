@@ -76,10 +76,16 @@ for pattern in \
   '\tkzDefPointBy[rotation=' \
   '\tkzDefPointBy[projection=onto' \
   '\tkzDefMidPoint' \
-  '\tkzMarkAngle[' \
+  '\tkzDrawArc[R with nodes,line width=0.6pt,color=black]' \
   '\tkzLabelAngle[' \
+  '{$\alpha_1$}' \
+  '\draw[shift={(A)}' \
   '\tkzMarkRightAngle[size=' \
-  '\tkzDrawSegments(' \
+  '\tkzDrawSegments[dash pattern=on 4.5pt off 4.5pt,line width=1.05pt,color=gray](' \
+  '[dash dot,line width=0.3pt' \
+  '\tkzDrawLine[' \
+  '\tkzDrawCircle[' \
+  '\tkzDefShiftPoint[' \
   '\node[label style] at ($(Q)+(-11.34pt,11.34pt)$) {$Q$}'
 do
   grep -qF -- "$pattern" "$WORK/construction.tex" || {

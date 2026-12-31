@@ -18,7 +18,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Kernel } from 'kernel';
-import type { GeoObject } from 'kernel';
+import type { AngleStyle, GeoObject } from 'kernel';
 import { toTkzEuclid } from './tkz.js';
 
 function exportTkz(setup: (kernel: Kernel) => void, options = {}): string {
@@ -338,12 +338,12 @@ describe('toTkzEuclid', () => {
       expect(tex).not.toMatch(/\\tkzDrawPoints\([^)]*aux/);
     });
 
-    it('draws radius circles via tkzDefCircle[R] + a helper point', () => {
+    it('draws radius circles via a helper point at that distance', () => {
       const tex = exportTkz((k) => {
         k.define('O = Point(0, 0)');
         k.define('c = Circle(O, 2.5)');
       });
-      expect(tex).toContain('\\tkzDefCircle[R](O,2.5) \\tkzGetPoint{aux1}');
+      expect(tex).toContain('\\tkzDefShiftPoint[O](2.5,0){aux1}');
       expect(tex).toContain('\\tkzDrawCircle(O,aux1)');
       // The helper point is scaffolding: not drawn, not labeled.
       expect(tex).not.toContain('\\tkzDrawPoints(O,aux1)');
@@ -810,9 +810,9 @@ describe('angle marks', () => {
 
   it('exports an arc with the value, counterclockwise between the arms', () => {
     const above = angle('Point(3, 3)');
-    expect(above).toContain('\\tkzMarkAngle[size=0.52](A,B,C)');
+    expect(above).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=black](B,0.52)(A,C)');
     expect(above).toContain('\\tkzLabelAngle[dist=0.8](A,B,C){$45$\\textdegree}');
-    expect(angle('Point(3, -3)')).toContain('\\tkzMarkAngle[size=0.52](C,B,A)');
+    expect(angle('Point(3, -3)')).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=black](B,0.52)(C,A)');
   });
 
   it('marks right angles in the chosen style, without a value', () => {
@@ -826,7 +826,7 @@ describe('angle marks', () => {
 
   it('follows the canvas zoom, the precision and the dragged value', () => {
     const tex = angle('Point(3, 1)', { viewportScale: 100, measurementPrecision: 0 });
-    expect(tex).toContain('\\tkzMarkAngle[size=0.26](A,B,C)');
+    expect(tex).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=black](B,0.26)(A,C)');
     expect(tex).toContain('{$18$\\textdegree}');
     // 0.8cm along the bisector (north-east), then 50px = 1cm right and up.
     const dragged = angle('Point(0, 3)', {}, (k) => {
@@ -838,10 +838,10 @@ describe('angle marks', () => {
 
   it('draws no arc for a zero angle, and nothing when a point is hidden', () => {
     const zero = angle('Point(2, 0)');
-    expect(zero).not.toContain('\\tkzMarkAngle');
+    expect(zero).not.toContain('\\tkzDrawArc');
     expect(zero).toContain('{$0$\\textdegree}');
     const hidden = angle('Point(3, 3)', {}, (k) => k.setHidden('A', true));
-    expect(hidden).not.toContain('\\tkzMarkAngle');
+    expect(hidden).not.toContain('\\tkzDrawArc');
   });
 });
 
@@ -873,4 +873,122 @@ describe('hidden objects', () => {
       '\\tkzLabelPoints(A,B,X)',
     ]);
   });
+});
+
+describe('line styles', () => {
+  it('become options of the drawing commands, one segment list per style', () => {
+    const tex = exportTkz((k) => {
+      for (const d of [
+        'A = Point(0, 0)',
+        'B = Point(3, 0)',
+        'C = Point(1, 2)',
+        's = Segment(A, B)',
+        't = Segment(B, C)',
+        'u = Segment(A, C)',
+        'l = Line(A, B)',
+        'p = Parallel(l, C)',
+        'c = Circle(A, B)',
+      ]) {
+        k.define(d);
+      }
+      for (const label of ['s', 'u']) k.setLineStyle(label, { dash: 'dashed' });
+      k.setLineStyle('l', { color: 'green' });
+      k.setLineStyle('p', { dash: 'dash-dotted', color: 'red' });
+      k.setLineStyle('c', { dash: 'dotted' });
+    });
+    expect(tex).toContain('\\tkzDrawSegments[dashed](A,B A,C)');
+    expect(tex).toContain('\\tkzDrawSegments(B,C)');
+    expect(tex).toContain('\\tkzDrawLine[color=green!50!black](A,B)');
+    expect(tex).toContain('\\tkzDrawLine[dash dot,color=red](C,aux1)');
+    expect(tex).toContain('\\tkzDrawCircle[dotted](A,B)');
+  });
+});
+
+it('exports line widths in pt', () => {
+  const tex = exportTkz((k) => {
+    for (const d of ['A = Point(0, 0)', 'B = Point(3, 0)', 'l = Line(A, B)', 'c = Circle(A, B)']) {
+      k.define(d);
+    }
+    k.setLineStyle('l', { width: 'thin' });
+    k.setLineStyle('c', { dash: 'dotted', width: 'thick', color: 'blue' });
+  });
+  expect(tex).toContain('\\tkzDrawLine[line width=0.3pt](A,B)');
+  expect(tex).toContain(
+    '\\tkzDrawCircle[dash pattern=on 1.05pt off 3pt,line width=1.05pt,color=blue](A,B)',
+  );
+});
+
+describe('angle styles', () => {
+  const angle = (style: AngleStyle, c = 'Point(3, 3)') =>
+    exportTkz(
+      (k) => {
+        for (const d of ['A = Point(4, 0)', 'B = Point(0, 0)', `C = ${c}`, 'α_1 = Angle(A, B, C)']) k.define(d);
+        k.setAngleStyle('α_1', style);
+        k.setLineStyle('α_1', { color: 'red' });
+      },
+      { document: false },
+    );
+
+  it('draws further arcs outside the first, and the label outside them all', () => {
+    const tex = angle({ mark: 'double-arc', label: 'name' });
+    expect(tex).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=red](B,0.52)(A,C)');
+    expect(tex).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=red](B,0.61)(A,C)');
+    expect(tex).toContain('\\tkzLabelAngle[dist=0.89](A,B,C){$\\alpha_1$}');
+  });
+
+  it('draws ticks across the arc, around the bisector', () => {
+    expect(angle({ mark: 'tick', label: 'none' })).toContain(
+      '\\draw[shift={(B)},line width=0.6pt,color=red] (22.5:0.42) -- (22.5:0.62);',
+    );
+    expect(angle({ mark: 'triple-tick' }).match(/ -- /g)).toHaveLength(3);
+    expect(angle({ label: 'none' })).not.toContain('tkzLabelAngle');
+  });
+
+  it('moves the arc of a narrow angle out to make room for ticks', () => {
+    // 5.7 degrees: as far out as it goes.
+    expect(angle({ mark: 'double-tick' }, 'Point(3, 0.3)')).toContain('](B,1.04)(A,C)');
+    expect(angle({ mark: 'double-arc' }, 'Point(3, 0.3)')).toContain('](B,0.52)(A,C)');
+  });
+
+  it('puts the label inside an arc that has room for it', () => {
+    const dist = (style: AngleStyle, c?: string) => /dist=([\d.]+)/.exec(angle(style, c))?.[1];
+    expect(angle({ radius: 60 })).toContain('](B,1.2)(A,C)');
+    expect(dist({})).toBe('0.8');
+    expect(dist({ radius: 60 })).toBe('1.48'); // too tight for the value
+    expect(dist({ radius: 60, label: 'name' })).toBe('0.8');
+    expect(dist({ radius: 100 })).toBe('1.2');
+    expect(dist({ radius: 100 }, 'Point(3, 0.3)')).toBe('2.28'); // too narrow
+  });
+
+  it('leaves a dragged label where it is when the arc grows', () => {
+    const label = (radius: number) =>
+      exportTkz((k) => {
+        for (const d of ['A = Point(4, 0)', 'B = Point(0, 0)', 'C = Point(3, 3)', 'a = Angle(A, B, C)']) k.define(d);
+        k.setLabelOffset('a', { dx: 5, dy: 5 });
+        k.setAngleStyle('a', { radius });
+      })
+        .split('\n')
+        .find((line) => line.includes('label angle style'));
+    expect(label(26)).toBeDefined();
+    expect(label(120)).toBe(label(26));
+  });
+
+  it('scales the right-angle marks', () => {
+    expect(angle({ radius: 52 }, 'Point(0, 3)')).toContain('[size=0.56,color=red]');
+  });
+
+  it('keeps the right-angle mark, which only takes a name', () => {
+    const right = angle({ mark: 'double-tick' }, 'Point(0, 3)');
+    expect(right).toContain('\\tkzMarkRightAngle[size=0.28,color=red](A,B,C)');
+    expect(right).not.toMatch(/tkzDrawArc|\\draw|Label Angle/);
+    expect(angle({ label: 'name' }, 'Point(0, 3)')).toContain('{$\\alpha_1$}');
+  });
+});
+
+it('labels points whose name is not LaTeX one by one', () => {
+  const tex = exportTkz((k) => {
+    for (const d of ['A = Point(0, 0)', 'A_1 = Point(1, 0)', 'P_12 = Point(2, 0)']) k.define(d);
+  });
+  expect(tex).toContain('\\tkzLabelPoints(A,A_1)');
+  expect(tex).toContain('\\node[label style] at (P_12) {$P_{12}$};');
 });

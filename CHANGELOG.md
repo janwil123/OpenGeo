@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Line types, widths and colors** — lines, segments, circles and function
+  graphs can be solid, dashed, dotted or dash-dotted, in four widths and
+  eight colors. Set them in the right-click menu or from the line sample in
+  the algebra pane. They are saved with the construction and carried over to
+  the tkz-euclide export.
+- **Angle labels and marks** — a measured angle can show its value, its name
+  or no label, and be marked with one, two or three arcs, or with one, two or
+  three ticks across the arc, to show which angles are equal. A slider
+  sets the size of the arc; a large one goes around the label. The mark can
+  have a width and a color, too. Set in the same places as the line styles.
+
+### Changed
+
+- Drawings are black by default, as in the export. Hovered and selected
+  objects get a glow and keep their own color.
+- Points are drawn on top of lines.
+
+### Fixed
+
+- **Circles with a given radius** — a drawing with `Circle(A, 2)` could not
+  be compiled in the tkz-euclide pane.
+- **Small measured angles** — nor could drawings with one, or with any
+  measured angle when zoomed in far.
+- **Names with subscripts or Greek letters** — nor could drawings with
+  points called `A_1` or `α`.
+- **Compilation errors** show the actual error instead of font warnings.
+
 ## [0.1.13] - 2026-12-30
 
 ### Added

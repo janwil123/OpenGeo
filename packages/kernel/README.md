@@ -352,6 +352,15 @@ geometry arguments, dependency cycles, duplicate labels, …).
 - Hidden objects (see *Hiding and deleting*) are stored as `# hidden
   <label>` directive lines; `parseHidden(text)` picks them up, and files
   without them load unchanged.
+- Line styles, set with `kernel.setLineStyle(idOrLabel, { dash, width,
+  color })` on lines, segments, circles and functions (names in
+  `LINE_DASHES`, `LINE_WIDTHS` and `LINE_COLORS`), are stored as
+  `# style <label> <dash> <width> <color>` directive lines; `parseLineStyles(text)` picks them up.
+- Angle labels and marks, set with `kernel.setAngleStyle(idOrLabel, { label,
+  mark, radius })` on `Angle(...)` measurements — `label` is `value`, `name` or
+  `none`, `mark` one of `ANGLE_MARKS`, `radius` in canvas pixels within
+  `ANGLE_RADIUS` — work the same way, as
+  `# angleStyle <label> <label-kind> <mark> <radius>` lines.
 - UI: the 💾 Save / 📂 Open buttons in the header use these (downloads as
   `construction.geo`).
 
@@ -359,6 +368,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (339: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
+npm test           # vitest unit tests (349: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
 npm run typecheck  # strict type-check, including tests
 ```

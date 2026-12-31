@@ -39,7 +39,7 @@
  */
 
 import { writeFileSync } from 'node:fs';
-import { Kernel } from '../packages/kernel/dist/index.js';
+import { Kernel, LINE_COLORS, LINE_DASHES, LINE_WIDTHS } from '../packages/kernel/dist/index.js';
 import { toTkzEuclid } from '../packages/renderer/dist/index.js';
 
 const kernel = new Kernel();
@@ -53,6 +53,7 @@ kernel.define('R = Point(3, 0)');
 kernel.define('R2 = Point(10, 0)');
 kernel.define('Q = Point(-2, 3)');
 kernel.define('P = Point(2, 5)');
+kernel.define('M0 = Point(3, 1)');
 
 // A dragged label: Q's label is dragged up-left on the canvas, so the
 // export must carry the drag's pt offset (the compile gate checks for
@@ -93,10 +94,25 @@ kernel.define('ang1 = Angle(B, A, C)');
 kernel.define('ang2 = Angle(D, A, C)');
 kernel.setLabelOffset('ang2', { dx: 10, dy: -10 });
 kernel.define('ang3 = Angle(A, B, C)');
+kernel.define('ang4 = Angle(M0, A, B)'); // a short arc
+kernel.define('α_1 = Angle(C, A, D)'); // names with small letters
+kernel.define('γ_ab = Angle(P, A, B)');
+kernel.define('A_1 = Point(9, 2)');
+kernel.define('β_23 = Point(9, 3)');
+kernel.setAngleStyle('ang1', { mark: 'triple-tick', label: 'none' });
+kernel.setLineStyle('ang1', { width: 'thick', color: 'red' });
+kernel.setAngleStyle('ang2', { mark: 'tick', radius: 76 });
+kernel.setAngleStyle('α_1', { mark: 'double-arc', label: 'name' });
+kernel.setLineStyle('α_1', { color: 'blue' });
+kernel.setAngleStyle('γ_ab', { label: 'name', radius: 56 });
+kernel.setLineStyle('ang3', { width: 'thick', color: 'red' });
 
-// Circles: through a point and by radius.
+// Circles: through a point, by radius, and through three points.
 kernel.define('c = Circle(A, R)');
 kernel.define('c2 = Circle(B, R2)');
+kernel.define('c3 = Circle(C, 1.5)');
+kernel.define('c4 = Circle(Point(1, 7), 0.5)');
+kernel.define('c5 = Circle(A, B, C)');
 
 // Skipped kinds (exported as comments).
 kernel.define('f(x) = x^2');
@@ -111,6 +127,16 @@ kernel.define('T = Intersection(L1, c)[1]'); // through the center: coordinates
 kernel.define('J = Intersection(c, c2)'); // circle∩circle, two points
 kernel.define('W = Intersection(L3, c)'); // misses the circle: nonexistent
 kernel.define('Z = Intersection(s1, L3)'); // misses the segment: nonexistent
+
+// Line styles: every type, width and color, every drawing command.
+const styled = ['s1', 's2', 's3', 'L1', 'L3', 'par', 'c', 'c2'];
+LINE_COLORS.forEach((color, i) => {
+  kernel.setLineStyle(styled[i], {
+    color,
+    dash: LINE_DASHES[i % LINE_DASHES.length],
+    width: LINE_WIDTHS[(i + 1) % LINE_WIDTHS.length],
+  });
+});
 
 const objects = kernel.listObjects();
 const outfile = process.argv[2] ?? 'construction.tex';

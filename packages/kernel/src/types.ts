@@ -106,6 +106,67 @@ export interface CasMetadata {
   placeholders: CasPlaceholder[];
 }
 
+/** The line types, widths and colors an object can be drawn with. */
+export const LINE_DASHES = ['solid', 'dashed', 'dotted', 'dash-dotted'] as const;
+export const LINE_WIDTHS = ['thin', 'normal', 'thick', 'very-thick'] as const;
+export const LINE_COLORS = [
+  'black',
+  'gray',
+  'red',
+  'orange',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+] as const;
+export type LineDash = (typeof LINE_DASHES)[number];
+export type LineWidth = (typeof LINE_WIDTHS)[number];
+export type LineColor = (typeof LINE_COLORS)[number];
+
+/** How an object's line is drawn; absent means solid, normal and black. */
+export interface LineStyle {
+  dash?: LineDash;
+  width?: LineWidth;
+  color?: LineColor;
+}
+
+/** True for the objects drawn with lines: those have a line style. */
+export function hasLineStyle({ kind, measurement }: Pick<GeoObject, 'kind' | 'measurement'>): boolean {
+  return (
+    kind === 'line' ||
+    kind === 'segment' ||
+    kind === 'circle' ||
+    kind === 'function' ||
+    measurement === 'angle'
+  );
+}
+
+/**
+ * What is written at a measured angle and how its arc is marked; default
+ * first. Angles with the same mark are, by convention, equal.
+ */
+export const ANGLE_LABELS = ['value', 'name', 'none'] as const;
+export const ANGLE_MARKS = [
+  'arc',
+  'double-arc',
+  'triple-arc',
+  'tick',
+  'double-tick',
+  'triple-tick',
+] as const;
+/** Radius of a measured angle's arc, in canvas pixels. */
+export const ANGLE_RADIUS = { min: 12, max: 150, default: 26 } as const;
+export type AngleLabel = (typeof ANGLE_LABELS)[number];
+export type AngleMarkStyle = (typeof ANGLE_MARKS)[number];
+
+/** How a measured angle is shown; absent properties have the default. */
+export interface AngleStyle {
+  label?: AngleLabel;
+  mark?: AngleMarkStyle;
+  /** See {@link ANGLE_RADIUS}; a right angle's square grows in proportion. */
+  radius?: number;
+}
+
 /**
  * A single node in the kernel's dependency graph.
  *
@@ -162,6 +223,16 @@ export interface GeoObject {
    * directive line (see serialize.ts).
    */
   hidden?: boolean;
+  /**
+   * Line type, width and color, set with `Kernel.setLineStyle`; absent for
+   * a solid black line of normal width. Persisted as a `# style <label> <words>` directive.
+   */
+  lineStyle?: LineStyle;
+  /**
+   * Label, mark and arc radius of a measured angle, set with `Kernel.setAngleStyle`.
+   * Persisted as an `# angleStyle <label> <words>` directive.
+   */
+  angleStyle?: AngleStyle;
   /**
    * Slider metadata (only for number objects declared as
    * `Slider(value, min, max, step)`). Marks the number as a user-controlled

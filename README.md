@@ -48,12 +48,17 @@ engine, so everything updates together.
 - **Interactive 2D canvas** — zoom/pan, adaptive grid with grid-snap mode,
   construction tools with snapping and rubber-band previews, formula boxes
   with live values, undo/redo.
+- **Line styles** — solid, dashed, dotted or dash-dotted, in four widths and
+  eight colors, from the right-click menu or the algebra pane; the LaTeX export
+  uses them too.
 - **Measurements** — length, angle and area tools draw reactive marks on the
   canvas (a `|AB| = …` label at the segment's endpoints, an arc with the
   degree value at the vertex; an area tool measures a circle in one click,
   or a polygon by clicking its vertices and closing on the first one — the
   region is filled and the value shown inside); lengths live on the
-  segment's algebra row, angles get Greek auto-labels (α, β, …).
+  segment's algebra row, angles get Greek auto-labels (α, β, …) and can show
+  their name or no label instead of the value, with one to three arcs or
+  ticks to mark equal angles, and a slider for the size of the arc.
 - **Parametric constructions** — `Slider(v, min, max, step)` declares a
   user-controlled number with a draggable widget on the canvas; `Rotate(point,
   center, degrees)` rotates a point around a center — drive the angle with a
@@ -81,7 +86,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 473 tests) |
+| `npm test` | Unit tests (kernel + renderer, 495 tests) |
 | `node scripts/verify-sandbox.mjs` | Check that the VPS compile sandbox holds (Linux, bubblewrap) |
 | `./scripts/verify-tkz.sh` | Compile the tkz-euclide probe offline — the exporter gate |
 | `npm run typecheck` | Strict type-check across all packages |

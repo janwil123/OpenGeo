@@ -8,6 +8,7 @@
   --accent: #2563eb;
   --accent-soft: #eff4ff;
   --select: #f97316;
+  --drawing: #000000;
   --danger: #dc2626;
   --grid-line: #e8ebf0;
   --axis: #9aa3b2;
@@ -274,38 +275,32 @@ body {
   cursor: grabbing;
 }
 
-.object .shape {
-  stroke: var(--accent);
+/* The stroke is inherited, so that an object's own line style, set on the
+   group around its shapes, replaces the default. */
+.object {
+  stroke: var(--drawing);
   stroke-width: 2;
 }
 
 .object .shape.dot {
-  fill: var(--accent);
+  fill: var(--drawing);
   stroke: none;
 }
 
-.object.hovered .shape {
-  stroke: #60a5fa;
+/* Interaction states are a glow around the shape (its hit area), never a
+   change of its color: the color belongs to the drawing. */
+.object.hovered {
+  --glow: rgb(96 165 250 / 35%);
 }
 
-.object.hovered .shape.dot {
-  fill: #60a5fa;
-}
-
-.object.selected .shape {
-  stroke: var(--select);
-  stroke-width: 3;
-}
-
-.object.selected .shape.dot {
-  fill: var(--select);
+.object.selected {
+  --glow: rgb(249 115 22 / 40%);
 }
 
 /* Area marks: the measured region (a circle's disc or a polygon) is
-   filled with a soft accent tint instead of stroked. Placed after the
-   hover/selected rules so the fill and stroke-less shape win. */
+   filled with a soft tint instead of stroked. */
 .object .shape.area-fill {
-  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  fill: color-mix(in srgb, var(--drawing) 10%, transparent);
   stroke: none;
 }
 
@@ -321,16 +316,17 @@ body {
   pointer-events: none;
 }
 
-/* Invisible hit areas (fat strokes for thin geometry) */
+/* Hit areas (fat strokes for thin geometry): invisible, except as the glow
+   of a hovered, selected or picked object. */
 
 .hit {
-  stroke: transparent;
+  stroke: var(--glow, transparent);
   fill: none;
   pointer-events: stroke;
 }
 
 .hit-dot {
-  fill: transparent;
+  fill: var(--glow, transparent);
   stroke: none;
 }
 
@@ -469,13 +465,8 @@ body {
   pointer-events: none;
 }
 
-.object.picked .shape {
-  stroke: #16a34a;
-  stroke-width: 3;
-}
-
-.object.picked .shape.dot {
-  fill: #16a34a;
+.object.picked {
+  --glow: rgb(22 163 74 / 45%);
 }
 
 .canvas-svg.building {
@@ -770,7 +761,7 @@ the controls); the handle and the rows take them. */
   color: var(--muted);
 }
 
-.context-menu-items button {
+.context-menu-items > button {
   display: block;
   width: 100%;
   padding: 6px 8px;
@@ -783,12 +774,12 @@ the controls); the handle and the rows take them. */
   cursor: pointer;
 }
 
-.context-menu-items button:hover {
+.context-menu-items > button:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.context-menu-items button.danger:hover {
+.context-menu-items > button.danger:hover {
   background: #fef2f2;
   color: var(--danger);
 }
@@ -1174,6 +1165,26 @@ the controls); the handle and the rows take them. */
 .remove:hover {
   background: #fef2f2;
   color: var(--danger);
+}
+
+/* Opens the row's line style pickers. */
+.object-row .line-style-toggle {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0.2rem 0.35rem;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.object-row .line-style-toggle:hover,
+.object-row .line-style-toggle.open {
+  background: var(--accent-soft);
+}
+
+.object-row .line-style-controls {
+  flex-basis: 100%;
 }
 
 /* Visibility toggle (geometric eye icon) and the dimmed state of hidden

@@ -26,12 +26,10 @@
  */
 
 import { formatMeasurement, isCircle, isLine, isPoint, isSegment, segmentEndpointLabel } from 'kernel';
-import type { GeoObject, Line2, ObjectKind, Point2, Segment2 } from 'kernel';
+import type { GeoObject, Line2, LineStyle, ObjectKind, Point2, Segment2 } from 'kernel';
 import {
-  ANGLE_ARC_RADIUS_PX,
-  ANGLE_LABEL_GAP_PX,
+  DRAGGED_LABEL_DISTANCE_PX,
   RIGHT_ANGLE_DOT_RADIUS_PX,
-  RIGHT_ANGLE_SQUARE_PX,
   angleMarkOf,
   type RightAngleStyle,
 } from './angleMark.js';
@@ -74,6 +72,11 @@ export type Primitive =
        * centered on the position, as for measurement labels).
        */
       anchor?: 'start' | 'middle';
+      /**
+       * The `labelOffset` that keeps the label where it is now: what a drag
+       * starts from. Absent when that is simply the object's own offset.
+       */
+      dragOffset?: { dx: number; dy: number };
     };
 
 export interface RenderOptions {
@@ -89,6 +92,8 @@ export interface RenderedObject {
   id: string;
   kind: ObjectKind;
   label: string;
+  /** The object's line style, unless it is the default. */
+  lineStyle?: LineStyle;
   primitives: Primitive[];
 }
 
@@ -130,6 +135,7 @@ export function renderObjects(
       id: object.id,
       kind: object.kind,
       label: object.label,
+      lineStyle: object.lineStyle,
       primitives: renderObject(object, vp, size, options, byLabel),
     }));
 }
@@ -376,8 +382,8 @@ function areaMark(
 }
 
 /**
- * Angle mark: an arc between the arms with the degree value, or for a right
- * angle the standard mark in the chosen style, which needs no value.
+ * Angle mark: arcs between the arms, possibly ticked, or for a right angle
+ * the standard mark in the chosen style, and the angle's value or name.
  */
 function angleMark(
   object: GeoObject,
@@ -396,48 +402,61 @@ function angleMark(
   });
   const bisector = mark.start + mark.sweep / 2;
 
+  const primitives: Primitive[] = [];
+
   if (mark.isRight && options.rightAngleStyle !== 'arc-dot') {
-    const a = at(RIGHT_ANGLE_SQUARE_PX, mark.start);
-    const b = at(RIGHT_ANGLE_SQUARE_PX, mark.start + mark.sweep);
-    const corner = at(RIGHT_ANGLE_SQUARE_PX * Math.SQRT2, bisector);
-    return [
+    const a = at(mark.squareSide, mark.start);
+    const b = at(mark.squareSide, mark.start + mark.sweep);
+    const corner = at(mark.squareSide * Math.SQRT2, bisector);
+    primitives.push(
       { type: 'polyline', points: [a, corner, b] },
       // The sides on the arms: visible when the arms themselves are not
       // drawn, but they must not take the clicks meant for the arms.
       { type: 'polyline', points: [a, vertex, b], passive: true },
-    ];
-  }
-
-  const points: ScreenPoint[] = [];
-  for (let i = 0; i <= ANGLE_ARC_STEPS; i++) {
-    points.push(at(ANGLE_ARC_RADIUS_PX, mark.start + (mark.sweep * i) / ANGLE_ARC_STEPS));
-  }
-  if (mark.isRight) {
-    return [
-      { type: 'polyline', points },
-      {
+    );
+  } else {
+    for (const radius of mark.arcs) {
+      const points: ScreenPoint[] = [];
+      for (let i = 0; i <= ANGLE_ARC_STEPS; i++) {
+        points.push(at(radius, mark.start + (mark.sweep * i) / ANGLE_ARC_STEPS));
+      }
+      primitives.push({ type: 'polyline', points });
+    }
+    for (const direction of mark.ticks) {
+      const [from, to] = mark.tickSpan;
+      primitives.push({ type: 'segment', a: at(from, direction), b: at(to, direction) });
+    }
+    if (mark.isRight) {
+      primitives.push({
         type: 'dot',
-        center: at(ANGLE_ARC_RADIUS_PX / 2, bisector),
+        center: at(mark.arcs[0] / 2, bisector),
         radius: RIGHT_ANGLE_DOT_RADIUS_PX,
         passive: true,
-      },
-    ];
+      });
+    }
   }
 
-  const label = at(ANGLE_ARC_RADIUS_PX + ANGLE_LABEL_GAP_PX, bisector);
-  return [
-    { type: 'polyline', points },
-    {
+  if (mark.label !== null) {
+    const position = at(mark.labelRadius + mark.labelGap, bisector);
+    const dragOrigin = at(DRAGGED_LABEL_DISTANCE_PX, bisector);
+    primitives.push({
       type: 'label',
       position: {
-        x: label.x + (object.labelOffset?.dx ?? 0),
-        y: label.y + (object.labelOffset?.dy ?? 0),
+        x: position.x + (object.labelOffset?.dx ?? 0),
+        y: position.y + (object.labelOffset?.dy ?? 0),
       },
-      text: formatMeasurement(object, options.measurementPrecision),
+      text:
+        mark.label === 'name'
+          ? object.label
+          : formatMeasurement(object, options.measurementPrecision),
       // Centered on the mark position along the angle bisector.
       anchor: 'middle',
-    },
-  ];
+      ...(object.labelOffset
+        ? {}
+        : { dragOffset: { dx: position.x - dragOrigin.x, dy: position.y - dragOrigin.y } }),
+    });
+  }
+  return primitives;
 }
 
 // ---------------------------------------------------------------------------

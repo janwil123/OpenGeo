@@ -17,9 +17,10 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { segmentEndpointLabel, type GeoObject, type Point2 } from 'kernel';
+import { hasLineStyle, segmentEndpointLabel, type GeoObject, type Point2 } from 'kernel';
 import { formatMeasurement, formatValue } from '../format';
 import { kernel } from '../kernelStore';
+import { AngleSample, LineSample, LineStyleControls } from './LineStyleControls';
 
 export function AlgebraSidebar({
   selectedId,
@@ -93,6 +94,8 @@ function ObjectRow({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(object.definition);
+  const [styling, setStyling] = useState(false);
+  const styled = hasLineStyle(object);
   const cancelRef = useRef(false);
 
   const startEdit = (event: React.MouseEvent) => {
@@ -213,6 +216,24 @@ function ObjectRow({
           </button>
         </>
       )}
+      {styled && (
+        <button
+          type="button"
+          className={`line-style-toggle${styling ? ' open' : ''}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setStyling((value) => !value);
+          }}
+          aria-expanded={styling}
+          title={object.measurement === 'angle' ? 'Label, mark, width and color' : 'Line type, width and color'}
+        >
+          {object.measurement === 'angle' ? (
+            <AngleSample mark={object.angleStyle?.mark} line={object.lineStyle} />
+          ) : (
+            <LineSample {...object.lineStyle} />
+          )}
+        </button>
+      )}
       <button
         type="button"
         className="visibility"
@@ -229,6 +250,7 @@ function ObjectRow({
       >
         ✕
       </button>
+      {styled && styling && <LineStyleControls object={object} />}
       {error && <span className="row-error">{error}</span>}
     </div>
   );

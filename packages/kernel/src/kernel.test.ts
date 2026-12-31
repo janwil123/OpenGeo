@@ -19,7 +19,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Kernel } from './kernel.js';
 import { loadConstruction, serializeConstruction } from './serialize.js';
-import type { Circle2, Line2, Point2 } from './types.js';
+import { ANGLE_RADIUS, type Circle2, type Line2, type Point2 } from './types.js';
 import { isLine, isPoint } from './geometry.js';
 
 function asPoint(value: unknown): Point2 {
@@ -1782,5 +1782,100 @@ describe('Kernel', () => {
       expect(kernel.getObject('P').value).toBeNull();
       expect(asPoint(kernel.getObject(other).value).x).toBeCloseTo(Math.sqrt(3));
     });
+  });
+});
+
+describe('line styles', () => {
+  const setup = () => {
+    const k = new Kernel();
+    for (const d of ['A = Point(0, 0)', 'B = Point(2, 0)', 's = Segment(A, B)']) k.define(d);
+    return k;
+  };
+
+  it('sets type and color independently, and drops the defaults', () => {
+    const k = setup();
+    k.setLineStyle('s', { dash: 'dashed' });
+    k.setLineStyle('s', { color: 'red' });
+    expect(k.getObject('s').lineStyle).toEqual({ dash: 'dashed', color: 'red' });
+    k.setLineStyle('s', { dash: 'solid' });
+    expect(k.getObject('s').lineStyle).toEqual({ color: 'red' });
+    k.setLineStyle('s', { color: 'black' });
+    expect(k.getObject('s').lineStyle).toBeUndefined();
+  });
+
+  it('sets the width, alone or with the rest', () => {
+    const k = setup();
+    k.setLineStyle('s', { width: 'thick' });
+    k.setLineStyle('s', { color: 'red' });
+    expect(k.getObject('s').lineStyle).toEqual({ width: 'thick', color: 'red' });
+    k.setLineStyle('s', { width: 'normal', color: 'black' });
+    expect(k.getObject('s').lineStyle).toBeUndefined();
+    expect(() => k.setLineStyle('s', { width: 'fat' as 'thin' })).toThrow(/Unknown line width/);
+  });
+
+  it('undoes one step per change, and none for a change to the same', () => {
+    const k = setup();
+    k.setLineStyle('s', { color: 'red' });
+    k.setLineStyle('s', { color: 'red' });
+    k.undo();
+    expect(k.getObject('s').lineStyle).toBeUndefined();
+    k.redo();
+    expect(k.getObject('s').lineStyle).toEqual({ color: 'red' });
+  });
+
+  it('refuses points and unknown names', () => {
+    const k = setup();
+    expect(() => k.setLineStyle('A', { color: 'red' })).toThrow(/no line style/);
+    expect(() => k.setLineStyle('s', { color: 'red]\\input{x}' as 'red' })).toThrow(/Unknown/);
+  });
+
+  it('survives redefinition and renaming, unless the object stops being a line', () => {
+    const k = setup();
+    k.setLineStyle('s', { dash: 'dotted' });
+    k.rename('s', 't');
+    k.update('t', 't = Line(A, B)');
+    expect(k.getObject('t').lineStyle).toEqual({ dash: 'dotted' });
+    k.update('t', 't = Midpoint(A, B)');
+    expect(k.getObject('t').lineStyle).toBeUndefined();
+  });
+});
+
+describe('angle styles', () => {
+  const setup = () => {
+    const k = new Kernel();
+    for (const d of ['A = Point(1, 0)', 'B = Point(0, 0)', 'C = Point(1, 1)', 'α = Angle(A, B, C)']) k.define(d);
+    return k;
+  };
+
+  it('sets label and mark independently, undoably, and drops the defaults', () => {
+    const k = setup();
+    k.setAngleStyle('α', { label: 'none' });
+    k.setAngleStyle('α', { mark: 'double-tick' });
+    expect(k.getObject('α').angleStyle).toEqual({ label: 'none', mark: 'double-tick' });
+    k.undo();
+    expect(k.getObject('α').angleStyle).toEqual({ label: 'none' });
+    k.setAngleStyle('α', { radius: 56.4 });
+    expect(k.getObject('α').angleStyle).toEqual({ label: 'none', radius: 56 });
+    k.setAngleStyle('α', { radius: 1e9 });
+    expect(k.getObject('α').angleStyle?.radius).toBe(ANGLE_RADIUS.max);
+    k.setAngleStyle('α', { radius: ANGLE_RADIUS.default });
+    k.setAngleStyle('α', { label: 'value' });
+    expect(k.getObject('α').angleStyle).toBeUndefined();
+  });
+
+  it('is for measured angles only, which can also have a color and a width', () => {
+    const k = setup();
+    k.define('d = Distance(A, B)');
+    expect(() => k.setAngleStyle('d', { label: 'none' })).toThrow(/not a measured angle/);
+    expect(() => k.setLineStyle('d', { color: 'red' })).toThrow(/no line style/);
+    expect(() => k.setAngleStyle('α', { mark: 'x' as 'tick' })).toThrow(/Unknown angle mark/);
+    expect(() => k.setAngleStyle('α', { radius: NaN })).toThrow(/finite/);
+    k.setLineStyle('α', { color: 'red' });
+    k.setAngleStyle('α', { mark: 'tick' });
+    k.update('α', 'α = Angle(C, B, A)');
+    expect(k.getObject('α')).toMatchObject({ lineStyle: { color: 'red' }, angleStyle: { mark: 'tick' } });
+    k.update('α', 'α = Distance(A, B)');
+    expect(k.getObject('α').lineStyle).toBeUndefined();
+    expect(k.getObject('α').angleStyle).toBeUndefined();
   });
 });

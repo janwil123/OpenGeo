@@ -342,6 +342,36 @@ describe('renderObjects — measurement marks', () => {
     expect(label.position.y).toBeCloseTo(200 - 40 * Math.sin((67.5 * Math.PI) / 180));
   });
 
+  it('draws the marks and the name of an angle instead of its value', () => {
+    const arm1 = object('point', point(1, 0));
+    const vertex = object('point', point(0, 0));
+    const arm2 = object('point', point(1, 1));
+    const render = (angleStyle: GeoObject['angleStyle']) => {
+      const a = measurement(45, [arm1.label, vertex.label, arm2.label], 'angle');
+      a.angleStyle = angleStyle;
+      return { a, primitives: renderObjects([arm1, vertex, arm2, a], VP, SIZE)[3].primitives };
+    };
+    const types = (style: GeoObject['angleStyle']) => render(style).primitives.map((p) => p.type);
+    expect(types({ label: 'none' })).toEqual(['polyline']);
+    expect(types({ label: 'none', mark: 'triple-arc' })).toEqual(['polyline', 'polyline', 'polyline']);
+    expect(types({ mark: 'double-tick' })).toEqual(['polyline', 'segment', 'segment', 'label']);
+    const normal = render({}).primitives;
+    expect(normal[1]).toMatchObject({ dragOffset: { dx: 0, dy: 0 } });
+    expect(render({ radius: 90 }).primitives[0]).not.toEqual(normal[0]);
+    // A label that starts being dragged does not jump.
+    const far = render({ radius: 90 });
+    const label = far.primitives[1];
+    if (label.type !== 'label') throw new Error('no label');
+    far.a.labelOffset = label.dragOffset;
+    expect(label.dragOffset).not.toEqual({ dx: 0, dy: 0 });
+    const dragged = renderObjects([arm1, vertex, arm2, far.a], VP, SIZE)[3].primitives[1];
+    if (dragged.type !== 'label') throw new Error('no label');
+    expect(dragged.position.x).toBeCloseTo(label.position.x);
+    expect(dragged.position.y).toBeCloseTo(label.position.y);
+    const { a, primitives } = render({ label: 'name' });
+    expect(primitives[1]).toMatchObject({ type: 'label', text: a.label });
+  });
+
   describe('right angles', () => {
     const arm1 = object('point', point(1, 0));
     const vertex = object('point', point(0, 0));

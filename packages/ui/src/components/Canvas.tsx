@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -30,11 +31,13 @@ import {
 import {
   circumcircle,
   formatDisplay,
+  hasLineStyle,
   intersectLines,
   lineThrough,
   type Circle2,
   type GeoObject,
   type Line2,
+  type LineStyle,
   type ObjectKind,
   type Point2,
   type Segment2,
@@ -48,16 +51,19 @@ import {
   renderObjects,
   screenToWorld,
   snapToStep,
+  svgLineStyle,
   worldBounds,
   worldToScreen,
   zoomAt,
   type Primitive,
+  type RenderedObject,
   type ScreenPoint,
   type Size,
   type Viewport,
 } from 'renderer';
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
 import { settingsStore } from '../settingsStore';
+import { LineStyleControls } from './LineStyleControls';
 import { RotateDraft } from './RotateDraft';
 import { SliderDraft, SliderOverlay } from './SliderControls';
 import { TextDraft, TextOverlay } from './TextControls';
@@ -776,6 +782,13 @@ export function Canvas({
     [version, viewport, size, settings.displayPrecision, settings.rightAngleStyle],
   );
 
+  // Points are drawn last, on top of the lines through them, as in the tkz
+  // export.
+  const drawOrder = useMemo(() => {
+    const isPointKind = ({ kind }: RenderedObject) => kind === 'point' || kind === 'points';
+    return [...rendered.filter((o) => !isPointKind(o)), ...rendered.filter(isPointKind)];
+  }, [rendered]);
+
   // Ids of points the select tool can grab: free points, and points
   // attached to an object (slid along it with moveAttachedPoint). Other
   // dependent points are fixed by their definition and never grabbed.
@@ -1468,6 +1481,14 @@ export function Canvas({
     return null;
   };
 
+  /** The offset of a label that is not dragged yet but drawn off its origin. */
+  const shownLabelOffset = (objectId: string): { dx: number; dy: number } | undefined => {
+    const primitives = rendered.find(({ id }) => id === objectId)?.primitives ?? [];
+    for (const primitive of primitives) {
+      if (primitive.type === 'label') return primitive.dragOffset;
+    }
+  };
+
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
     setSnapPreviewScreen(null);
@@ -1501,9 +1522,8 @@ export function Canvas({
           objectId: labelObject.id,
           startScreen: point,
           startViewport: viewport,
-          startOffset: labelObject.labelOffset
-            ? { dx: labelObject.labelOffset.dx, dy: labelObject.labelOffset.dy }
-            : { dx: 0, dy: 0 },
+          startOffset: labelObject.labelOffset ??
+            shownLabelOffset(labelObject.id) ?? { dx: 0, dy: 0 },
           moved: false,
         };
         onSelect(labelObject.id);
@@ -1906,7 +1926,7 @@ export function Canvas({
           </g>
         )}
 
-        {rendered.map((renderedObject) => (
+        {drawOrder.map((renderedObject) => (
           <g
             key={renderedObject.id}
             data-object-id={renderedObject.id}
@@ -1924,10 +1944,14 @@ export function Canvas({
               .filter(Boolean)
               .join(' ')}
           >
-            {renderedObject.primitives.map((primitive, i) => (
-              <PrimitiveShape key={i} primitive={primitive} />
-            ))}
+            {/* Below the shapes: hovering or selecting colors the hit
+                areas as a glow, and the line keeps its own color. */}
             {hitShapes(renderedObject.primitives)}
+            <g style={renderedObject.lineStyle && drawingStyle(renderedObject.lineStyle)}>
+              {renderedObject.primitives.map((primitive, i) => (
+                <PrimitiveShape key={i} primitive={primitive} />
+              ))}
+            </g>
           </g>
         ))}
 
@@ -2168,8 +2192,8 @@ function ToolGroup({
 }
 
 /**
- * The small right-click menu shown over an object: Rename, Hide/Show and
- * Delete (Delete cascades to dependent objects; both are undoable).
+ * The small right-click menu shown over an object: Rename, Hide/Show, the
+ * line style and Delete (Delete cascades to dependent objects; both are undoable).
  */
 function ContextMenuHost({
   menu,
@@ -2200,10 +2224,12 @@ function ContextMenuHost({
 }) {
   const object = safeGetObject(menu.objectId);
   if (!object) return null;
-  // Keep the menu inside the canvas panel (title + three items, or the
-  // rename input).
-  const left = Math.max(0, Math.min(menu.x, size.width - 170));
-  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 150 : 128)));
+  const styled = hasLineStyle(object);
+  const isAngle = object.measurement === 'angle';
+  // Keep the menu inside the canvas panel (title + three items and the line
+  // style, or the rename input).
+  const left = Math.max(0, Math.min(menu.x, size.width - (styled ? 200 : 170)));
+  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 150 : isAngle ? 300 : styled ? 240 : 128)));
 
   return (
     <div
@@ -2248,6 +2274,7 @@ function ContextMenuHost({
           >
             {object.hidden ? 'Show' : 'Hide'}
           </button>
+          {styled && <LineStyleControls object={object} />}
           <button
             type="button"
             className="danger"
@@ -2260,6 +2287,12 @@ function ContextMenuHost({
       )}
     </div>
   );
+}
+
+/** The line style for a group of shapes; `--drawing` is for filled dots. */
+function drawingStyle(style: LineStyle): CSSProperties {
+  const css = svgLineStyle(style);
+  return { ...css, '--drawing': css.stroke } as CSSProperties;
 }
 
 function pointsAttr(points: { x: number; y: number }[]): string {
