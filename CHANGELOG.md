@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.15] - 2027-01-01
+
 ### Added
 
 - **Homothety** — `Homothety(point, center, ratio)`, and a tool for it among the
