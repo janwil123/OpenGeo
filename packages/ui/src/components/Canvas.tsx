@@ -1478,23 +1478,20 @@ export function Canvas({
    * The object whose label is under `screen`, if any. Labels have no DOM
    * hit area (they must not block clicks on the geometry below), so the
    * select tool hit-tests them geometrically from the rendered primitives.
-   * The SVG text anchor is the baseline start: glyphs extend right from x
-   * and mostly up from y.
+   * The position is the middle of the baseline: glyphs extend to both sides
+   * of x and mostly up from y.
    */
   const findLabelAt = (screen: ScreenPoint): string | null => {
     for (const renderedObject of rendered) {
       for (const primitive of renderedObject.primitives) {
         if (primitive.type !== 'label') continue;
         const width = primitive.text.length * LABEL_CHAR_WIDTH_PX;
-        // Start-anchored text extends right from the position; middle-
-        // anchored text (measurement labels) is centered on it.
         const stacked = primitive.runs?.some((run) => run.fraction) ? LABEL_FONT_PX / 2 : 0;
-        const left = primitive.anchor === 'middle' ? -width / 2 : 0;
         const dx = screen.x - primitive.position.x;
         const dy = screen.y - primitive.position.y;
         if (
-          dx >= left - LABEL_HIT_SLACK_LEFT &&
-          dx <= left + width + LABEL_HIT_SLACK_RIGHT &&
+          dx >= -width / 2 - LABEL_HIT_SLACK_LEFT &&
+          dx <= width / 2 + LABEL_HIT_SLACK_RIGHT &&
           dy >= -(LABEL_FONT_PX + stacked + LABEL_HIT_SLACK_TOP) &&
           dy <= LABEL_FONT_DESCENT_PX + stacked + LABEL_HIT_SLACK_BOTTOM
         ) {
@@ -2381,7 +2378,7 @@ function PrimitiveShape({ primitive }: { primitive: Primitive }) {
           className="object-label"
           x={primitive.position.x}
           y={primitive.position.y}
-          textAnchor={primitive.anchor ?? 'start'}
+          textAnchor="middle"
         >
           {primitive.text}
         </text>

@@ -22,6 +22,7 @@
  * exported code reads `color=teal`; the CSS values are the same colors.
  */
 
+import { defaultLineColor } from 'kernel';
 import type { GeoObject, LineColor, LineDash, LineStyle, LineWidth } from 'kernel';
 
 export const LINE_COLOR_FORMS: Record<LineColor, { css: string; tex: string }> = {
@@ -36,16 +37,16 @@ export const LINE_COLOR_FORMS: Record<LineColor, { css: string; tex: string }> =
 };
 
 /**
- * `px` on the canvas and `pt` in the export. tkz-euclide's own width is
- * 0.6pt; the others keep the same proportions to it as on the canvas.
+ * `px` on the canvas and `pt` in the export, where normal is tkz-euclide's
+ * own width.
  * `stretch` lengthens the dashes and gaps of thick lines, which would
  * otherwise all look alike.
  */
 export const LINE_WIDTH_FORMS: Record<LineWidth, { px: number; pt: number; stretch: number }> = {
-  thin: { px: 1, pt: 0.3, stretch: 1 },
-  normal: { px: 2, pt: 0.6, stretch: 1 },
-  thick: { px: 3.5, pt: 1.05, stretch: 1.5 },
-  'very-thick': { px: 5, pt: 1.5, stretch: 2 },
+  thin: { px: 1, pt: 0.1, stretch: 1 },
+  normal: { px: 2, pt: 0.2, stretch: 1 },
+  thick: { px: 3.5, pt: 0.6, stretch: 1.5 },
+  'very-thick': { px: 5, pt: 1, stretch: 2 },
 };
 
 /**
@@ -88,7 +89,8 @@ export function svgLineStyle({ dash = 'solid', width = 'normal', color = 'black'
  * `[dashed,color=red]`, or '' when there are none.
  */
 export function tkzLineOptions(object: GeoObject, ...first: string[]): string {
-  const { color = 'black', dash = 'solid', width = 'normal' } = object.lineStyle ?? {};
+  const defaultColor = defaultLineColor(object);
+  const { color = defaultColor, dash = 'solid', width = 'normal' } = object.lineStyle ?? {};
   const options = [...first];
   const { pt, stretch } = LINE_WIDTH_FORMS[width];
   if (dash !== 'solid') {
@@ -97,6 +99,6 @@ export function tkzLineOptions(object: GeoObject, ...first: string[]): string {
     options.push(stretch === 1 ? form.tex : `dash pattern=${pattern.join(' ')}`);
   }
   if (width !== 'normal') options.push(`line width=${pt}pt`);
-  if (color !== 'black') options.push(`color=${LINE_COLOR_FORMS[color].tex}`);
+  if (color !== defaultColor) options.push(`color=${LINE_COLOR_FORMS[color].tex}`);
   return options.length > 0 ? `[${options.join(',')}]` : '';
 }

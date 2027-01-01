@@ -1813,6 +1813,15 @@ describe('line styles', () => {
     expect(() => k.setLineStyle('s', { width: 'fat' as 'thin' })).toThrow(/Unknown line width/);
   });
 
+  it('has gray as the default color of circles', () => {
+    const k = new Kernel();
+    k.define('c = Circle(Point(0, 0), 1)');
+    k.setLineStyle('c', { color: 'black' });
+    expect(k.getObject('c').lineStyle).toEqual({ color: 'black' });
+    k.setLineStyle('c', { color: 'gray' });
+    expect(k.getObject('c').lineStyle).toBeUndefined();
+  });
+
   it('undoes one step per change, and none for a change to the same', () => {
     const k = setup();
     k.setLineStyle('s', { color: 'red' });

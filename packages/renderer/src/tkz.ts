@@ -73,15 +73,15 @@
  * drawing's points differently from the canvas.
  *
  * Point labels follow the canvas placement. Untouched labels keep
- * tkz-euclide's default (`below right`, one bulk `\tkzLabelPoints`); a
- * label the user dragged on the canvas is exported as a TikZ node at the
+ * tkz-euclide's default (`below`, one bulk `\tkzLabelPoints`); a label
+ * the user dragged on the canvas is exported as a TikZ node at the
  * drag's offset from the point, in pt — `\node[label style] at
  * ($(P)+(Xpt,Ypt)$) {$P$};`. The offset is the user's drag (not the total
  * on-canvas position), converted world-faithfully at the current viewport
  * scale (`viewportScale` option), so the label moves exactly as far as the
  * canvas drag says, relative to the geometry, and the pt values can be
  * fine-tuned by editing the generated source. The anchor stays `label
- * style`'s default (below right): a fixed anchor keeps the placement
+ * style`'s default (below): a fixed anchor keeps the placement
  * linear in the drag — snapping between direction keywords would make the
  * label jump as the drag direction crosses a sector boundary.
  *
@@ -330,7 +330,7 @@ class TkzExporter {
   private readonly segmentPairs: { pair: [string, string]; options: string }[] = [];
   /**
    * The point labels to emit, in point order: a `null` offset for an
-   * untouched label (the bulk `\tkzLabelPoints` default — below right),
+   * untouched label (the bulk `\tkzLabelPoints` default — below),
    * otherwise the pt offset of the label the user dragged on the canvas
    * (the drag, converted world-faithfully at the viewport scale).
    */
@@ -400,7 +400,7 @@ class TkzExporter {
     if (this.pointLabels.length > 0) {
       const points = this.pointLabels.map((entry) => entry.label).join(',');
       this.pushDraw(`\\tkzDrawPoints(${points})`);
-      // Untouched labels share tkz's default placement (below right) and
+      // Untouched labels share tkz's default placement (below) and
       // stay in one bulk command; dragged labels are placed individually,
       // at their drag offset from the point, in pt.
       const bulk = this.pointLabels
@@ -495,6 +495,8 @@ class TkzExporter {
     const [from, vertex, to] = mark.labels;
     const cm = (px: number): string => formatCm(px * this.cmPerPx);
     const hasArc = mark.sweep > MIN_ARC_SWEEP;
+    // These commands do not use tkz-euclide's line style.
+    const width = object.lineStyle?.width ? [] : [`line width=${LINE_WIDTH_FORMS.normal.pt}pt`];
     if (mark.hasRightAngleSymbol) {
       const shape =
         this.rightAngleStyle === 'arc-dot'
@@ -504,11 +506,11 @@ class TkzExporter {
               `dotsize=${cm(2 * RIGHT_ANGLE_DOT_RADIUS_PX)}cm`,
             ]
           : [`size=${cm(mark.squareSide)}`];
+      shape.push(...width);
       this.pushDraw(`\\tkzMarkRightAngle${tkzLineOptions(object, ...shape)}${points}`);
     } else if (hasArc) {
       // Not `\tkzMarkAngle`: it always decorates the arc, and TeX's
       // arithmetic overflows in that when the arc is short.
-      const width = object.lineStyle?.width ? [] : [`line width=${LINE_WIDTH_FORMS.normal.pt}pt`];
       // tkz-euclide's own arcs are gray and thin.
       const color = object.lineStyle?.color ? [] : ['color=black'];
       const options = tkzLineOptions(object, 'R with nodes', ...width, ...color);
@@ -557,9 +559,9 @@ class TkzExporter {
   /**
    * The drawing command for a label the user dragged on the canvas: a
    * TikZ node at the drag's offset from the point, in pt. The anchor
-   * stays `label style`'s default (below right) — the same as an
-   * untouched label — so the placement is linear in the drag (no snapping
-   * between directions) and the colour and font match the bulk-labelled
+   * stays `label style`'s default (below) — the same as an untouched
+   * label — so the placement is linear in the drag (no snapping between
+   * directions) and the colour and font match the bulk-labelled
    * ones. The position is a calc expression (`($(P)+(Xpt,Ypt)$)` —
    * tkz-euclide loads the calc library), so the offsets can be
    * fine-tuned by editing the generated source.
@@ -577,8 +579,8 @@ class TkzExporter {
 
   /**
    * Record a point's label for the drawing section: an untouched label
-   * joins the bulk `\tkzLabelPoints` (tkz's default placement); a label
-   * the user dragged on the canvas gets its own command at the drag's pt
+   * joins the bulk `\tkzLabelPoints`; a label the user dragged on the
+   * canvas gets its own command at the drag's pt
    * offset — the drag from the default spot (not the total on-canvas
    * position), converted world-faithfully at the viewport scale this
    * export runs with. Using just the drag keeps the offset continuous

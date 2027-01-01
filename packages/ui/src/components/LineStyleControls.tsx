@@ -22,6 +22,7 @@ import {
   LINE_COLORS,
   LINE_DASHES,
   LINE_WIDTHS,
+  defaultLineColor,
   type GeoObject,
   type LineStyle,
 } from 'kernel';
@@ -279,7 +280,7 @@ export function LineStyleControls({ object }: { object: GeoObject }) {
   const {
     dash: currentDash = 'solid',
     width: currentWidth = 'normal',
-    color: currentColor = 'black',
+    color: currentColor = defaultLineColor(object),
   } = object.lineStyle ?? {};
   return (
     <div className="line-style-controls" onClick={(event) => event.stopPropagation()}>

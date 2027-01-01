@@ -291,8 +291,6 @@ describe('renderObjects — measurement marks', () => {
       expect(label.position.y).toBeCloseTo(188);
       // The mark references the segment's endpoints: |AB| = 5-style.
       expect(label.text).toBe(`|${p1.label}${p2.label}| = 2`);
-      // Centered on the mark position, not left-anchored at it.
-      expect(label.anchor).toBe('middle');
     }
   });
 
@@ -336,7 +334,6 @@ describe('renderObjects — measurement marks', () => {
     expect(arc.points[24].x).toBeCloseTo(200 - 26 * Math.SQRT1_2);
     expect(arc.points[24].y).toBeCloseTo(200 - 26 * Math.SQRT1_2);
     expect(label.text).toBe('135°');
-    expect(label.anchor).toBe('middle');
     // On the bisector, 40px from the vertex.
     expect(label.position.x).toBeCloseTo(200 + 40 * Math.cos((67.5 * Math.PI) / 180));
     expect(label.position.y).toBeCloseTo(200 - 40 * Math.sin((67.5 * Math.PI) / 180));
@@ -455,7 +452,6 @@ describe('renderObjects — measurement marks', () => {
       expect(label.position.x).toBeCloseTo(200);
       expect(label.position.y).toBeCloseTo(200);
       expect(label.text).toBe(String(parseFloat((Math.PI * 4).toFixed(2))));
-      expect(label.anchor).toBe('middle');
     }
   });
 
@@ -483,7 +479,6 @@ describe('renderObjects — measurement marks', () => {
       expect(label.position.x).toBeCloseTo(200 + 100 / 3);
       expect(label.position.y).toBeCloseTo(200 - 100 / 3);
       expect(label.text).toBe('2');
-      expect(label.anchor).toBe('middle');
     }
   });
 });
@@ -496,10 +491,10 @@ describe('renderObjects — label offsets', () => {
     const label = primitives[1];
     expect(label.type).toBe('label');
     if (label.type === 'label') {
-      // Default label spot (250 + 8, 100 + 12 — below right, matching
+      // Default label spot (250, 100 + 16 — below, matching
       // tkz-euclide's default) plus the user offset.
-      expect(label.position.x).toBeCloseTo(258 + 20);
-      expect(label.position.y).toBeCloseTo(112 - 10);
+      expect(label.position.x).toBeCloseTo(250 + 20);
+      expect(label.position.y).toBeCloseTo(116 - 10);
     }
   });
 

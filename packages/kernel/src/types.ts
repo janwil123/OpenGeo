@@ -123,11 +123,19 @@ export type LineDash = (typeof LINE_DASHES)[number];
 export type LineWidth = (typeof LINE_WIDTHS)[number];
 export type LineColor = (typeof LINE_COLORS)[number];
 
-/** How an object's line is drawn; absent means solid, normal and black. */
+/**
+ * How an object's line is drawn; absent means solid, normal and the color
+ * given by {@link defaultLineColor}.
+ */
 export interface LineStyle {
   dash?: LineDash;
   width?: LineWidth;
   color?: LineColor;
+}
+
+/** Circles are gray unless set otherwise, as in tkz-euclide; the rest is black. */
+export function defaultLineColor({ kind }: Pick<GeoObject, 'kind'>): LineColor {
+  return kind === 'circle' ? 'gray' : 'black';
 }
 
 /** True for the objects drawn with lines: those have a line style. */

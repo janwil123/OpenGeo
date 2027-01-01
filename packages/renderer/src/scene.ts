@@ -25,7 +25,15 @@
  * `evalFunction` callback provided by the kernel layer.
  */
 
-import { formatMeasurement, isCircle, isLine, isPoint, isSegment, segmentEndpointLabel } from 'kernel';
+import {
+  defaultLineColor,
+  formatMeasurement,
+  isCircle,
+  isLine,
+  isPoint,
+  isSegment,
+  segmentEndpointLabel,
+} from 'kernel';
 import type { GeoObject, Line2, LineStyle, ObjectKind, Point2, Segment2 } from 'kernel';
 import { labelRuns, plainText, type LabelRun } from './labelText.js';
 import {
@@ -65,16 +73,11 @@ export type Primitive =
   | { type: 'dot'; center: ScreenPoint; radius: number; passive?: boolean }
   | {
       type: 'label';
+      /** The middle of the text's baseline. */
       position: ScreenPoint;
       text: string;
       /** The same text in pieces, when it is more than a line of text. */
       runs?: LabelRun[];
-      /**
-       * Horizontal text anchor at `position`: `start` (default — the text
-       * extends to the right, as for point labels) or `middle` (the text is
-       * centered on the position, as for measurement labels).
-       */
-      anchor?: 'start' | 'middle';
       /**
        * The `labelOffset` that keeps the label where it is now: what a drag
        * starts from. Absent when that is simply the object's own offset.
@@ -103,13 +106,10 @@ export interface RenderedObject {
 /** Radius (px) of point markers. */
 const POINT_RADIUS = 4;
 /**
- * Default label offset from a point marker (px, screen coordinates —
- * y grows downwards): below-right of the point, the placement
- * tkz-euclide uses by default for point labels (`label style` is
- * `below right`), so the canvas and the tkz export place untouched
- * labels alike.
+ * Default distance (px) of a label's baseline below its point: the label is
+ * straight below the point, as is tkz-euclide's default.
  */
-const DEFAULT_LABEL_OFFSET = { x: 8, y: 12 };
+const LABEL_BELOW_POINT = 16;
 /** Number of segments the angle arc polyline is sampled with. */
 const ANGLE_ARC_STEPS = 24;
 /** Perpendicular offset (px) of a length label from the measured segment. */
@@ -138,7 +138,10 @@ export function renderObjects(
       id: object.id,
       kind: object.kind,
       label: object.label,
-      lineStyle: object.lineStyle,
+      lineStyle:
+        object.kind === 'circle'
+          ? { color: defaultLineColor(object), ...object.lineStyle }
+          : object.lineStyle,
       primitives: renderObject(object, vp, size, options, byLabel),
     }));
 }
@@ -165,8 +168,8 @@ function renderObject(
       {
         type: 'label',
         position: {
-          x: screen.x + DEFAULT_LABEL_OFFSET.x + (offset?.dx ?? 0),
-          y: screen.y + DEFAULT_LABEL_OFFSET.y + (offset?.dy ?? 0),
+          x: screen.x + (offset?.dx ?? 0),
+          y: screen.y + LABEL_BELOW_POINT + (offset?.dy ?? 0),
         },
         text: object.label,
       },
@@ -221,8 +224,8 @@ function renderObject(
       primitives.push({
         type: 'label',
         position: {
-          x: screen.x + DEFAULT_LABEL_OFFSET.x + (offset?.dx ?? 0),
-          y: screen.y + DEFAULT_LABEL_OFFSET.y + (offset?.dy ?? 0),
+          x: screen.x + (offset?.dx ?? 0),
+          y: screen.y + LABEL_BELOW_POINT + (offset?.dy ?? 0),
         },
         text: `${object.label}_${i + 1}`,
       });
@@ -323,7 +326,6 @@ function lengthMark(
       text: `|${targetLabel}| = ${formatMeasurement(object, options.measurementPrecision)}`,
       // Centered on the mark position, so the label sits symmetrically
       // over the segment's midpoint.
-      anchor: 'middle',
     },
   ];
 }
@@ -355,7 +357,6 @@ function areaMark(
         type: 'label',
         position: { x: center.x + (userOffset?.dx ?? 0), y: center.y + (userOffset?.dy ?? 0) },
         text,
-        anchor: 'middle',
       },
     ];
   }
@@ -379,7 +380,6 @@ function areaMark(
       type: 'label',
       position: { x: screenCentroid.x + (userOffset?.dx ?? 0), y: screenCentroid.y + (userOffset?.dy ?? 0) },
       text,
-      anchor: 'middle',
     },
   ];
 }
@@ -457,7 +457,6 @@ function angleMark(
             : formatMeasurement(object, options.measurementPrecision),
       ...(runs.some((run) => run.script || run.fraction) ? { runs } : {}),
       // Centered on the mark position along the angle bisector.
-      anchor: 'middle',
       ...(object.labelOffset
         ? {}
         : { dragOffset: { dx: position.x - dragOrigin.x, dy: position.y - dragOrigin.y } }),

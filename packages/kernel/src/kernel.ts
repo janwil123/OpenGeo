@@ -66,6 +66,7 @@ import {
   LINE_COLORS,
   LINE_DASHES,
   LINE_WIDTHS,
+  defaultLineColor,
   hasLineStyle,
 } from './types.js';
 import type {
@@ -812,7 +813,7 @@ export class Kernel {
     // Defaults are not stored.
     if (next.dash === 'solid') delete next.dash;
     if (next.width === 'normal') delete next.width;
-    if (next.color === 'black') delete next.color;
+    if (next.color === defaultLineColor(object)) delete next.color;
     const { dash, width, color } = object.lineStyle ?? {};
     if (next.dash === dash && next.width === width && next.color === color) return;
     this.recordMutation();

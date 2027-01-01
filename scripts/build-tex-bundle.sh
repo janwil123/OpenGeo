@@ -3,15 +3,15 @@
 # Build the offline mini-bundle (.tools/bundle) that scripts/verify-tkz.sh
 # — and later the VPS compile service and the desktop packages — compile
 # with: the tectonic package tree for exactly the packages the probe
-# construction needs, plus the SHA256SUM manifest tectonic requires for
-# --bundle directories.
+# construction needs, with the tkz-euclide from third_party/, plus the
+# SHA256SUM manifest tectonic requires for --bundle directories.
 #
 # The bundle content is bounded by the exporter's vocabulary: regenerate
 # it whenever the exporter grows. scripts/verify-tkz.sh then fails loudly
 # if a package is missing.
 #
-# The first run needs network (it warms the tectonic cache with the
-# probe's packages); later runs rebuild from the cache offline. The TeX
+# Network is needed when the probe uses packages that are not in the cache
+# (.tools/cache) yet, as on the first run; otherwise it works offline. The TeX
 # *format* is not part of the bundle — tectonic regenerates it from the
 # bundle on a cold cache (~1-2 s); ship a warm cache for fast compiles.
 #
@@ -33,71 +33,35 @@ if [ ! -x "$TECTONIC" ]; then
   exit 1
 fi
 
-# Locate the tectonic cache. tectonic's default cache location is
-# platform-specific (Windows: %LOCALAPPDATA%\TectonicProject\Tectonic;
-# Linux: $XDG_CACHE_HOME/Tectonic or $HOME/.cache/tectonic — the spelling
-# varies), so this script always steers tectonic with TECTONIC_CACHE_DIR
-# (its platform-independent override: the cache then lives at
-# <dir>/bundles and <dir>/formats). Detection covers the script-managed
-# location plus the platform defaults, in case someone warmed the cache
-# by hand.
-CACHE=""
-CACHE_ROOTS=("$ROOT/.tools/cache" "$HOME/.cache/tectonic" "$HOME/.cache/Tectonic")
-if [ -n "${LOCALAPPDATA:-}" ]; then
-  win_local="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || true)"
-  if [ -n "$win_local" ]; then
-    CACHE_ROOTS+=("$win_local/TectonicProject/Tectonic")
-  fi
+TKZ="$ROOT/third_party/tkz-euclide"
+CACHE="$ROOT/.tools/cache"
+# TECTONIC_CACHE_DIR: tectonic's platform-independent cache override. The
+# native Windows binary needs a Windows-style path — MSYS2 converts
+# argument paths but NOT environment values — while bash keeps the POSIX one.
+if [ "${OS:-}" = "Windows_NT" ]; then
+  export TECTONIC_CACHE_DIR="$(cygpath -w "$CACHE")"
+else
+  export TECTONIC_CACHE_DIR="$CACHE"
 fi
-for candidate in "${CACHE_ROOTS[@]}"; do
-  if [ -d "$candidate/bundles/data" ]; then
-    CACHE="$candidate"
-    break
-  fi
-done
 
-# Warm the cache once (online): compile the probe with the default bundle.
-if [ -z "$CACHE" ]; then
-  echo "warming the tectonic cache (one time, needs network) ..."
-  # Step-by-step narration: a silent exit in a CI log is maddening to
-  # diagnose, and every command below can fail on an unfamiliar platform.
-  echo "warm-up: ROOT=$ROOT"
-  echo "warm-up: TECTONIC=$TECTONIC (OS=${OS:-unset})"
-  echo "warm-up: building kernel + renderer"
-  npm run build --workspace=kernel --workspace=renderer
-  WORK=$(mktemp -d)
-  trap 'rm -rf "$WORK"' EXIT
-  # TECTONIC_CACHE_DIR: the platform-independent cache override. The
-  # native Windows binary needs a Windows-style path — MSYS2 converts
-  # argument paths but NOT environment values — while bash keeps the
-  # POSIX one.
-  if [ "${OS:-}" = "Windows_NT" ]; then
-    export TECTONIC_CACHE_DIR="$(cygpath -w "$ROOT/.tools/cache")"
-  else
-    export TECTONIC_CACHE_DIR="$ROOT/.tools/cache"
-  fi
-  CACHE="$ROOT/.tools/cache"
-  echo "warm-up: compiling the probe (cache: $CACHE)"
-  # Keep the toolchain output for the log when the warm-up fails —
-  # discarding it hides the one piece of diagnostics that matters.
-  if ! WARM_LOG=$( cd "$WORK" \
-      && node "$ROOT/scripts/tex-probe.mjs" construction.tex \
-      && "$TECTONIC" construction.tex 2>&1 ); then
-    echo "error: the tectonic warm-up compile failed:" >&2
-    echo "$WARM_LOG" >&2
+# Compile the probe, so that the cache holds every file it needs. Files next
+# to the document come first: that is how our tkz-euclide is used.
+echo "building kernel + renderer ..."
+npm run build --workspace=kernel --workspace=renderer
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cp "$TKZ"/tkz-* "$WORK"/
+node scripts/tex-probe.mjs "$WORK/construction.tex"
+echo "compiling the probe (cache: $CACHE) ..."
+if ! (cd "$WORK" && "$TECTONIC" --only-cached construction.tex >/dev/null 2>&1); then
+  echo "downloading the missing packages (needs network) ..."
+  # Keep the toolchain output for the log when this fails — discarding it
+  # hides the one piece of diagnostics that matters.
+  if ! LOG=$(cd "$WORK" && "$TECTONIC" construction.tex 2>&1); then
+    echo "error: compiling the probe failed:" >&2
+    echo "$LOG" >&2
     exit 1
   fi
-  echo "warm-up: done"
-  rm -rf "$WORK"
-  trap - EXIT
-
-  if [ ! -d "$CACHE/bundles/data" ]; then
-    echo "error: tectonic did not populate the expected cache:" >&2
-    echo "  expected: $CACHE/bundles/data" >&2
-    echo "  TECTONIC_CACHE_DIR=$TECTONIC_CACHE_DIR" >&2
-    exit 1
-  fi
-  echo "warm-up: cache found at $CACHE"
 fi
 
 # The largest bundle data directory is the one the probe populated.
@@ -113,6 +77,8 @@ fi
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE"
 cp -a "$DATA"/. "$BUNDLE"/
+rm -f "$BUNDLE"/tkz-*
+cp "$TKZ"/tkz-* "$BUNDLE"/
 
 # The manifest tectonic requires for a --bundle directory.
 if command -v sha256sum >/dev/null 2>&1; then

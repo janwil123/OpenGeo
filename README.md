@@ -87,7 +87,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 509 tests) |
+| `npm test` | Unit tests (kernel + renderer, 511 tests) |
 | `node scripts/verify-sandbox.mjs` | Check that the VPS compile sandbox holds (Linux, bubblewrap) |
 | `./scripts/verify-tkz.sh` | Compile the tkz-euclide probe offline — the exporter gate |
 | `npm run typecheck` | Strict type-check across all packages |
@@ -112,6 +112,7 @@ packages/
 build/        Electron shell + electron-builder config
 deploy/       VPS deployment (build + rsync scripts, compile service,
               Caddy site config)
+third_party/  tkz-euclide, for the TeX bundle
 scripts/      toolchain + verification: get-tectonic, build-tex-bundle,
               tex-probe, verify-tkz
 docs/         architecture, roadmap, tech stack

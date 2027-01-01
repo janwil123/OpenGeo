@@ -37,6 +37,11 @@ if [ ! -f "$BUNDLE/SHA256SUM" ]; then
   exit 1
 fi
 
+cmp -s "$ROOT/third_party/tkz-euclide/tkz-euclide.sty" "$BUNDLE/tkz-euclide.sty" || {
+  echo "error: the mini-bundle has another tkz-euclide than third_party/ — run scripts/build-tex-bundle.sh" >&2
+  exit 1
+}
+
 echo "building kernel + renderer ..."
 npm run build --workspace=kernel --workspace=renderer >/dev/null
 
@@ -79,14 +84,14 @@ for pattern in \
   'ratio \fpeval{(-\sliderv)/20+1}' \
   '\tkzDefPointBy[projection=onto' \
   '\tkzDefMidPoint' \
-  '\tkzDrawArc[R with nodes,line width=0.6pt,color=black]' \
+  '\tkzDrawArc[R with nodes,line width=0.2pt,color=black]' \
   '\tkzLabelAngle[' \
   '{$\alpha_1$}' \
   '{$90^{\circ}-2\alpha_1^{\prime}$}' \
   '\draw[shift={(A)}' \
   '\tkzMarkRightAngle[size=' \
-  '\tkzDrawSegments[dash pattern=on 4.5pt off 4.5pt,line width=1.05pt,color=gray](' \
-  '[dash dot,line width=0.3pt' \
+  '\tkzDrawSegments[dash pattern=on 4.5pt off 4.5pt,line width=0.6pt,color=gray](' \
+  '[dash dot,line width=0.1pt' \
   '\tkzDrawLine[' \
   '\tkzDrawCircle[' \
   '\tkzDefShiftPoint[' \

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **tkz-euclide 5.13c** compiles the preview, instead of the version from 2022,
+  and drawings have its default style: thinner lines, smaller points and gray
+  circles. Circles are gray on the canvas, too, unless they have a color. The
+  compile service needs the updated TeX bundle (`./deploy/deploy-compile.sh`).
+- **Point labels** are straight below their points unless dragged, on the
+  canvas and in the export, as is the default in tkz-euclide 5.
+- The line widths in the export are now 0.1, 0.2, 0.6 and 1pt.
+
+### Fixed
+
+- **Point labels** are in the same place in your document as in the preview,
+  if it uses tkz-euclide 5, too. They were shifted to the left.
+
 ## [0.1.15] - 2027-01-01
 
 ### Added

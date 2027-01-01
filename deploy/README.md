@@ -172,10 +172,12 @@ touch them. When the exporter's vocabulary grows (new tkz commands),
 refresh and redeploy:
 
 ```bash
-./scripts/verify-tkz.sh          # the gate: the probe compiles offline
 ./scripts/build-tex-bundle.sh    # refresh the bundle for the new vocabulary
+./scripts/verify-tkz.sh          # the gate: the probe compiles offline
 ./deploy/deploy-compile.sh       # ship it, then restart the service
 ```
+
+The version of tkz-euclide is the one in `third_party/tkz-euclide/`.
 
 `scripts/verify-tkz.sh` (also available as `deploy.sh --verify`) is the
 gate: it compiles the probe construction offline and fails on invalid

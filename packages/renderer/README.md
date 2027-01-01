@@ -32,10 +32,9 @@ keeps all the interesting math unit-testable.
 - `renderObjects(objects, viewport, size, options)` → one `RenderedObject`
   per kernel object, with `Primitive`s in screen coordinates:
   `segment`, `polyline`, `circle`, `dot`, `label`
-- Point labels sit at `DEFAULT_LABEL_OFFSET` (below-right of the point, in
-  screen pixels) plus the object's user `labelOffset` — the below-right
-  default matches tkz-euclide's own default point-label placement, so the
-  canvas and the tkz export place untouched labels alike
+- Point labels are centered `LABEL_BELOW_POINT` pixels below the point, plus
+  the object's user `labelOffset`. That is the default of tkz-euclide 5, so
+  the canvas and the tkz export place untouched labels alike
 - Infinite lines are clipped to the visible rectangle (parametric
   Liang–Barsky style interval intersection, canonical endpoint order)
 - Functions are sampled through an injected `evalFunction` callback
@@ -79,13 +78,13 @@ keeps all the interesting math unit-testable.
   them.
 - Hidden objects are defined (others may be built on them) but not drawn.
 - Point labels follow the canvas placement: untouched labels stay in one
-  bulk `\tkzLabelPoints` (tkz's default below-right); a label the user
+  bulk `\tkzLabelPoints` (tkz's default, below); a label the user
   dragged on the canvas is exported as a TikZ node at the drag's offset
   from the point — `\node[label style] at ($(P)+(Xpt,Ypt)$) {$P$};`. The
   offset is the drag (not the total on-canvas position), converted
   world-faithfully at the viewport scale (`viewportScale` option), so
   the label moves linearly with the drag; the anchor stays `label
-  style`'s default (below right), so there is no snapping between
+  style`'s default (below), so there is no snapping between
   directions. The pt values can be fine-tuned by editing the generated
   source.
 - Options: `{ document: true }` (default) wraps the picture in a standalone
@@ -109,7 +108,7 @@ keeps all the interesting math unit-testable.
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (156: viewport, scene, tkz export, latex)
+npm test           # vitest unit tests (157: viewport, scene, tkz export, latex)
 npm run typecheck  # strict type-check, including tests
 ```
 
