@@ -22,7 +22,8 @@
  */
 
 import { ANGLE_RADIUS, isPoint } from 'kernel';
-import type { GeoObject, Point2 } from 'kernel';
+import type { AngleLabel, AngleMarkStyle, GeoObject, Point2 } from 'kernel';
+import { labelRuns, plainText } from './labelText.js';
 import { LINE_WIDTH_FORMS } from './lineStyle.js';
 
 /**
@@ -31,11 +32,10 @@ import { LINE_WIDTH_FORMS } from './lineStyle.js';
  */
 export type RightAngleStyle = 'square' | 'arc-dot';
 
-/** Sizes of the mark in canvas pixels. */
 /** Distance of a label outside the arc from it. */
 const ANGLE_LABEL_GAP_PX = 14;
 /** Radius from which there is room for the label inside the arc. */
-const LABEL_INSIDE_RADIUS_PX = { name: 54, value: 70 };
+const LABEL_INSIDE_RADIUS_PX = { short: 54, long: 70 };
 /** Turn below which there is no room for a label between the arms. */
 const LABEL_INSIDE_SWEEP = (25 * Math.PI) / 180;
 /** Side of the right-angle square, relative to the arc's radius. */
@@ -56,6 +56,31 @@ export const DRAGGED_LABEL_DISTANCE_PX = ANGLE_RADIUS.default + ANGLE_LABEL_GAP_
 /** Deviation from 90 (degrees) that is only floating-point noise. */
 const RIGHT_ANGLE_TOLERANCE = 1e-6;
 
+/** An angle's style with the defaults filled in, which depend on the angle. */
+export interface ShownAngleStyle {
+  isRight: boolean;
+  label: Exclude<AngleLabel, 'auto'>;
+  /** `right-angle` is the symbol chosen with {@link RightAngleStyle}. */
+  mark: Exclude<AngleMarkStyle, 'auto'> | 'right-angle';
+}
+
+/** What an angle that is or is not right shows unless told otherwise. */
+export function defaultAngleStyle(isRight: boolean): Pick<ShownAngleStyle, 'label' | 'mark'> {
+  return isRight ? { label: 'none', mark: 'right-angle' } : { label: 'value', mark: 'arc' };
+}
+
+export function shownAngleStyle(object: GeoObject): ShownAngleStyle {
+  const isRight =
+    typeof object.value === 'number' && Math.abs(object.value - 90) < RIGHT_ANGLE_TOLERANCE;
+  const { label = 'auto', mark = 'auto' } = object.angleStyle ?? {};
+  const byDefault = defaultAngleStyle(isRight);
+  return {
+    isRight,
+    label: label === 'auto' ? byDefault.label : label,
+    mark: mark === 'auto' ? byDefault.mark : mark,
+  };
+}
+
 export interface AngleMark {
   vertex: Point2;
   /**
@@ -67,8 +92,9 @@ export interface AngleMark {
   start: number;
   /** Counterclockwise turn to the second arm, in [0, π]. */
   sweep: number;
-  isRight: boolean;
-  /** Side (px) of a right angle's square. */
+  /** Marked with the right-angle symbol, whose arc is `arcs[0]`. */
+  hasRightAngleSymbol: boolean;
+  /** Side (px) of that symbol's square. */
   squareSide: number;
   /** Radii (px) of the arcs. */
   arcs: number[];
@@ -84,8 +110,8 @@ export interface AngleMark {
    */
   labelRadius: number;
   labelGap: number;
-  /** What to write; a right angle's value is said by its mark. */
-  label: 'value' | 'name' | null;
+  /** What to write. */
+  label: 'value' | 'name' | 'text' | null;
 }
 
 /**
@@ -118,22 +144,19 @@ export function angleMarkOf(
   const forward = turn >= 0;
   const sweep = Math.abs(turn);
   const start = forward ? direction1 : direction2;
-  const isRight = Math.abs(object.value - 90) < RIGHT_ANGLE_TOLERANCE;
-  const { label = 'value', mark = 'arc', radius = ANGLE_RADIUS.default } = object.angleStyle ?? {};
+  const { label, mark } = shownAngleStyle(object);
+  const { text = '', radius = ANGLE_RADIUS.default } = object.angleStyle ?? {};
+  const hasRightAngleSymbol = mark === 'right-angle';
 
   const count = mark.startsWith('double') ? 2 : mark.startsWith('triple') ? 3 : 1;
   const spacing = LINE_WIDTH_FORMS[object.lineStyle?.width ?? 'normal'].px + MARK_GAP_PX;
   const indices = Array.from({ length: count }, (_, i) => i);
-  const isTicked = !isRight && mark.endsWith('tick');
+  const isTicked = mark.endsWith('tick');
   const tickedRadius = Math.min(
     Math.max(radius, ((count + 1) * spacing) / sweep),
     Math.max(radius, TICKED_ARC_MAX_RADIUS_PX),
   );
-  const arcs = isTicked
-    ? [tickedRadius]
-    : isRight
-      ? [radius]
-      : indices.map((i) => radius + i * spacing);
+  const arcs = isTicked ? [tickedRadius] : indices.map((i) => radius + i * spacing);
   // Ticks sit around the bisector, closer together in a narrow angle.
   const step = Math.min(spacing / tickedRadius, sweep / (count + 1));
   const ticks = isTicked
@@ -142,11 +165,13 @@ export function angleMarkOf(
 
   const outerRadius = isTicked ? tickedRadius + TICK_HALF_LENGTH_PX : arcs[arcs.length - 1];
   const innerRadius = isTicked ? tickedRadius - TICK_HALF_LENGTH_PX : radius;
+  const isShort =
+    label === 'name' ||
+    (label === 'text' && plainText(labelRuns(text)).length <= 3);
   const isLabelInside =
-    !isRight &&
-    label !== 'none' &&
+    !hasRightAngleSymbol &&
     sweep >= LABEL_INSIDE_SWEEP &&
-    innerRadius >= LABEL_INSIDE_RADIUS_PX[label];
+    innerRadius >= (isShort ? LABEL_INSIDE_RADIUS_PX.short : LABEL_INSIDE_RADIUS_PX.long);
   const [labelRadius, labelGap] = object.labelOffset
     ? [ANGLE_RADIUS.default, ANGLE_LABEL_GAP_PX]
     : isLabelInside
@@ -158,13 +183,13 @@ export function angleMarkOf(
     labels: forward ? [label1, vertexLabel, label2] : [label2, vertexLabel, label1],
     start,
     sweep,
-    isRight,
+    hasRightAngleSymbol,
     squareSide: radius * RIGHT_ANGLE_SQUARE_RATIO,
     arcs,
     ticks,
     tickSpan: [tickedRadius - TICK_HALF_LENGTH_PX, tickedRadius + TICK_HALF_LENGTH_PX],
     labelRadius,
     labelGap,
-    label: label === 'none' || (isRight && label === 'value') ? null : label,
+    label: label === 'none' ? null : label,
   };
 }

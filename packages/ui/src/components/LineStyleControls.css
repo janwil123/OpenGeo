@@ -86,3 +86,40 @@
   min-width: 0;
   accent-color: var(--accent);
 }
+
+.angle-text {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.angle-text.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.angle-characters {
+  gap: 2px;
+}
+
+.angle-characters button {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.angle-characters button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

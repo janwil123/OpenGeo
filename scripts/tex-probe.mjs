@@ -84,7 +84,11 @@ kernel.define('inc = Incenter(A, B, C)');
 kernel.define('circ = Circumcenter(A, B, C)');
 kernel.define('rot = Rotate(C, A, 30)');
 kernel.define('v = Slider(30, 0, 360, 1)');
-kernel.define('rot2 = Rotate(C, A, v)'); // slider-driven angle (inlined)
+kernel.define('rot2 = Rotate(C, A, v)'); // slider-driven angle, as a macro
+kernel.define('hom2 = Homothety(C, A, -v / 20 + 1)');
+kernel.define('cv = Circle(C, v / 60)');
+kernel.define('pv = Point(v / 10, sqrt(v))');
+kernel.define('hom = Homothety(C, A, -1/3)');
 kernel.define('ProjA = Projection(P, L1)');
 kernel.define('ProjB = Projection(P, s2)');
 
@@ -106,6 +110,19 @@ kernel.setAngleStyle('α_1', { mark: 'double-arc', label: 'name' });
 kernel.setLineStyle('α_1', { color: 'blue' });
 kernel.setAngleStyle('γ_ab', { label: 'name', radius: 56 });
 kernel.setLineStyle('ang3', { width: 'thick', color: 'red' });
+// Labels in the user's own words: every font they can need, in every size.
+const ownLabels = [
+  "90° − 2α_1'",
+  'x^{90°−β}·AB×2±1÷3 ≤≥≠≈∞∠⊥∥√~|a|*',
+  'given_{angle} nõu 5% & #_^, a:b <c> [d] (e);!?/="@`',
+  '\\frac{\\alpha_{1x}^{2°}-given_β}{2\\pi·3}',
+  'x^{a±b≤|c|·∞√*ABC}_{ABC given γ}',
+];
+ownLabels.forEach((text, i) => {
+  kernel.define(`W_${i} = Angle(B, A, C)`);
+  kernel.setAngleStyle(`W_${i}`, { text });
+});
+kernel.define('right1 = Angle(Point(6, 0), Point(5, 0), Point(5, 1))');
 
 // Circles: through a point, by radius, and through three points.
 kernel.define('c = Circle(A, R)');

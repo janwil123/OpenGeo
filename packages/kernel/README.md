@@ -46,7 +46,7 @@ points, `i`, `o` for curves.
 **Geometry vocabulary** (on top of everything mathjs provides):
 `Point`, `Line`, `Segment`, `Circle`, `Midpoint`, `Distance`, `Slope`,
 `Angle`, `Area`, `Foot`, `Parallel`, `Perpendicular`, `Intersection`,
-`Slider`, `Rotate`.
+`Slider`, `Rotate`, `Homothety`.
 
 - `Point(x, y)` — a point with finite coordinates
 - `Line(p1, p2)` — line through two points (standard form `a·x + b·y = c`);
@@ -117,6 +117,10 @@ points, `i`, `o` for curves.
   for parametric angular constructions: attach a point to a line, rotate
   it by the slider's angle around a point on the line, and join — the
   rotated line follows the slider.
+- `Homothety(point, center, ratio)` — the image of a point under a homothety:
+  `ratio` times as far from the center, on the other side when negative.
+  Reactive in all three, like `Rotate`; the ratio can be any number or
+  expression (`k`, `-1/2`, `|AB| / |CD|`).
 - A bare `Distance(...)`, `Angle(...)` or `Area(...)` definition creates a
   *measurement* object, reactive to the measured geometry. Segment lengths
   are marked as `|AB| = …`, referencing the segment's endpoints (the UI
@@ -357,10 +361,11 @@ geometry arguments, dependency cycles, duplicate labels, …).
   `LINE_DASHES`, `LINE_WIDTHS` and `LINE_COLORS`), are stored as
   `# style <label> <dash> <width> <color>` directive lines; `parseLineStyles(text)` picks them up.
 - Angle labels and marks, set with `kernel.setAngleStyle(idOrLabel, { label,
-  mark, radius })` on `Angle(...)` measurements — `label` is `value`, `name` or
-  `none`, `mark` one of `ANGLE_MARKS`, `radius` in canvas pixels within
+  text, mark, radius })` on `Angle(...)` measurements — `label` is one of
+  `ANGLE_LABELS` (`text` shows the given `text`), `mark` one of `ANGLE_MARKS`, `radius` in canvas pixels within
   `ANGLE_RADIUS` — work the same way, as
-  `# angleStyle <label> <label-kind> <mark> <radius>` lines.
+  `# angleStyle <label> <label-kind> <mark> <radius>` and
+  `# angleText <label> <text>` lines.
 - UI: the 💾 Save / 📂 Open buttons in the header use these (downloads as
   `construction.geo`).
 
@@ -368,6 +373,6 @@ geometry arguments, dependency cycles, duplicate labels, …).
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (349: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
+npm test           # vitest unit tests (353: math accuracy, DAG, reactivity, CAS, rename, history, save/load, sliders, rotation, pipe notation, formula boxes)
 npm run typecheck  # strict type-check, including tests
 ```

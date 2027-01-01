@@ -454,3 +454,18 @@ it('keeps how angles are shown', () => {
     lineStyle: { width: 'thick' },
   });
 });
+
+it("keeps an angle's own label, whatever it says", () => {
+  const k = new Kernel();
+  for (const d of ['A = Point(1, 0)', 'B = Point(0, 0)', 'C = Point(1, 1)', 'α = Angle(A, B, C)']) k.define(d);
+  k.setAngleStyle('α', { text: 'none # of  these tick 30', mark: 'double-arc' });
+  const text = serializeConstruction(k);
+  const copy = new Kernel();
+  loadConstruction(copy, text);
+  expect(copy.getObject('α').angleStyle).toEqual({
+    label: 'text',
+    text: 'none # of these tick 30',
+    mark: 'double-arc',
+  });
+  expect(serializeConstruction(copy)).toBe(text);
+});

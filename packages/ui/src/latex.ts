@@ -52,7 +52,7 @@ const LATEX_GREEK: Record<string, string> = {
  * Replace every LaTeX-style Greek name in `text` with its letter:
  * `2 * \alpha + 10` → `2 * α + 10`, `\theta` → `θ`. Unknown names and all
  * other text pass through unchanged (the kernel reports them if invalid).
- * Used by the slider's name field and the rotate tool's angle field.
+ * Used by the slider's name field.
  */
 export function resolveLatexGreeks(text: string): string {
   return text.replace(/\\([a-zA-Z]+)/g, (match, name: string) => {
@@ -62,7 +62,8 @@ export function resolveLatexGreeks(text: string): string {
 }
 
 /**
- * LaTeX sugar → kernel expression, for the formula boxes: the friendly
+ * LaTeX sugar → kernel expression, for the formula boxes and
+ * the rotate and homothety tools: the friendly
  * subset `\frac{|AB|}{|CD|}`, `\sqrt{2}`, `x^{2}`, `\cdot`, `\times`,
  * `\div` and `\left`/`\right` expands to the expression language the
  * kernel parses (Greek names resolve first: `\alpha` → α). Anything else

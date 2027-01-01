@@ -18,6 +18,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { hasLineStyle, segmentEndpointLabel, type GeoObject, type Point2 } from 'kernel';
+import { shownAngleStyle } from 'renderer';
 import { formatMeasurement, formatValue } from '../format';
 import { kernel } from '../kernelStore';
 import { AngleSample, LineSample, LineStyleControls } from './LineStyleControls';
@@ -228,7 +229,7 @@ function ObjectRow({
           title={object.measurement === 'angle' ? 'Label, mark, width and color' : 'Line type, width and color'}
         >
           {object.measurement === 'angle' ? (
-            <AngleSample mark={object.angleStyle?.mark} line={object.lineStyle} />
+            <AngleSample mark={shownAngleStyle(object).mark} line={object.lineStyle} />
           ) : (
             <LineSample {...object.lineStyle} />
           )}

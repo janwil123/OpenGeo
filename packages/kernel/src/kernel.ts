@@ -825,15 +825,20 @@ export class Kernel {
   }
 
   /**
-   * Set what is written at a measured angle, how its arc is marked and/or how
-   * large the arc is (rounded, and kept within `ANGLE_RADIUS`); what `style` leaves out stays as it is. Undoable, and persisted.
+   * Set what is written at a measured angle, how it is marked and/or how
+   * large the arc is (rounded, and kept within `ANGLE_RADIUS`); what `style`
+   * leaves out stays as it is. A `text` is shown as the label, a blank one
+   * brings back the default. Undoable, and persisted.
    */
   setAngleStyle(idOrLabel: string, style: AngleStyle): void {
     const object = this.getObject(idOrLabel);
     if (object.measurement !== 'angle') throw new Error(`"${object.label}" is not a measured angle`);
     const current = object.angleStyle ?? {};
-    const label = style.label ?? current.label ?? 'value';
-    const mark = style.mark ?? current.mark ?? 'arc';
+    const mark = style.mark ?? current.mark ?? 'auto';
+    // One line, as it is saved in one.
+    const text = (style.text ?? current.text ?? '').replace(/\s+/g, ' ');
+    let label = style.label ?? (style.text === undefined ? current.label : 'text') ?? 'auto';
+    if (label === 'text' && text.trim() === '') label = 'auto';
     const wanted = style.radius ?? current.radius ?? ANGLE_RADIUS.default;
     if (!ANGLE_LABELS.includes(label)) throw new Error(`Unknown angle label "${label}"`);
     if (!ANGLE_MARKS.includes(mark)) throw new Error(`Unknown angle mark "${mark}"`);
@@ -841,11 +846,13 @@ export class Kernel {
     const radius = Math.min(Math.max(Math.round(wanted), ANGLE_RADIUS.min), ANGLE_RADIUS.max);
     // Defaults are not stored.
     const next: AngleStyle = {};
-    if (label !== 'value') next.label = label;
-    if (mark !== 'arc') next.mark = mark;
+    if (label !== 'auto') next.label = label;
+    if (label === 'text') next.text = text;
+    if (mark !== 'auto') next.mark = mark;
     if (radius !== ANGLE_RADIUS.default) next.radius = radius;
     if (
       next.label === current.label &&
+      next.text === current.text &&
       next.mark === current.mark &&
       next.radius === current.radius
     ) {

@@ -63,8 +63,9 @@ import {
 } from 'renderer';
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
 import { settingsStore } from '../settingsStore';
+import { LabelMath } from './LabelMath';
 import { LineStyleControls } from './LineStyleControls';
-import { RotateDraft } from './RotateDraft';
+import { TransformDraft, type Transform } from './TransformDraft';
 import { SliderDraft, SliderOverlay } from './SliderControls';
 import { TextDraft, TextOverlay } from './TextControls';
 
@@ -118,6 +119,7 @@ type ToolId =
   | 'perpendicular'
   | 'bisector'
   | 'rotate'
+  | 'homothety'
   | 'slider'
   | 'text';
 
@@ -181,7 +183,7 @@ const TOOLS: ToolDef[] = [
     title: 'Select / Move — drag points, drag empty space to pan',
     hint: '',
   },
-  // Point group: point, midpoint, intersection, rotate
+  // Point group: point, midpoint, intersection, rotate, homothety
   {
     id: 'point',
     icon: (
@@ -283,6 +285,20 @@ const TOOLS: ToolDef[] = [
     ),
     title: 'Rotate — click the point to rotate, then the center; enter the angle (degrees, a slider, or an expression)',
     hint: 'Rotate: click the point, then the center of rotation — then the angle',
+  },
+  {
+    id: 'homothety',
+    icon: (
+      <ToolIcon>
+        {/* From the center (bottom left) through the point to its image. */}
+        <line x1="5" y1="19" x2="19" y2="5" {...ICON_STROKE} strokeWidth="1.4" strokeDasharray="2.5 2.5" />
+        <circle cx="5" cy="19" r="1.9" {...ICON_STROKE} fill="var(--surface)" strokeWidth="1.4" />
+        {dot(10.5, 13.5, 1.9)}
+        {dot(19, 5, 2.6)}
+      </ToolIcon>
+    ),
+    title: 'Homothety — click the point to copy, then the center; enter the ratio (a number, a slider, or an expression)',
+    hint: 'Homothety: click the point, then the center — then the ratio',
   },
   // Line group: segment, line, parallel, perpendicular
   {
@@ -473,8 +489,8 @@ function defFor(id: ToolId): ToolDef {
  * flyout extending to the right.
  */
 const TOOL_GROUPS: { id: string; tools: ToolId[] }[] = [
-  // Point creation tools (including rotate)
-  { id: 'points', tools: ['point', 'midpoint', 'incenter', 'circumcenter', 'intersection', 'projection', 'rotate'] },
+  // Point creation tools (including rotate and homothety)
+  { id: 'points', tools: ['point', 'midpoint', 'incenter', 'circumcenter', 'intersection', 'projection', 'rotate', 'homothety'] },
   // Line construction tools
   { id: 'lines', tools: ['segment', 'line', 'parallel', 'perpendicular', 'bisector'] },
   // Circle tools
@@ -503,6 +519,8 @@ const POINT_PLACING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'angle',
   'bisector',
   'area',
+  'rotate',
+  'homothety',
 ]);
 
 /**
@@ -646,12 +664,11 @@ export function Canvas({
   const [renameError, setRenameError] = useState<string | null>(null);
   // The slider declaration popover (slider tool): click position, or null.
   const [sliderDraft, setSliderDraft] = useState<{ x: number; y: number } | null>(null);
-  // The rotate angle popover (rotate tool): click position + the two picks.
-  const [rotateDraft, setRotateDraft] = useState<{
+  // The popover of the rotate and homothety tools: click position + picks.
+  const [transformDraft, setTransformDraft] = useState<{
     x: number;
     y: number;
-    point: string;
-    center: string;
+    transform: Transform;
   } | null>(null);
   // The formula-box popover (text tool): click position + world anchor.
   const [textDraft, setTextDraft] = useState<{
@@ -719,7 +736,7 @@ export function Canvas({
         setCursorScreen(null);
         setHintError(null);
         setSliderDraft(null);
-        setRotateDraft(null);
+        setTransformDraft(null);
         setTextDraft(null);
         setTool('select');
         closeContextMenu();
@@ -930,7 +947,7 @@ export function Canvas({
     setSnapPreviewScreen(null);
     setHintError(null);
     setSliderDraft(null);
-    setRotateDraft(null);
+    setTransformDraft(null);
   };
 
   /** Execute the active tool's action for a clean click at `screen`. */
@@ -1324,21 +1341,27 @@ export function Canvas({
           setCursorScreen(null);
           return;
         }
-        case 'rotate': {
-          // While the angle popover is open it is modal: Add, Cancel or Esc.
-          if (rotateDraft) return;
+        case 'rotate':
+        case 'homothety': {
+          // While the popover is open it is modal: Add, Cancel or Esc.
+          if (transformDraft) return;
           if (!pending || pending.kind !== 'points' || pending.refs.length !== 1) {
             setPending({ kind: 'points', refs: [ensurePoint(screen)] });
             return;
           }
+          const point = pending.refs[0];
           const center = ensurePoint(screen);
-          if (center === pending.refs[0]) {
+          if (center === point) {
             setHintError('Pick two different points');
             return;
           }
-          // Both points placed: ask for the angle.
+          // Both points placed: ask for the angle or the ratio.
           setPending(null);
-          setRotateDraft({ x: screen.x, y: screen.y, point: pending.refs[0], center });
+          setTransformDraft({
+            x: screen.x,
+            y: screen.y,
+            transform: { kind: tool, point, center },
+          });
           return;
         }
         case 'slider': {
@@ -1465,14 +1488,15 @@ export function Canvas({
         const width = primitive.text.length * LABEL_CHAR_WIDTH_PX;
         // Start-anchored text extends right from the position; middle-
         // anchored text (measurement labels) is centered on it.
+        const stacked = primitive.runs?.some((run) => run.fraction) ? LABEL_FONT_PX / 2 : 0;
         const left = primitive.anchor === 'middle' ? -width / 2 : 0;
         const dx = screen.x - primitive.position.x;
         const dy = screen.y - primitive.position.y;
         if (
           dx >= left - LABEL_HIT_SLACK_LEFT &&
           dx <= left + width + LABEL_HIT_SLACK_RIGHT &&
-          dy >= -(LABEL_FONT_PX + LABEL_HIT_SLACK_TOP) &&
-          dy <= LABEL_FONT_DESCENT_PX + LABEL_HIT_SLACK_BOTTOM
+          dy >= -(LABEL_FONT_PX + stacked + LABEL_HIT_SLACK_TOP) &&
+          dy <= LABEL_FONT_DESCENT_PX + stacked + LABEL_HIT_SLACK_BOTTOM
         ) {
           return renderedObject.id;
         }
@@ -1610,6 +1634,7 @@ export function Canvas({
             tool === 'midpoint' ||
             tool === 'circle' ||
             tool === 'circle3' ||
+            tool === 'angle' ||
             tool === 'area')
         ) {
           setCursorScreen(landing); // rubber-band / circle preview follows the cursor
@@ -1779,6 +1804,14 @@ export function Canvas({
       ? pending.id
       : null;
 
+  // The points clicked so far, marked until the construction is complete.
+  const pickedRefs = transformDraft
+    ? [transformDraft.transform.point, transformDraft.transform.center]
+    : pending?.kind === 'points'
+      ? pending.refs
+      : [];
+  const pickedPoints = pickedRefs.map(refScreen).filter((point) => point !== null);
+
   // Dashed preview of the circle through the two picked points and the
   // cursor (three-point circle tool, second point already placed).
   const circle3Preview = (() => {
@@ -1831,13 +1864,13 @@ export function Canvas({
     };
   })();
 
-  // Dashed outline of the polygon being built (area tool, polygon mode):
-  // the placed vertices in order, plus the rubber-band edge to the cursor.
+  // Dashed outline of the polygon being built (area tool, polygon mode), or
+  // the arms of the angle being measured: the placed vertices in order, plus the rubber-band edge to the cursor.
   // A polyline — not just the last edge — so every edge between clicked
   // points stays visible until the polygon is complete, even when some of
   // its sides have no drawn geometry of their own.
   const polygonPreview = (() => {
-    if (tool !== 'area' || pending?.kind !== 'points' || cursorScreen === null) return null;
+    if ((tool !== 'area' && tool !== 'angle') || pending?.kind !== 'points' || cursorScreen === null) return null;
     const points: ScreenPoint[] = [];
     for (const ref of pending.refs) {
       const s = refScreen(ref);
@@ -1925,6 +1958,11 @@ export function Canvas({
             )}
           </g>
         )}
+
+        {/* Below the objects, so that it is a glow around the points. */}
+        {pickedPoints.map((point, i) => (
+          <circle key={`picked${i}`} className="picked-point" cx={point.x} cy={point.y} r={10} />
+        ))}
 
         {drawOrder.map((renderedObject) => (
           <g
@@ -2117,13 +2155,12 @@ export function Canvas({
       {sliderDraft && (
         <SliderDraft position={sliderDraft} size={size} onDone={() => setSliderDraft(null)} />
       )}
-      {rotateDraft && (
-        <RotateDraft
-          position={{ x: rotateDraft.x, y: rotateDraft.y }}
+      {transformDraft && (
+        <TransformDraft
+          position={{ x: transformDraft.x, y: transformDraft.y }}
           size={size}
-          point={rotateDraft.point}
-          center={rotateDraft.center}
-          onDone={() => setRotateDraft(null)}
+          transform={transformDraft.transform}
+          onDone={() => setTransformDraft(null)}
         />
       )}
       {/* Formula boxes (canvas overlay) and the text declaration popover. */}
@@ -2228,8 +2265,8 @@ function ContextMenuHost({
   const isAngle = object.measurement === 'angle';
   // Keep the menu inside the canvas panel (title + three items and the line
   // style, or the rename input).
-  const left = Math.max(0, Math.min(menu.x, size.width - (styled ? 200 : 170)));
-  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 150 : isAngle ? 300 : styled ? 240 : 128)));
+  const left = Math.max(0, Math.min(menu.x, size.width - (isAngle ? 256 : styled ? 200 : 170)));
+  const top = Math.max(0, Math.min(menu.y, size.height - (renaming ? 150 : isAngle ? 340 : styled ? 240 : 128)));
 
   return (
     <div
@@ -2336,6 +2373,9 @@ function PrimitiveShape({ primitive }: { primitive: Primitive }) {
         />
       );
     case 'label':
+      if (primitive.runs) {
+        return <LabelMath runs={primitive.runs} {...primitive.position} />;
+      }
       return (
         <text
           className="object-label"

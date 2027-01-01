@@ -74,11 +74,15 @@ for pattern in \
   '\tkzDefTriangleCenter[in]' \
   '\tkzDefTriangleCenter[circum]' \
   '\tkzDefPointBy[rotation=' \
+  '\tkzDefPointBy[homothety=' \
+  '\def\sliderv{30}' \
+  'ratio \fpeval{(-\sliderv)/20+1}' \
   '\tkzDefPointBy[projection=onto' \
   '\tkzDefMidPoint' \
   '\tkzDrawArc[R with nodes,line width=0.6pt,color=black]' \
   '\tkzLabelAngle[' \
   '{$\alpha_1$}' \
+  '{$90^{\circ}-2\alpha_1^{\prime}$}' \
   '\draw[shift={(A)}' \
   '\tkzMarkRightAngle[size=' \
   '\tkzDrawSegments[dash pattern=on 4.5pt off 4.5pt,line width=1.05pt,color=gray](' \

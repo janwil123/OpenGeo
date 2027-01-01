@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Homothety** — `Homothety(point, center, ratio)`, and a tool for it among the
+  point tools: click the point, then the center, and enter the ratio. The
+  popover, also of the rotate tool, offers the numbers in the drawing.
+- **Your own angle labels** — besides its value or name, an angle can be
+  labelled with any text, such as `2α`, `β_1`, `π/2` or `\frac{\pi}{3}`.
+  Several angles can have the same one. Greek letters can be typed by name
+  (`alpha`) or picked.
+- **Sliders in the tkz-euclide export** — a slider becomes a macro such as
+  `\def\sliderk{2}` that homotheties, rotations, radii and coordinates refer
+  to, also in expressions, so that the exported drawing can be changed by
+  editing one number.
+
+### Changed
+
+- **New sliders** get a step and a start value that suit the chosen limits,
+  instead of always 1 and 45, and any step can be typed in.
+- **Clicked points are marked** until the construction they are for is complete,
+  and the angle tool previews the arms.
+- **Right angles** have the same choices as other angles: the right-angle
+  symbol without a label is only the default. They can be labelled, also with
+  90°, and marked with arcs or ticks instead.
+- The export writes degrees as `^{\circ}`. The compile service needs the
+  updated TeX bundle (`./deploy/deploy-compile.sh`).
+
 ## [0.1.14] - 2026-12-31
 
 ### Added

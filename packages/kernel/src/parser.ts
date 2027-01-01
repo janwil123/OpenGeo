@@ -44,6 +44,7 @@ import {
   perpendicular,
   point,
   projection,
+  homothety,
   rotate,
   segment,
   slope,
@@ -95,6 +96,7 @@ const VOCABULARY = {
   Intersection: { fn: intersect, kind: 'point' },
   Slider: { fn: sliderValue, kind: 'number' },
   Rotate: { fn: rotate, kind: 'point' },
+  Homothety: { fn: homothety, kind: 'point' },
 } as const satisfies Record<string, { fn: unknown; kind: ObjectKind }>;
 
 /** Names reserved for the geometric vocabulary; cannot be used as labels. */

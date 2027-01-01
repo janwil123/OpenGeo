@@ -27,6 +27,7 @@
 
 import { formatMeasurement, isCircle, isLine, isPoint, isSegment, segmentEndpointLabel } from 'kernel';
 import type { GeoObject, Line2, LineStyle, ObjectKind, Point2, Segment2 } from 'kernel';
+import { labelRuns, plainText, type LabelRun } from './labelText.js';
 import {
   DRAGGED_LABEL_DISTANCE_PX,
   RIGHT_ANGLE_DOT_RADIUS_PX,
@@ -66,6 +67,8 @@ export type Primitive =
       type: 'label';
       position: ScreenPoint;
       text: string;
+      /** The same text in pieces, when it is more than a line of text. */
+      runs?: LabelRun[];
       /**
        * Horizontal text anchor at `position`: `start` (default — the text
        * extends to the right, as for point labels) or `middle` (the text is
@@ -404,7 +407,7 @@ function angleMark(
 
   const primitives: Primitive[] = [];
 
-  if (mark.isRight && options.rightAngleStyle !== 'arc-dot') {
+  if (mark.hasRightAngleSymbol && options.rightAngleStyle !== 'arc-dot') {
     const a = at(mark.squareSide, mark.start);
     const b = at(mark.squareSide, mark.start + mark.sweep);
     const corner = at(mark.squareSide * Math.SQRT2, bisector);
@@ -426,7 +429,7 @@ function angleMark(
       const [from, to] = mark.tickSpan;
       primitives.push({ type: 'segment', a: at(from, direction), b: at(to, direction) });
     }
-    if (mark.isRight) {
+    if (mark.hasRightAngleSymbol) {
       primitives.push({
         type: 'dot',
         center: at(mark.arcs[0] / 2, bisector),
@@ -438,6 +441,7 @@ function angleMark(
 
   if (mark.label !== null) {
     const position = at(mark.labelRadius + mark.labelGap, bisector);
+    const runs = mark.label === 'text' ? labelRuns(object.angleStyle?.text ?? '') : [];
     const dragOrigin = at(DRAGGED_LABEL_DISTANCE_PX, bisector);
     primitives.push({
       type: 'label',
@@ -446,9 +450,12 @@ function angleMark(
         y: position.y + (object.labelOffset?.dy ?? 0),
       },
       text:
-        mark.label === 'name'
-          ? object.label
-          : formatMeasurement(object, options.measurementPrecision),
+        mark.label === 'text'
+          ? plainText(runs)
+          : mark.label === 'name'
+            ? object.label
+            : formatMeasurement(object, options.measurementPrecision),
+      ...(runs.some((run) => run.script || run.fraction) ? { runs } : {}),
       // Centered on the mark position along the angle bisector.
       anchor: 'middle',
       ...(object.labelOffset

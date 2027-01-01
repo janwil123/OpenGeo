@@ -138,20 +138,19 @@ describe('toTkzEuclid', () => {
       expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle 22.5](A) \\tkzGetPoint{R}');
     });
 
-    it('inlines a slider angle into the rotation construction', () => {
+    it('makes a slider a macro that the rotation uses', () => {
       const tex = exportTkz((k) => {
         k.define('A = Point(1, 0)');
         k.define('O = Point(0, 0)');
         k.define('α = Slider(45, 0, 180, 1)');
         k.define('Q = Rotate(A, O, α)');
       });
-      // The export is a static snapshot: the slider's current value is
-      // inlined as the angle.
-      expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle 45](A) \\tkzGetPoint{Q}');
+      expect(tex).toContain('\\def\\slideralpha{45} % slider α, 0 to 180\n');
+      expect(tex).toContain('\\tkzDefPointBy[rotation= center O angle \\slideralpha](A) \\tkzGetPoint{Q}');
       expect(tex).not.toContain('% Q = Rotate(A, O, α)');
     });
 
-    it('falls back for rotation angles it cannot resolve (expressions)', () => {
+    it('computes expressions of sliders in TeX', () => {
       const tex = exportTkz((k) => {
         k.define('A = Point(1, 0)');
         k.define('O = Point(0, 0)');
@@ -159,9 +158,59 @@ describe('toTkzEuclid', () => {
         k.define('β = Slider(30, 0, 180, 1)');
         k.define('Q = Rotate(A, O, α * β)'); // 45 * 30 = 1350° — an expression
       });
-      expect(tex).toContain('% Q = Rotate(A, O, α * β)');
+      expect(tex).toContain('angle \\fpeval{\\slideralpha*\\sliderbeta}](A)');
+    });
+
+    it('falls back for rotation angles it cannot compute', () => {
+      const tex = exportTkz((k) => {
+        for (const d of ['A = Point(1, 0)', 'O = Point(0, 0)', 'Q = Rotate(A, O, 90 * |OA|)']) k.define(d);
+      });
       expect(tex).toMatch(/\\tkzDefPoint\([^)]*\)\{Q\}/);
       expect(tex).not.toContain('\\tkzDefPointBy');
+    });
+
+    it('uses sliders in radii, coordinates and numbers computed from them', () => {
+      const tex = exportTkz((k) => {
+        for (const d of [
+          'O = Point(0, 0)',
+          'k = Slider(2, 0, 5, 1)',
+          'k1 = Slider(1, 0, 5, 1)',
+          'λ = Slider(3, 0, 5, 1)',
+          'lambda = Slider(3, 0, 5, 1)',
+          'unused = Slider(1, 0, 5, 1)',
+          'm = 2k + 1',
+          'c = Circle(O, k)',
+          'P = Point(k1, 1/2 m)',
+          'Q = Point(λ - lambda, sqrt(k))',
+          'R = Point(1 + 1, 3)',
+          'S = Point(λ^2, 0)',
+        ]) k.define(d);
+      });
+      expect(tex).toContain('\\tkzDefShiftPoint[O](\\sliderk,0){');
+      expect(tex).toContain('\\tkzDefPoint(\\sliderkone, \\fpeval{(1/2*((2*\\sliderk)+1))}){P}');
+      expect(tex).toContain('\\tkzDefPoint(\\fpeval{\\sliderlambda-\\sliderlambdax}, \\fpeval{sqrt(\\sliderk)}){Q}');
+      expect(tex).toContain('\\tkzDefPoint(2, 3){R}');
+      // The macro's text may be negative.
+      expect(tex).toContain('\\fpeval{(\\sliderlambda)^2}');
+      expect(tex).not.toContain('unused');
+    });
+
+    it('exports homotheties natively, whatever the ratio is', () => {
+      const tex = exportTkz((k) => {
+        for (const d of [
+          'A = Point(1, 2)',
+          'O = Point(0, 0)',
+          'k = Slider(3, 0, 5, 1)',
+          'P = Homothety(A, O, -1.5)',
+          'Q = Homothety(A, O, k)',
+          'R = Homothety(A, O, |OP| / (k * |OA|))',
+          'S = Homothety(O, O, 2)',
+        ]) k.define(d);
+      });
+      expect(tex).toContain('\\tkzDefPointBy[homothety= center O ratio -1.5](A) \\tkzGetPoint{P}');
+      expect(tex).toContain('\\tkzDefPointBy[homothety= center O ratio \\sliderk](A) \\tkzGetPoint{Q}');
+      expect(tex).toContain('\\tkzDefPointBy[homothety= center O ratio 0.5](A) \\tkzGetPoint{R}');
+      expect(tex).toContain('\\tkzDefPointBy[homothety= center O ratio 2](O) \\tkzGetPoint{S}');
     });
 
     it('exports line∩line intersections natively', () => {
@@ -811,14 +860,14 @@ describe('angle marks', () => {
   it('exports an arc with the value, counterclockwise between the arms', () => {
     const above = angle('Point(3, 3)');
     expect(above).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=black](B,0.52)(A,C)');
-    expect(above).toContain('\\tkzLabelAngle[dist=0.8](A,B,C){$45$\\textdegree}');
+    expect(above).toContain('\\tkzLabelAngle[dist=0.8](A,B,C){$45^{\\circ}$}');
     expect(angle('Point(3, -3)')).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=black](B,0.52)(C,A)');
   });
 
   it('marks right angles in the chosen style, without a value', () => {
     const square = angle('Point(0, 3)');
     expect(square).toContain('\\tkzMarkRightAngle[size=0.28](A,B,C)');
-    expect(square).not.toContain('\\textdegree');
+    expect(square).not.toContain('\\circ');
     expect(angle('Point(0, 3)', { rightAngleStyle: 'arc-dot' })).toContain(
       '\\tkzMarkRightAngle[german,size=0.52,dotsize=0.1cm](A,B,C)',
     );
@@ -827,19 +876,19 @@ describe('angle marks', () => {
   it('follows the canvas zoom, the precision and the dragged value', () => {
     const tex = angle('Point(3, 1)', { viewportScale: 100, measurementPrecision: 0 });
     expect(tex).toContain('\\tkzDrawArc[R with nodes,line width=0.6pt,color=black](B,0.26)(A,C)');
-    expect(tex).toContain('{$18$\\textdegree}');
+    expect(tex).toContain('{$18^{\\circ}$}');
     // 0.8cm along the bisector (north-east), then 50px = 1cm right and up.
     const dragged = angle('Point(0, 3)', {}, (k) => {
       k.movePoint('C', -4, 0);
       k.setLabelOffset('w', { dx: 50, dy: -50 });
     });
-    expect(dragged).toContain('\\node[label angle style] at ($(B)+(28.35pt,51.02pt)$) {$180$\\textdegree};');
+    expect(dragged).toContain('\\node[label angle style] at ($(B)+(28.35pt,51.02pt)$) {$180^{\\circ}$};');
   });
 
   it('draws no arc for a zero angle, and nothing when a point is hidden', () => {
     const zero = angle('Point(2, 0)');
     expect(zero).not.toContain('\\tkzDrawArc');
-    expect(zero).toContain('{$0$\\textdegree}');
+    expect(zero).toContain('{$0^{\\circ}$}');
     const hidden = angle('Point(3, 3)', {}, (k) => k.setHidden('A', true));
     expect(hidden).not.toContain('\\tkzDrawArc');
   });
@@ -977,11 +1026,18 @@ describe('angle styles', () => {
     expect(angle({ radius: 52 }, 'Point(0, 3)')).toContain('[size=0.56,color=red]');
   });
 
-  it('keeps the right-angle mark, which only takes a name', () => {
-    const right = angle({ mark: 'double-tick' }, 'Point(0, 3)');
-    expect(right).toContain('\\tkzMarkRightAngle[size=0.28,color=red](A,B,C)');
-    expect(right).not.toMatch(/tkzDrawArc|\\draw|Label Angle/);
-    expect(angle({ label: 'name' }, 'Point(0, 3)')).toContain('{$\\alpha_1$}');
+  it('marks a right angle with the symbol alone unless told otherwise', () => {
+    const symbol = '\\tkzMarkRightAngle[size=0.28,color=red](A,B,C)';
+    const right = (style: AngleStyle) => angle(style, 'Point(0, 3)');
+    expect(right({})).toContain(symbol);
+    expect(right({})).not.toMatch(/tkzDrawArc|\\draw|LabelAngle/);
+    expect(right({ label: 'value' })).toContain(symbol);
+    expect(right({ label: 'value' })).toContain('{$90^{\\circ}$}');
+    const arc = right({ mark: 'arc', text: 'pi/2' });
+    expect(arc).not.toContain('MarkRightAngle');
+    expect(arc).toContain('\\tkzDrawArc');
+    expect(arc).toContain('{$\\pi /2$}');
+    expect(right({ mark: 'double-tick' })).toMatch(/tkzDrawArc[^]*\\draw/);
   });
 });
 

@@ -105,8 +105,10 @@ export function serializeConstruction(kernel: Kernel): string {
       lines.push(['# style', object.label, dash, width, color].filter(Boolean).join(' '));
     }
     if (object.angleStyle) {
-      const { label, mark, radius } = object.angleStyle;
-      lines.push(['# angleStyle', object.label, label, mark, radius].filter(Boolean).join(' '));
+      const { label, text, mark, radius } = object.angleStyle;
+      const words = [label === 'text' ? undefined : label, mark, radius].filter(Boolean);
+      if (words.length > 0) lines.push(['# angleStyle', object.label, ...words].join(' '));
+      if (text !== undefined) lines.push(`# angleText ${object.label} ${text.trim()}`);
     }
   }
   return [FILE_HEADER, ...lines, ''].join('\n');
@@ -276,10 +278,13 @@ export interface AngleStyleDirective {
  * All angle styles in a construction file, in order: `# angleStyle <label>`
  * and then what is written at the angle, its mark and/or its radius,
  * e.g. `# angleStyle α none double-arc 56`. Other words are ignored.
+ * An angle's own text is the rest of an `# angleText <label> <text>` line.
  */
 export function parseAngleStyles(text: string): AngleStyleDirective[] {
   const directives: AngleStyleDirective[] = [];
   for (const raw of text.split(/\r?\n/)) {
+    const own = /^#\s*angleText\s+(\S+)\s+(.+)$/.exec(raw.trim());
+    if (own) directives.push({ label: own[1], style: { label: 'text', text: own[2] } });
     const match = /^#\s*angleStyle\s+(\S+)\s+(.+)$/.exec(raw.trim());
     if (!match) continue;
     const words = match[2].split(/\s+/);

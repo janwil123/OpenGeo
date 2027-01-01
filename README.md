@@ -41,7 +41,7 @@ engine, so everything updates together.
   `M = Midpoint(A, B)`, plus a geometry vocabulary (`Line`, `Segment`,
   `Circle`, `Intersection`, `Parallel`, `Perpendicular`, `Bisector`,
   `Incenter`, `Circumcenter`, `Projection`, `Distance`, `Rotate`,
-  `Slider`, …); `|AB|` is pipe shorthand for a length, so
+  `Homothety`, `Slider`, …); `|AB|` is pipe shorthand for a length, so
   `x = |AB| / |BC|` just works. Type any definition in the input bar.
 - **CAS via algebrite** — `g(x) = Derivative(f)`, `Integral`, `Simplify`,
   `Expand`, `Factor`, kept reactive through placeholder substitution.
@@ -57,11 +57,12 @@ engine, so everything updates together.
   or a polygon by clicking its vertices and closing on the first one — the
   region is filled and the value shown inside); lengths live on the
   segment's algebra row, angles get Greek auto-labels (α, β, …) and can show
-  their name or no label instead of the value, with one to three arcs or
+  their name, a label of your own (`2α`, `π/2`) or none instead of the value, with one to three arcs or
   ticks to mark equal angles, and a slider for the size of the arc.
 - **Parametric constructions** — `Slider(v, min, max, step)` declares a
   user-controlled number with a draggable widget on the canvas; `Rotate(point,
-  center, degrees)` rotates a point around a center — drive the angle with a
+  center, degrees)` rotates a point around a center and `Homothety(point, center,
+  ratio)` scales it from one — drive the number with a
   slider and the whole construction follows it live.
 - **Naming & renaming** — auto-labels use capitals for points, lowercase
   for curves and Greek letters for angles; right-click any object —
@@ -86,7 +87,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 495 tests) |
+| `npm test` | Unit tests (kernel + renderer, 509 tests) |
 | `node scripts/verify-sandbox.mjs` | Check that the VPS compile sandbox holds (Linux, bubblewrap) |
 | `./scripts/verify-tkz.sh` | Compile the tkz-euclide probe offline — the exporter gate |
 | `npm run typecheck` | Strict type-check across all packages |

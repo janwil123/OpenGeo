@@ -142,11 +142,14 @@ export function hasLineStyle({ kind, measurement }: Pick<GeoObject, 'kind' | 'me
 }
 
 /**
- * What is written at a measured angle and how its arc is marked; default
- * first. Angles with the same mark are, by convention, equal.
+ * What is written at a measured angle and how it is marked; default first.
+ * `auto` is the value and a single arc, or for a right angle the right-angle
+ * symbol without a label. `text` is the style's own `text`, which need not be
+ * unique or true: that is up to the user, like giving angles the same mark.
  */
-export const ANGLE_LABELS = ['value', 'name', 'none'] as const;
+export const ANGLE_LABELS = ['auto', 'value', 'name', 'text', 'none'] as const;
 export const ANGLE_MARKS = [
+  'auto',
   'arc',
   'double-arc',
   'triple-arc',
@@ -162,6 +165,8 @@ export type AngleMarkStyle = (typeof ANGLE_MARKS)[number];
 /** How a measured angle is shown; absent properties have the default. */
 export interface AngleStyle {
   label?: AngleLabel;
+  /** What is written when `label` is `text`; absent otherwise. */
+  text?: string;
   mark?: AngleMarkStyle;
   /** See {@link ANGLE_RADIUS}; a right angle's square grows in proportion. */
   radius?: number;

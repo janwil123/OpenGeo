@@ -46,9 +46,16 @@ keeps all the interesting math unit-testable.
 ### `angleMark.ts` — angle marks
 - `angleMarkOf(object, byLabel)` — geometry of an `Angle(...)` measurement's
   mark, and the mark sizes, shared by `scene.ts` and `tkz.ts` so that both
-  draw the same thing. Right angles get a square or an arc with a dot
-  (`rightAngleStyle` option of both), without a value. Other angles get the
-  arcs or ticks, the radius and the label chosen in the object's `angleStyle`.
+  draw the same thing. By default, right angles get a square or an arc with
+  a dot (`rightAngleStyle` option of both), without a value, and other angles
+  an arc with the value. The object's `angleStyle` can change this to any of the
+  arcs or ticks, the radius and the label there are.
+
+### `labelText.ts` — labels in the user's own words
+- `labelRuns(typed)` — splits `β_1`, `pi/2`, `90^\circ`, … into text,
+  subscripts, superscripts and (`\frac{π}{3}`) fractions for the canvas.
+- `labelTextToLatex(typed)` — the same as LaTeX math that compiles whatever
+  was typed.
 
 ### `lineStyle.ts` — line styles
 - Maps the kernel's named line types, widths and colors to their SVG and TikZ/xcolor
@@ -66,6 +73,10 @@ keeps all the interesting math unit-testable.
   geometrically correct. Functions and numbers cannot be represented in
   tkz-euclide and are skipped with a comment, except angle measurements,
   which are drawn as marks (`\tkzDrawArc`, `\tkzMarkRightAngle`).
+- Sliders that the drawing uses become macros (`\def\sliderk{2}`);
+  `numberExpression.ts` turns the expressions they are in into `\fpeval`. A
+  point with no native form keeps its current coordinates and does not follow
+  them.
 - Hidden objects are defined (others may be built on them) but not drawn.
 - Point labels follow the canvas placement: untouched labels stay in one
   bulk `\tkzLabelPoints` (tkz's default below-right); a label the user
@@ -98,7 +109,7 @@ keeps all the interesting math unit-testable.
 
 ```bash
 npm run build      # compile to dist/
-npm test           # vitest unit tests (146: viewport, scene, tkz export, latex)
+npm test           # vitest unit tests (156: viewport, scene, tkz export, latex)
 npm run typecheck  # strict type-check, including tests
 ```
 

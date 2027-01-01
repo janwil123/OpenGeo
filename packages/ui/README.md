@@ -8,7 +8,7 @@ sidebar and an input bar for definitions, all driven by the headless
 
 ### Canvas
 - **Construction tools** (left toolbar): point, line, segment, circle,
-  intersection, midpoint, parallel, perpendicular, rotate, slider, text — clicks
+  intersection, midpoint, parallel, perpendicular, rotate, homothety, slider, text — clicks
   on the canvas are translated into kernel constructions, with point
   snapping (including intersection results), rubber-band previews, and an
   instruction/hint bar. `Esc` cancels and returns to the select tool.
@@ -18,10 +18,14 @@ sidebar and an input bar for definitions, all driven by the headless
   the rotation can be parametric. The rotated point follows the point, the
   center, and the angle live: drag a slider behind the angle and the point
   turns.
+- **Homothety** — click the point to copy, then the center, and enter the ratio
+  in the same kind of popover. Both list the numbers in the drawing (sliders,
+  measurements, …) to pick from.
 - **Sliders** — the slider tool declares a number slider on the canvas: a
   popover asks for the name (type it, pick a Greek letter from the menu, or
   write `\alpha`), the limits and step (preset menus — 0…180, 0…360,
-  −10…10, −1…1; steps 0.1…15 — or your own numbers) and a start value. The
+  −10…10, −1…1; steps 0.01…15 — or your own numbers) and a start value. The
+  step and the start value follow the limits until you set them yourself. The
   sliders appear as a box of widgets at the top-right of the canvas (label,
   track, current value); the box is **draggable** — grab its grip handle and
   move it anywhere on the canvas. Drag a slider and everything that depends

@@ -1859,7 +1859,7 @@ describe('angle styles', () => {
     k.setAngleStyle('α', { radius: 1e9 });
     expect(k.getObject('α').angleStyle?.radius).toBe(ANGLE_RADIUS.max);
     k.setAngleStyle('α', { radius: ANGLE_RADIUS.default });
-    k.setAngleStyle('α', { label: 'value' });
+    k.setAngleStyle('α', { label: 'auto' });
     expect(k.getObject('α').angleStyle).toBeUndefined();
   });
 
@@ -1877,5 +1877,46 @@ describe('angle styles', () => {
     k.update('α', 'α = Distance(A, B)');
     expect(k.getObject('α').lineStyle).toBeUndefined();
     expect(k.getObject('α').angleStyle).toBeUndefined();
+  });
+});
+
+it('shows an angle under any text, the same one on several if need be', () => {
+  const k = new Kernel();
+  for (const d of ['A = Point(1, 0)', 'B = Point(0, 0)', 'C = Point(0, 1)', 'a = Angle(A, B, C)', 'b = Angle(C, B, A)']) k.define(d);
+  for (const label of ['a', 'b']) k.setAngleStyle(label, { text: '2α' });
+  expect(k.getObject('b').angleStyle).toEqual({ label: 'text', text: '2α' });
+  k.setAngleStyle('b', { mark: 'arc' });
+  expect(k.getObject('b').angleStyle).toEqual({ label: 'text', text: '2α', mark: 'arc' });
+  // Another label, or nothing to show, drops the text.
+  k.setAngleStyle('a', { label: 'value' });
+  expect(k.getObject('a').angleStyle).toEqual({ label: 'value' });
+  k.setAngleStyle('b', { text: '  ' });
+  expect(k.getObject('b').angleStyle).toEqual({ mark: 'arc' });
+  k.undo();
+  expect(k.getObject('b').angleStyle?.text).toBe('2α');
+});
+
+describe('homothety', () => {
+  it('scales a point from a center, reactively', () => {
+    const k = new Kernel();
+    for (const d of ['A = Point(3, 1)', 'O = Point(1, 1)', 'λ = Slider(2, -5, 5, 0.5)', 'B = Homothety(A, O, λ)', 'C = Homothety(A, O, |OB| / 2 - 1/2)']) k.define(d);
+    const at = (label: string) => k.getObject(label).value;
+    expect(at('B')).toMatchObject({ x: 5, y: 1 });
+    expect(at('C')).toMatchObject({ x: 4, y: 1 });
+    k.setSliderValue('λ', -1);
+    expect(at('B')).toMatchObject({ x: -1, y: 1 });
+    k.setSliderValue('λ', 0);
+    expect(at('B')).toMatchObject({ x: 1, y: 1 });
+    k.setSliderValue('λ', 2);
+    k.movePoint('O', 0, 0);
+    expect(at('B')).toMatchObject({ x: 6, y: 2 });
+  });
+
+  it('needs two points and a finite ratio', () => {
+    const k = new Kernel();
+    for (const d of ['A = Point(3, 1)', 'O = Point(1, 1)']) k.define(d);
+    expect(() => k.define('B = Homothety(A, O)')).toThrow(/ratio/);
+    expect(() => k.define('B = Homothety(A, 2, O)')).toThrow(/expected a point/i);
+    expect(() => k.define('B = Homothety(A, O, 1/0)')).toThrow(/ratio/);
   });
 });

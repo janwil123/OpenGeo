@@ -23,11 +23,18 @@
  * - `viewport.ts` — camera math: world ↔ screen, zoom/pan, adaptive grid
  * - `scene.ts` — object → primitive rendering, line clipping, function sampling
  * - `angleMark.ts` — the angle mark both outputs share
+ * - `labelText.ts` — labels in the user's own words, for both outputs
  * - `lineStyle.ts` — line types, widths and colors, for both outputs
  * - `tkz.ts` — construction export as tkz-euclide (LaTeX/TikZ) code
  */
 
-export type { RightAngleStyle } from './angleMark.js';
+export {
+  defaultAngleStyle,
+  shownAngleStyle,
+  type RightAngleStyle,
+  type ShownAngleStyle,
+} from './angleMark.js';
+export type { LabelRun } from './labelText.js';
 export { LINE_COLOR_FORMS, svgLineStyle } from './lineStyle.js';
 export * from './viewport.js';
 export * from './scene.js';

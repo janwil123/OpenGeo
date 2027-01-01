@@ -316,6 +316,24 @@ body {
   pointer-events: none;
 }
 
+.label-math {
+  pointer-events: none;
+}
+
+.label-math .label-outline line {
+  stroke: #fff;
+  stroke-width: 4px;
+}
+
+.label-math .label-ink line {
+  stroke: #0f172a;
+  stroke-width: 1.2px;
+}
+
+.label-math .label-ink text {
+  stroke: none;
+}
+
 /* Hit areas (fat strokes for thin geometry): invisible, except as the glow
    of a hovered, selected or picked object. */
 
@@ -467,6 +485,13 @@ body {
 
 .object.picked {
   --glow: rgb(22 163 74 / 45%);
+}
+
+.picked-point {
+  fill: rgb(22 163 74 / 35%);
+  stroke: rgb(22 163 74);
+  stroke-width: 1.5;
+  pointer-events: none;
 }
 
 .canvas-svg.building {
@@ -622,7 +647,7 @@ the controls); the handle and the rows take them. */
   text-align: right;
 }
 
-/* Declaration popovers (slider and rotate tools): a compact card at the
+/* Declaration popovers (slider, rotate and homothety tools): a compact card at the
    click position — fields, preset menus, actions and an inline error. */
 .draft-popover {
   position: absolute;
@@ -698,6 +723,30 @@ the controls); the handle and the rows take them. */
 
 .draft-greek:focus {
   border-color: var(--accent);
+}
+
+.draft-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 72px;
+  overflow-y: auto;
+}
+
+.draft-numbers button {
+  padding: 2px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.draft-numbers button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .draft-actions {

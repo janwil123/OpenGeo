@@ -590,6 +590,19 @@ export function rotate(p: unknown, center: unknown, degrees: unknown): Point2 {
   };
 }
 
+/**
+ * The image of the point `p` under the homothety with the given center and
+ * ratio: on the line through both, `ratio` times as far from the center, on
+ * the other side when the ratio is negative. Any finite ratio works; at 0,
+ * which a slider may pass through, the image is the center itself.
+ */
+export function homothety(p: unknown, center: unknown, ratio: unknown): Point2 {
+  const point = expectPoint(p, 'Homothety');
+  const c = expectPoint(center, 'Homothety');
+  const k = expectFinite(ratio, 'Homothety: expected two points and a ratio');
+  return { kind: 'point', x: c.x + k * (point.x - c.x), y: c.y + k * (point.y - c.y) };
+}
+
 // ---------------------------------------------------------------------------
 // Intersections
 // ---------------------------------------------------------------------------

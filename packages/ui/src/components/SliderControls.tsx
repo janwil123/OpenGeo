@@ -247,7 +247,34 @@ const LIMIT_PRESETS = [
 ] as const;
 
 /** Step presets of the declaration menu. */
-const STEP_PRESETS = ['0.1', '0.25', '0.5', '1', '5', '15'] as const;
+const STEP_PRESETS = ['0.01', '0.1', '0.25', '0.5', '1', '5', '15'] as const;
+
+/**
+ * A step and a start value that suit the limits, or null while the limits
+ * are incomplete or reversed (half-typed).
+ *
+ * The step is the power of ten that divides the range into 100 to 1000
+ * steps. The start is 45 for ranges that look like degrees; otherwise the
+ * middle of the range, or of its positive part when it extends below zero —
+ * the middle of −10 … 10 would be 0, which collapses most constructions.
+ */
+function defaultsForLimits(
+  minText: string,
+  maxText: string,
+): { step: string; start: string } | null {
+  if (minText.trim() === '' || maxText.trim() === '') return null;
+  const min = Number(minText);
+  const max = Number(maxText);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return null;
+  // The tiny addition keeps exact powers of ten from rounding down.
+  const exponent = Math.floor(Math.log10((max - min) / 100) + 1e-9);
+  const step = Number(`1e${exponent}`);
+  const isDegrees = (max === 180 || max === 360) && (min === 0 || min === -max);
+  const low = max > 0 ? Math.max(min, 0) : min;
+  const middle = isDegrees ? 45 : (low + max) / 2;
+  const snapped = min + Math.round((middle - min) / step) * step;
+  return { step: String(step), start: String(parseFloat(snapped.toPrecision(12))) };
+}
 
 /**
  * Greek letters for the name picker: the kernel's angle auto-label pool
@@ -271,7 +298,8 @@ function nextFreeLabel(): string {
 /**
  * The slider declaration popover, opened by the slider tool at the click
  * position: name, limits and step (preset menus, with the numbers always
- * editable) and start value. Confirming defines
+ * editable) and start value. The step and the start value follow the limits
+ * until they are set by hand. Confirming defines
  * `label = Slider(start, min, max, step)`; the kernel validates and
  * reports errors inline. Enter adds, Esc (anywhere) cancels.
  */
@@ -291,10 +319,21 @@ export function SliderDraft({
   const [limitPreset, setLimitPreset] = useState<string>(LIMIT_PRESETS[0].label);
   const [min, setMin] = useState<string>(LIMIT_PRESETS[0].min);
   const [max, setMax] = useState<string>(LIMIT_PRESETS[0].max);
-  const [stepPreset, setStepPreset] = useState('1');
+  const [stepEdited, setStepEdited] = useState(false);
+  const [startEdited, setStartEdited] = useState(false);
   const [step, setStep] = useState('1');
   const [start, setStart] = useState('45');
   const [error, setError] = useState<string | null>(null);
+
+  /** Set the limits, and with them the step and start not set by hand. */
+  const changeLimits = (nextMin: string, nextMax: string) => {
+    setMin(nextMin);
+    setMax(nextMax);
+    const defaults = defaultsForLimits(nextMin, nextMax);
+    if (!defaults) return;
+    if (!stepEdited) setStep(defaults.step);
+    if (!startEdited) setStart(defaults.start);
+  };
 
   const add = () => {
     try {
@@ -310,7 +349,7 @@ export function SliderDraft({
 
   // Keep the popover inside the canvas panel.
   const left = Math.min(Math.max(8, position.x), Math.max(8, size.width - 236));
-  const top = Math.min(Math.max(8, position.y), Math.max(8, size.height - 250));
+  const top = Math.min(Math.max(8, position.y), Math.max(8, size.height - 310));
 
   return (
     <form
@@ -355,10 +394,7 @@ export function SliderDraft({
           onChange={(event) => {
             setLimitPreset(event.target.value);
             const preset = LIMIT_PRESETS.find((p) => p.label === event.target.value);
-            if (preset) {
-              setMin(preset.min);
-              setMax(preset.max);
-            }
+            if (preset) changeLimits(preset.min, preset.max);
           }}
         >
           <option value="custom">Custom</option>
@@ -377,7 +413,7 @@ export function SliderDraft({
             step="any"
             value={min}
             onChange={(event) => {
-              setMin(event.target.value);
+              changeLimits(event.target.value, max);
               setLimitPreset('custom');
             }}
           />
@@ -389,36 +425,55 @@ export function SliderDraft({
             step="any"
             value={max}
             onChange={(event) => {
-              setMax(event.target.value);
+              changeLimits(min, event.target.value);
               setLimitPreset('custom');
             }}
           />
         </label>
       </div>
-      <label className="draft-field">
-        Step
-        <select
-          value={stepPreset}
-          onChange={(event) => {
-            setStepPreset(event.target.value);
-            if (event.target.value !== 'custom') setStep(event.target.value);
-          }}
-        >
-          <option value="custom">Custom</option>
-          {STEP_PRESETS.map((value) => (
-            <option key={value} value={value}>
-              {value}
+      <div className="draft-row">
+        <label className="draft-field">
+          Step
+          <input
+            type="number"
+            step="any"
+            value={step}
+            onChange={(event) => {
+              setStep(event.target.value);
+              setStepEdited(true);
+            }}
+          />
+        </label>
+        <label className="draft-field">
+          Common steps
+          <select
+            value={(STEP_PRESETS as readonly string[]).includes(step) ? step : 'custom'}
+            onChange={(event) => {
+              setStep(event.target.value);
+              setStepEdited(true);
+            }}
+          >
+            <option value="custom" disabled>
+              Custom
             </option>
-          ))}
-        </select>
-      </label>
+            {STEP_PRESETS.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <label className="draft-field">
         Start
         <input
           type="number"
           step="any"
           value={start}
-          onChange={(event) => setStart(event.target.value)}
+          onChange={(event) => {
+            setStart(event.target.value);
+            setStartEdited(true);
+          }}
         />
       </label>
       <div className="draft-actions">
