@@ -22,7 +22,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -37,7 +36,6 @@ import {
   type Circle2,
   type GeoObject,
   type Line2,
-  type LineStyle,
   type ObjectKind,
   type Point2,
   type Segment2,
@@ -51,7 +49,6 @@ import {
   renderObjects,
   screenToWorld,
   snapToStep,
-  svgLineStyle,
   worldBounds,
   worldToScreen,
   zoomAt,
@@ -63,7 +60,7 @@ import {
 } from 'renderer';
 import { getKernelVersion, kernel, subscribeKernel } from '../kernelStore';
 import { settingsStore } from '../settingsStore';
-import { LabelMath } from './LabelMath';
+import { PrimitiveShape, drawingStyle, pointsAttr } from './PrimitiveShape';
 import { LineStyleControls } from './LineStyleControls';
 import { TransformDraft, type Transform } from './TransformDraft';
 import { SliderDraft, SliderOverlay } from './SliderControls';
@@ -628,6 +625,7 @@ export function Canvas({
   selectedId,
   onSelect,
   onViewportScaleChange,
+  fitRequest,
 }: {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -638,12 +636,15 @@ export function Canvas({
    * zoom (see the renderer's `tkz` exporter).
    */
   onViewportScaleChange?: (scale: number) => void;
+  /** Changes when a drawing is opened: the view is then fitted to it. */
+  fitRequest: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const readoutRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
-  const fittedRef = useRef(false);
+  /** The `fitRequest` the view was last fitted for. */
+  const fittedRef = useRef<number | null>(null);
 
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
@@ -691,12 +692,13 @@ export function Canvas({
     return () => observer.disconnect();
   }, []);
 
-  // Fit the view to the existing objects once we know the size.
+  // Fit the view to the objects once we know the size, and for every drawing
+  // that is opened.
   useEffect(() => {
-    if (fittedRef.current || size.width === 0 || size.height === 0) return;
-    fittedRef.current = true;
+    if (fittedRef.current === fitRequest || size.width === 0 || size.height === 0) return;
+    fittedRef.current = fitRequest;
     setViewport(fitToObjects(kernel.listObjects(), size) ?? DEFAULT_VIEWPORT);
-  }, [size]);
+  }, [size, fitRequest]);
 
   // Report the viewport scale upward (for the tkz-euclide pane's
   // world-faithful label offsets). Runs on mount and on every zoom.
@@ -2321,69 +2323,6 @@ function ContextMenuHost({
       )}
     </div>
   );
-}
-
-/** The line style for a group of shapes; `--drawing` is for filled dots. */
-function drawingStyle(style: LineStyle): CSSProperties {
-  const css = svgLineStyle(style);
-  return { ...css, '--drawing': css.stroke } as CSSProperties;
-}
-
-function pointsAttr(points: { x: number; y: number }[]): string {
-  return points.map((p) => `${p.x},${p.y}`).join(' ');
-}
-
-function PrimitiveShape({ primitive }: { primitive: Primitive }) {
-  switch (primitive.type) {
-    case 'segment':
-      return (
-        <line
-          className="shape"
-          x1={primitive.a.x}
-          y1={primitive.a.y}
-          x2={primitive.b.x}
-          y2={primitive.b.y}
-        />
-      );
-    case 'polyline':
-      return <polyline className="shape" points={pointsAttr(primitive.points)} fill="none" />;
-    case 'polygon':
-      // A filled area mark — the measured polygon's region.
-      return <polygon className="shape area-fill" points={pointsAttr(primitive.points)} />;
-    case 'circle':
-      return (
-        <circle
-          className={primitive.filled ? 'shape area-fill' : 'shape'}
-          cx={primitive.center.x}
-          cy={primitive.center.y}
-          r={primitive.radius}
-          fill={primitive.filled ? undefined : 'none'}
-        />
-      );
-    case 'dot':
-      return (
-        <circle
-          className="shape dot"
-          cx={primitive.center.x}
-          cy={primitive.center.y}
-          r={primitive.radius}
-        />
-      );
-    case 'label':
-      if (primitive.runs) {
-        return <LabelMath runs={primitive.runs} {...primitive.position} />;
-      }
-      return (
-        <text
-          className="object-label"
-          x={primitive.position.x}
-          y={primitive.position.y}
-          textAnchor="middle"
-        >
-          {primitive.text}
-        </text>
-      );
-  }
 }
 
 /** Invisible, fat hit areas so thin strokes are easy to grab. */

@@ -262,7 +262,7 @@ const MIN_FIT_SPAN = 4;
  * Compute a viewport that shows all *bounded* geometry (points, segments,
  * circles, point lists) with a margin around it, so the default view has
  * plenty of plane context. Lines and functions are unbounded and therefore
- * ignored. Returns null when there is nothing to fit.
+ * ignored, as are hidden objects. Returns null when there is nothing to fit.
  */
 export function fitToObjects(objects: GeoObject[], size: Size, margin = 0.3): Viewport | null {
   let xMin = Infinity;
@@ -278,6 +278,7 @@ export function fitToObjects(objects: GeoObject[], size: Size, margin = 0.3): Vi
   };
 
   for (const object of objects) {
+    if (object.hidden) continue;
     const value = object.value;
     if (isPoint(value)) {
       extend(value.x, value.y);

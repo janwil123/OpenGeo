@@ -336,6 +336,12 @@ describe('fitToObjects', () => {
     expect(vp.centerX).toBeCloseTo(5);
   });
 
+  it('ignores hidden objects', () => {
+    const shown = [object('A', { kind: 'point', x: 0, y: 0 }), object('B', { kind: 'point', x: 8, y: 0 })];
+    const hidden = { ...object('C', { kind: 'point', x: 900, y: 0 }), hidden: true };
+    expect(fitToObjects([...shown, hidden], SIZE)).toEqual(fitToObjects(shown, SIZE));
+  });
+
   it('returns null when there is nothing fittable', () => {
     expect(fitToObjects([], SIZE)).toBeNull();
     expect(fitToObjects([object('n', 42)], SIZE)).toBeNull(); // numbers ignored

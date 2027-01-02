@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Gallery** — 30 example drawings with descriptions: theorems about triangles,
+  circles, quadrilaterals and lines, compass-and-straightedge constructions, and
+  pictures that move with a slider. Open one to explore it or to build on it.
+
+### Changed
+
+- **Opening a file** fits the view to the drawing.
+- **Fitting the view** ignores hidden objects.
+
 ## [0.1.16] - 2027-01-01
 
 ### Changed

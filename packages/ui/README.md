@@ -6,6 +6,25 @@ sidebar and an input bar for definitions, all driven by the headless
 
 ## Features
 
+### Gallery
+The 📚 button opens a window with example drawings, each with a preview. An
+opened one replaces the current drawing (one undo step) and shows its
+description and what to try on the canvas, until that is closed.
+
+The drawings are the files in [src/gallery/sketches](./src/gallery/sketches).
+To add one, save it from the app there and add these lines to it:
+
+```
+# title: Thales's theorem
+# topic: Circles
+# about: An angle inscribed in a semicircle is a right angle.
+# try: Drag C along the circle: the angle stays right.
+```
+
+The topic is one of `TOPICS` in `src/gallery/gallery.ts`. Also add what the
+drawing claims to `CLAIMS` in `src/gallery/gallery.test.ts`: `npm test` checks
+it while moving the points.
+
 ### Canvas
 - **Construction tools** (left toolbar): point, line, segment, circle,
   intersection, midpoint, parallel, perpendicular, rotate, homothety, slider, text — clicks

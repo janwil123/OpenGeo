@@ -35,6 +35,10 @@ engine, so everything updates together.
 
 ## Features
 
+- **Gallery** — 30 drawings to explore and build on: classic theorems from
+  Thales to Morley and Poncelet, compass-and-straightedge constructions, and
+  pictures that move with a slider. They are ordinary
+  [`.geo` files](./packages/ui/src/gallery/sketches/).
 - **Unified dependency graph (DAG)** — every object is a node; moving a point
   recomputes everything downstream, in topological order.
 - **Algebraic input language** — `A = Point(1, 2)`, `f(x) = x^2 + A.x`,
@@ -87,7 +91,7 @@ npm run dev          # Vite dev server → http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Web app with hot reload |
-| `npm test` | Unit tests (kernel + renderer, 511 tests) |
+| `npm test` | Unit tests (kernel, renderer and gallery, 603 tests) |
 | `node scripts/verify-sandbox.mjs` | Check that the VPS compile sandbox holds (Linux, bubblewrap) |
 | `./scripts/verify-tkz.sh` | Compile the tkz-euclide probe offline — the exporter gate |
 | `npm run typecheck` | Strict type-check across all packages |

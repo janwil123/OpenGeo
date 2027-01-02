@@ -23,6 +23,8 @@ import { Canvas, DEFAULT_VIEWPORT } from './components/Canvas';
 import { SettingsMenu } from './components/SettingsMenu';
 import { TkzPreview } from './components/TkzPreview';
 import { downloadTextFile } from './download';
+import { Gallery } from './gallery/Gallery';
+import type { Sketch } from './gallery/gallery';
 import { getKernelVersion, kernel, subscribeKernel } from './kernelStore';
 import { APP_VERSION } from 'virtual:app-version';
 import './App.css';
@@ -36,6 +38,11 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showGallery, setShowGallery] = useState(false);
+  // The gallery drawing whose description is on the canvas, with the ids of
+  // its objects: the description goes away with the last of them.
+  const [opened, setOpened] = useState<{ sketch: Sketch; ids: Set<string> } | null>(null);
+  const [fitRequest, setFitRequest] = useState(0);
 
   // The canvas viewport scale (px per world unit), kept in a ref so that
   // zooming does not re-render the tree. The tkz-euclide pane reads it
@@ -52,6 +59,12 @@ function App() {
       setSelectedId(null);
     }
   }, [version, selectedId]);
+
+  // Forget the gallery drawing once it is gone (cleared or undone); later
+  // objects may get the same ids.
+  useEffect(() => {
+    if (opened && !kernel.listObjects().some(({ id }) => opened.ids.has(id))) setOpened(null);
+  }, [version, opened]);
 
   const objects = kernel.listObjects();
 
@@ -84,11 +97,25 @@ function App() {
     event.target.value = ''; // allow re-selecting the same file later
     if (!file) return;
     try {
-      loadConstruction(kernel, await file.text());
-      setError(null);
+      openConstruction(await file.text());
+      setOpened(null);
     } catch (err) {
       setError(errorMessage(err));
     }
+  };
+
+  /** Replace the drawing (one undo step) and show all of the new one. */
+  const openConstruction = (text: string) => {
+    loadConstruction(kernel, text);
+    setSelectedId(null);
+    setError(null);
+    setFitRequest((value) => value + 1);
+  };
+
+  const handleOpenSketch = (sketch: Sketch) => {
+    openConstruction(sketch.source);
+    setOpened({ sketch, ids: new Set(kernel.listObjects().map(({ id }) => id)) });
+    setShowGallery(false);
   };
 
   return (
@@ -117,6 +144,13 @@ function App() {
             </div>
             <button
               type="button"
+              onClick={() => setShowGallery(true)}
+              title="Example drawings: theorems, constructions and moving pictures"
+            >
+              📚 Gallery
+            </button>
+            <button
+              type="button"
               onClick={handleSave}
               disabled={objects.length === 0}
               title="Save the construction to a .geo file (one definition per line, reloadable)"
@@ -142,14 +176,39 @@ function App() {
       </header>
 
       <div className="workspace">
-        <Canvas
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onViewportScaleChange={handleViewportScaleChange}
-        />
+        <div className="canvas-area">
+          <Canvas
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onViewportScaleChange={handleViewportScaleChange}
+            fitRequest={fitRequest}
+          />
+          {opened && (
+            <div className="sketch-note">
+              <div>
+                <strong>{opened.sketch.title}</strong>
+                <p>{opened.sketch.about}</p>
+                <p className="sketch-note-try">{opened.sketch.tryThis}</p>
+              </div>
+              <button
+                type="button"
+                className="sketch-note-close"
+                onClick={() => setOpened(null)}
+                aria-label="Hide the description"
+                title="Hide the description"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
         <AlgebraSidebar selectedId={selectedId} onSelect={setSelectedId} />
         <TkzPreview viewportScaleRef={viewportScaleRef} />
       </div>
+
+      {showGallery && (
+        <Gallery onOpen={handleOpenSketch} onClose={() => setShowGallery(false)} />
+      )}
 
       {error && <div className="error">{error}</div>}
 

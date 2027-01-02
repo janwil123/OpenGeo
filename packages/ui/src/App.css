@@ -361,6 +361,8 @@ body {
 
 .tool-toolbar {
   position: absolute;
+  /* Its flyouts open over the description of a gallery drawing. */
+  z-index: 7;
   top: 8px;
   left: 8px;
   display: flex;
