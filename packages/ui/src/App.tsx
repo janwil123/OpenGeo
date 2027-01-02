@@ -24,7 +24,7 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { TkzPreview } from './components/TkzPreview';
 import { downloadTextFile } from './download';
 import { Gallery } from './gallery/Gallery';
-import type { Sketch } from './gallery/gallery';
+import type { Sketch } from './gallery/sketchFiles';
 import { getKernelVersion, kernel, subscribeKernel } from './kernelStore';
 import { APP_VERSION } from 'virtual:app-version';
 import './App.css';

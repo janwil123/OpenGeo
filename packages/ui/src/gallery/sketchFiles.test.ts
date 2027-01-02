@@ -19,7 +19,7 @@
 import { describe, expect, it } from 'vitest';
 import { Kernel, LINE_COLORS, loadConstruction, parseLineStyles, type Point2 } from 'kernel';
 import { toTkzEuclid } from 'renderer';
-import { SKETCHES, TOPICS } from './gallery';
+import { SKETCHES, TOPICS } from './sketchFiles';
 
 /**
  * What each drawing claims, as expressions that are zero (up to rounding)

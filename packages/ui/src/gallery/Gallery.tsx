@@ -20,7 +20,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { Kernel, loadConstruction } from 'kernel';
 import { fitToObjects, renderObjects, type Size } from 'renderer';
 import { PrimitiveShape, drawingStyle } from '../components/PrimitiveShape';
-import { SKETCHES, TOPICS, type Sketch } from './gallery';
+import { SKETCHES, TOPICS, type Sketch } from './sketchFiles';
 import './Gallery.css';
 
 /** The window with the example drawings; choosing one opens it. */

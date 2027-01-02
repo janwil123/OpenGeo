@@ -21,8 +21,8 @@ To add one, save it from the app there and add these lines to it:
 # try: Drag C along the circle: the angle stays right.
 ```
 
-The topic is one of `TOPICS` in `src/gallery/gallery.ts`. Also add what the
-drawing claims to `CLAIMS` in `src/gallery/gallery.test.ts`: `npm test` checks
+The topic is one of `TOPICS` in `src/gallery/sketchFiles.ts`. Also add what the
+drawing claims to `CLAIMS` in `src/gallery/sketchFiles.test.ts`: `npm test` checks
 it while moving the points.
 
 ### Canvas
